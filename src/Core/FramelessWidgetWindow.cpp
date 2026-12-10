@@ -6,7 +6,6 @@
 #include <QVBoxLayout>
 #include <QPainter>
 #include <QPaintEvent>
-#include <QGraphicsDropShadowEffect>
 #include <QMenuBar>
 #include <QShortcut>
 #include <QHoverEvent>
@@ -17,6 +16,7 @@
 #include <basewidgets/Core/StyleManagerAdapter.h>
 
 #ifdef Q_OS_WIN
+#include "FramelessChrome_p.h"
 #include <windows.h>
 #include <winuser.h>
 #include <windowsx.h>
@@ -63,32 +63,14 @@ void FramelessWidgetWindow::setResizeableAreaWidth(int width)
 #ifdef Q_OS_WIN
 bool FramelessWidgetWindow::nativeWindowsEvent(const QByteArray &eventType, void *message, NativeEventResult *result)
 {
-#if (QT_VERSION == QT_VERSION_CHECK(5, 11, 1))
-    MSG* msg = *reinterpret_cast<MSG**>(message);
-#else
-    MSG* msg = reinterpret_cast<MSG*>(message);
-#endif
-    
+    MSG* msg = framelessChrome::message(message);
+
     switch (msg->message)
     {
         case WM_NCCALCSIZE:
-        {
-            // wParam==FALSE supplies RECT, not NCCALCSIZE_PARAMS.
-            RECT* client=msg->wParam
-                ? &reinterpret_cast<NCCALCSIZE_PARAMS*>(msg->lParam)->rgrc[0]
-                : reinterpret_cast<RECT*>(msg->lParam);
-            if(IsZoomed(msg->hwnd) && !isFullScreen()) {
-                MONITORINFO monitor = {}; monitor.cbSize=sizeof(monitor);
-                if(GetMonitorInfo(MonitorFromWindow(msg->hwnd,MONITOR_DEFAULTTONEAREST),&monitor))
-                    *client=monitor.rcWork;
-            }
-            *result = 0;
-            return true;
-        }
+            return framelessChrome::handleNcCalcSize(msg, isFullScreen(), result);
         case WM_NCLBUTTONDBLCLK:
-            if (msg->wParam==HTCAPTION && titleBar() && !titleBar()->doubleClickToToggleEnabled()) {
-                *result=0; return true;
-            }
+            if (framelessChrome::handleCaptionDoubleClick(msg, titleBar(), result)) return true;
             return QMainWindow::nativeEvent(eventType,message,result);
         case WM_NCHITTEST:
         {
@@ -167,23 +149,7 @@ bool FramelessWidgetWindow::nativeWindowsEvent(const QByteArray &eventType, void
             }
             if (0!=*result) return true;
 
-            if (m_titleBar) {
-                // Convert native global -> native client -> Qt local. Dividing a global
-                // desktop origin by DPR breaks on negative/mixed-scale secondary screens.
-                POINT clientPoint{x,y}; ScreenToClient(msg->hwnd,&clientPoint);
-                const qreal dpr=devicePixelRatioF();
-                const QPoint titlePos=m_titleBar->mapFrom(this,QPoint(qRound(clientPoint.x/dpr),qRound(clientPoint.y/dpr)));
-
-                if (titleBar() && !titleBar()->isDraggableAt(titlePos)) {
-                    *result=HTCLIENT; return true;
-                }
-                //不在子控件上，且在标题栏内
-                if (m_titleBar->rect().contains(titlePos)) {
-                    *result = HTCAPTION;
-                    return true;
-                }
-            }
-            return false;
+            return framelessChrome::handleTitleBarHitTest(msg, msg->hwnd, this, titleBar(), false, result);
         }
         case WM_GETMINMAXINFO:
         {
@@ -206,53 +172,6 @@ bool FramelessWidgetWindow::nativeWindowsEvent(const QByteArray &eventType, void
         default:
             return QMainWindow::nativeEvent(eventType, message, result);
     }
-}
-
-void FramelessWidgetWindow::setContentsMargins(const QMargins &margins)
-{
-    QMainWindow::setContentsMargins(margins+m_frames);
-    m_margins = margins;
-}
-
-void FramelessWidgetWindow::setContentsMargins(int left, int top, int right, int bottom)
-{
-    QMainWindow::setContentsMargins(left+m_frames.left(),
-                                    top+m_frames.top(),
-                                    right+m_frames.right(),
-                                    bottom+m_frames.bottom());
-    m_margins.setLeft(left);
-    m_margins.setTop(top);
-    m_margins.setRight(right);
-    m_margins.setBottom(bottom);
-}
-QMargins FramelessWidgetWindow::contentsMargins() const
-{
-    QMargins margins = QMainWindow::contentsMargins();
-    margins -= m_frames;
-    return margins;
-}
-void FramelessWidgetWindow::getContentsMargins(int *left, int *top, int *right, int *bottom) const
-{
-    QMainWindow::getContentsMargins(left,top,right,bottom);
-    if (!(left&&top&&right&&bottom)) return;
-    if (isMaximized())
-    {
-        *left -= m_frames.left();
-        *top -= m_frames.top();
-        *right -= m_frames.right();
-        *bottom -= m_frames.bottom();
-    }
-}
-QRect FramelessWidgetWindow::contentsRect() const
-{
-    QRect rect = QMainWindow::contentsRect();
-    int width = rect.width();
-    int height = rect.height();
-    rect.setLeft(rect.left() - m_frames.left());
-    rect.setTop(rect.top() - m_frames.top());
-    rect.setWidth(width);
-    rect.setHeight(height);
-    return rect;
 }
 
 #elif defined(Q_OS_LINUX)
@@ -391,25 +310,9 @@ void FramelessWidgetWindow::setFramelessWindowState(FramelessWindowState state)
     }
 }
 
-void FramelessWidgetWindow::showEvent(QShowEvent *ev)
-{
-    QMainWindow::showEvent(ev);
-}
-
-void FramelessWidgetWindow::closeEvent(QCloseEvent *ev)
-{
-    QMainWindow::closeEvent(ev);
-
-}
-
 void FramelessWidgetWindow::showFullScreen()
 {
     if (!isFullScreen()) m_preFullScreenState = windowState();
-    if (isMaximized())
-    {
-        QMainWindow::setContentsMargins(m_margins);
-        m_frames = QMargins();
-    }
     QMainWindow::showFullScreen();
 }
 

@@ -29,3 +29,7 @@
 | [测向与解调](components/direction-and-demon.md) | 多波束、方位历程、LOFAR/DEMON |
 | [数据管理仪表](components/monitoring.md) | 容量、速率、任务、核验质量与采集状态 |
 | [通用仪表](components/gauges.md) | 数值、航向与姿态 |
+
+## 许可证
+
+库以 [GPL-3.0](../LICENSE) 分发；第三方组件和素材见[第三方声明](../THIRD_PARTY_NOTICES.md)。

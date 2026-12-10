@@ -3,7 +3,7 @@
 #include <basewidgets/Core/ThemeTokens.h>
 #include <basewidgets/Core/StyleManagerAdapter.h>
 #include <QPainter>
-#include <cmath>
+#include "../Core/ColorUtils_p.h"
 namespace basewidgets {
 NotificationBell::NotificationBell(QWidget* parent) : ToolButton(parent)
 {
@@ -45,6 +45,6 @@ void NotificationBell::paintEvent(QPaintEvent* event)
     QRectF area(width()-w-2,2,w,h); if(layoutDirection()==Qt::RightToLeft)area.moveLeft(2);
     // Use a readable text/background pair; muted when the entry is disabled.
     p.setBrush(isEnabled()?t->danger():t->textDisabled()); p.setPen(Qt::NoPen); p.drawRoundedRect(area,h/2.,h/2.);
-    if(!m_dotOnly) { const QColor bg=isEnabled()?t->danger():t->textDisabled(); auto linear=[](double v) { return v<=.04045?v/12.92:std::pow((v+.055)/1.055,2.4); }; const double luminance=.2126*linear(bg.redF())+.7152*linear(bg.greenF())+.0722*linear(bg.blueF()); p.setPen(luminance>.179?Qt::black:Qt::white); p.drawText(area,Qt::AlignCenter,text); }
+    if(!m_dotOnly) { const QColor bg=isEnabled()?t->danger():t->textDisabled(); const int ink=colorUtils::inkTarget(bg); p.setPen(QColor(ink,ink,ink)); p.drawText(area,Qt::AlignCenter,text); }
 }
 }

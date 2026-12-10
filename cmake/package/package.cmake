@@ -39,22 +39,36 @@ if(NOT BASEWIDGETS_INSTALL_TO_SYSTEM_PREFIX AND _BASEWIDGETS_IS_SYSTEM_PREFIX)
     set(CMAKE_INSTALL_PREFIX "${BASEWIDGETS_INSTALL_TREE_DIR}" CACHE PATH "Install prefix" FORCE)
 endif()
 
-install(FILES "${CMAKE_SOURCE_DIR}/README.md"
+install(FILES
+    "${PROJECT_SOURCE_DIR}/README.md"
+    "${PROJECT_SOURCE_DIR}/LICENSE"
+    "${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md"
     DESTINATION "${CMAKE_INSTALL_DOCDIR}"
     COMPONENT ${BASEWIDGETS_COMPONENT_DEVELOPMENT}
 )
 
 # Keep the installed README's relative docs/image links usable offline.
-install(DIRECTORY "${CMAKE_SOURCE_DIR}/docs/"
+install(DIRECTORY "${PROJECT_SOURCE_DIR}/docs/"
     DESTINATION "${CMAKE_INSTALL_DOCDIR}/docs"
     COMPONENT ${BASEWIDGETS_COMPONENT_DEVELOPMENT}
     FILES_MATCHING PATTERN "*.md" PATTERN "*.png"
 )
 
+# Third-party license texts referenced by THIRD_PARTY_NOTICES.md.
+install(FILES "${PROJECT_SOURCE_DIR}/licenses/LGPL-2.1.txt"
+    DESTINATION "${CMAKE_INSTALL_DOCDIR}/licenses"
+    COMPONENT ${BASEWIDGETS_COMPONENT_DEVELOPMENT}
+)
+install(FILES "${PROJECT_SOURCE_DIR}/assets/styles/themes/LICENSE"
+    DESTINATION "${CMAKE_INSTALL_DOCDIR}/licenses"
+    COMPONENT ${BASEWIDGETS_COMPONENT_DEVELOPMENT}
+    RENAME qt-material-BSD-2-Clause.txt
+)
+
 set(BASEWIDGETS_CMAKE_CONFIG_DIR "${CMAKE_INSTALL_LIBDIR}/cmake/BaseWidgets")
 
 configure_package_config_file(
-    "${CMAKE_SOURCE_DIR}/cmake/package/BaseWidgetsConfig.cmake.in"
+    "${PROJECT_SOURCE_DIR}/cmake/package/BaseWidgetsConfig.cmake.in"
     "${CMAKE_BINARY_DIR}/BaseWidgetsConfig.cmake"
     INSTALL_DESTINATION "${BASEWIDGETS_CMAKE_CONFIG_DIR}"
 )

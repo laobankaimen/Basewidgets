@@ -2,6 +2,7 @@
 #pragma once
 #include <basewidgets/Core/ThemeTokens.h>
 #include <basewidgets/Core/FeedbackTone.h>
+#include "../Core/ColorUtils_p.h"
 #include <QAbstractButton>
 #include <QPainter>
 #include <QPainterPath>
@@ -21,9 +22,7 @@ inline QColor toneColor(FeedbackTone tone)
 }
 inline QColor blend(const QColor& base,const QColor& accent,qreal amount)
 {
-    return QColor::fromRgbF(base.redF()*(1-amount)+accent.redF()*amount,
-                           base.greenF()*(1-amount)+accent.greenF()*amount,
-                           base.blueF()*(1-amount)+accent.blueF()*amount);
+    return colorUtils::blend(base,accent,amount);
 }
 class CloseButton : public QAbstractButton {
 public:

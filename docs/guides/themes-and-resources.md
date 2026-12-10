@@ -38,13 +38,12 @@ QObject::connect(basewidgets::ThemeTokens::instance(),
 | `themes/*.xml` | 配色，文件名即主题 ID |
 | `resources/` | 构建期主题/状态 SVG 模板 |
 | `common/`、`logo/` | 运行时 SVG 与应用 Logo |
-| `fonts/` | 字体及许可证 |
 
-后三项均相对 `assets/styles/themes/`。修改源文件后重建 BaseWidgets，生成物只放构建目录：`generated/themes_resource.cpp` 与 `generated/assets/themes.rcc`。构建与交叉编译见[安装指南](installation.md#自动资源构建)。
+后两项均相对 `assets/styles/themes/`。库不再内嵌字体；应用通过 `QFontDatabase` 或自身资源提供字体。修改源文件后重建 BaseWidgets，生成物只放构建目录：`generated/themes_resource.cpp` 与 `generated/assets/themes.rcc`。构建与交叉编译见[安装指南](installation.md#自动资源构建)。
 
 ## 新增配色模式：只改配置
 
-1. 复制一份完整 `assets/styles`，保留 JSON、SVG、字体及许可证；在 `themes/themes/` 下复制 XML 为 `<id>.xml` 并修改颜色。
+1. 复制一份完整 `assets/styles`，保留 JSON、SVG 及许可证；在 `themes/themes/` 下复制 XML 为 `<id>.xml` 并修改颜色。
 2. `<resources dark="1">` 使用暗色回退；`dark="0"` 或省略使用亮色回退。明暗类型不由文件名决定。
 3. 文件名即主题 ID，不用维护 C++ 主题枚举。需要改变启动默认值时修改 `themes/themes.json` 的 `default_theme`。
 4. 内嵌方式重建库；外部目录方式重新加载主题或重启，运行中新加文件需重新调用 `setCurrentStyle()` 枚举。当前不监听文件变化。
@@ -96,4 +95,4 @@ NativeStyle 实际颜色来自 ThemeTokens 对 XML 键的映射，旧 JSON `pale
 - 标题动作和头像槽为 20px，头像圆形占 90%；工具栏命令图标为 18px，应用 Logo 为 20px。点击区域与图形大小分别控制。
 - 使用逻辑像素，QIcon 在最终目标绘制，不先乘 DPR 栅格化再重复缩放；非正方形图片保留比例。
 - 禁用图标弱化，焦点/命中与实际布局一致。头像素材应有足够分辨率。
-- 资源源码随库构建嵌入；字体和第三方素材的许可证应保留。删除资源前检查动态路径和外部 API 引用。
+- 资源源码随库构建嵌入；第三方素材的许可证应保留。删除资源前检查动态路径和外部 API 引用。

@@ -8,7 +8,7 @@
 - `common/icons/commands/`：工作区命令栏的文件、导出、录音、监控、测向、主题与布局 SVG。
 - `common/icons/titlebar/`：统一的铃铛、设置、搜索、更多、用户 SVG，按实际绘制目标缩放。
 - `logo/logo.svg`：应用与主题共用的声学波形标识。
-- `common/`、`logo/`：运行时可按主题替色的 SVG；`fonts/` 为字体。
+- `common/`、`logo/`：运行时可按主题替色的 SVG。
 
 构建实现位于 `cmake/resources`，不依赖已生成的 UI 库。产物为构建目录中的
 `generated/themes_resource.cpp` 和 `generated/assets/themes.rcc`，不要手工拷回源码目录。
@@ -21,7 +21,7 @@
 This stylesheet has ben copied from the [Qt-material](https://github.com/UN-GCPDS/qt-material) 
 roject from [GCPDS](https://github.com/UN-GCPDS). File any pull requests for
 this stylesheet and any improvements or changes to the original project.
-控件的 QPainter 自绘与资源目录并存：主题、字体、Logo 和功能 SVG 继续由此目录构建。不要删除整个 assets 来替代逐项引用审计。
+控件的 QPainter 自绘与资源目录并存：主题、Logo 和功能 SVG 继续由此目录构建。不要删除整个 assets 来替代逐项引用审计。
 
 ## 默认配色约定
 

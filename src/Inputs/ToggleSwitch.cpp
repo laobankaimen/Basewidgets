@@ -3,12 +3,10 @@
  * Date: 2025-12-25
  */
 #include <basewidgets/Inputs/ToggleSwitch.h>
-#include <basewidgets/Core/StyleManagerAdapter.h>
 #include <QPainter>
-#include <QMouseEvent>
+#include <QStyle>
+#include <QStyleOptionButton>
 #include <basewidgets/Core/ThemeTokens.h>
-
-using namespace acss;
 
 namespace basewidgets {
 
@@ -31,7 +29,6 @@ QSize ToggleSwitch::sizeHint() const
 }
 
 void ToggleSwitch::updateColors() {
-    StyleManagerAdapter::instance();
     auto* tokens = ThemeTokens::instance();
     setOnColor(tokens->primaryButton());
     setOffColor(tokens->bgHover());
@@ -74,17 +71,13 @@ void ToggleSwitch::paintEvent(QPaintEvent* e)
     QPointF center(x, m_h/2.0);
     p.setBrush(isEnabled() ? m_knob : ThemeTokens::instance()->textDisabled());
     p.drawEllipse(center, knobR, knobR);
-    if (hasFocus()) {
+    QStyleOptionButton option;
+    option.initFrom(this);
+    if (hasFocus() && (option.state & QStyle::State_KeyboardFocusChange)) {
         p.setBrush(Qt::NoBrush);
         p.setPen(QPen(ThemeTokens::instance()->primary(), 1));
         p.drawRoundedRect(track.adjusted(.5, .5, -.5, -.5), radius, radius);
     }
-}
-
-void ToggleSwitch::mouseReleaseEvent(QMouseEvent* e)
-{
-    // 交由基类处理切换逻辑（checkable 按钮会自动切换并发射信号）
-    QAbstractButton::mouseReleaseEvent(e);
 }
 
 void ToggleSwitch::animateTo(bool checked)

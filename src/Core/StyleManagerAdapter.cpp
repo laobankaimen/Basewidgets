@@ -111,7 +111,7 @@ void StyleManagerAdapter::initialize(const QString& stylesDir,
     s_stylesheetConnection = QObject::connect(s_instance, &QtAdvancedStylesheet::themeChanged,
         qApp, []() {
             auto* tokens = ThemeTokens::instance();
-            tokens->reload();
+            tokens->reload(s_instance);
             qApp->setPalette(tokens->palette());
             // Custom painter widgets may not consume QPalette roles directly.
             for (QWidget* widget : QApplication::allWidgets()) widget->update();

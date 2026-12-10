@@ -34,7 +34,6 @@ public:
 
 protected:
     void paintEvent(QPaintEvent* e) override;
-    void mouseReleaseEvent(QMouseEvent* e) override;
 
 private:
     qreal offset() const { return m_offset; }

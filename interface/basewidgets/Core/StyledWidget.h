@@ -11,7 +11,10 @@
 
 namespace basewidgets {
 
-/** 主题容器基类；仅接入应用主题，不创建布局，子类自行组合内容。 */
+/** 兼容基类：保留给既有控件继承，不再执行组件级样式应用。
+ * 主题由 StyleManagerAdapter/ThemeTokens 在应用级统一分发。新控件应直接继承
+ * QWidget（或合适的具体控件）并连接 ThemeTokens::tokensChanged。 */
+
 class ACSS_UI_EXPORT StyledWidget : public QWidget
 {
     Q_OBJECT

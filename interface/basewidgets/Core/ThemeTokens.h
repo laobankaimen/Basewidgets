@@ -11,6 +11,8 @@
 #include <QVector>
 #include <basewidgets/QtAdvancedUIExport.h>
 
+namespace acss { class QtAdvancedStylesheet; }
+
 namespace basewidgets {
 
 // 原生绘制色板令牌。脱离 QSS 后由本单例统一提供颜色，
@@ -67,8 +69,10 @@ public:
     /** 开关圆点默认色；业务调用 setKnobColor 仍可覆盖。 */
     QColor switchKnob() const { return m_switchKnob; }
 
-    // 从 StyleManagerAdapter 重新加载色板；若未初始化则回退到内置暗色值。
-    void reload();
+    /** 从指定主题管理器或 StyleManagerAdapter 重新加载色板；未初始化时回退到内置暗色值。
+     * 传入 manager 可避免在加载过程中触发全局适配器的隐式初始化。
+     */
+    void reload(acss::QtAdvancedStylesheet* manager = nullptr);
     /** 返回 Active/Inactive/Disabled 三组完整调色板；不直接修改 QApplication。
      * HighlightedText 默认按选中背景取深/浅文字；可由 selectionTextColor 覆盖。
      * BrightText 来自 buttonTextColor，用于经过对比度调整的实心按钮。

@@ -18,11 +18,7 @@ if(TARGET Qt5::Core)
     endif()
     unset(_basewidgets_loaded_qt)
 endif()
-find_dependency(Qt5 @BASEWIDGETS_QT_VERSION@ REQUIRED COMPONENTS Core Gui Widgets PrintSupport Svg)
-if("@CMAKE_SYSTEM_NAME@" STREQUAL "Linux")
-    find_dependency(Qt5 @BASEWIDGETS_QT_VERSION@ REQUIRED COMPONENTS X11Extras)
-    find_dependency(X11 REQUIRED)
-endif()
+find_dependency(Qt5 @BASEWIDGETS_QT_VERSION@ REQUIRED COMPONENTS Core Gui Widgets PrintSupport)
 
 include("${CMAKE_CURRENT_LIST_DIR}/BaseWidgetsTargets.cmake")
 

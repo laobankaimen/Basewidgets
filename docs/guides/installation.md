@@ -2,7 +2,7 @@
 
 [文档首页](../README.md) · [快速入门](getting-started.md)
 
-要求 CMake 3.16+、C++14、Qt ≥ 5.11 且 < 6。公共模块为 Core、Gui、Widgets、PrintSupport、Svg；所有平台固定使用 Qt5；Linux 依赖 X11Extras/X11。目标为 Windows 10/11、Ubuntu/KylinOS/UOS，Wayland 非必需。应用与库须采用兼容的 Qt 版本和工具链。
+要求 CMake 3.16+、C++14、Qt ≥ 5.11 且 < 6。消费端公共模块为 Core、Gui、Widgets、PrintSupport；构建库时另需 Svg 用于主题资源生成。所有平台固定使用 Qt5，Linux 不依赖 X11Extras。目标为 Windows 10/11、Ubuntu/KylinOS/UOS，Wayland 非必需。应用与库须采用兼容的 Qt 版本和工具链。
 
 ## 构建选项
 
@@ -24,13 +24,13 @@ cmake --build build --parallel 4
 
 导出目标传播 `cxx_std_14`，消费端自动继承所需语言标准。安装包要求不低于构建库时的 Qt 版本，并拒绝不兼容的预加载 Qt Core target；源码支持 5.11 不表示用 5.15 编译的二进制可运行于 5.11。
 
-当前库目标为 SHARED，`ACSS_BUILD_STATIC` 不切换该目标。检查开关为 `UI_DEMO_CHECKS`，不是 `UI_BUILD_TESTS`；它要求 `UI_BUILD_EXAMPLES=ON`，无效组合在配置期报错。可选 `UI_ENABLE_PLUGIN_RELEASE` 依赖仓库外的插件发布工程，常规接入保持 OFF。
+当前库目标固定为 SHARED。检查开关为 `UI_DEMO_CHECKS`，不是 `UI_BUILD_TESTS`；它要求 `UI_BUILD_EXAMPLES=ON`，无效组合在配置期报错。可选 `UI_ENABLE_PLUGIN_RELEASE` 依赖仓库外的插件发布工程，常规接入保持 OFF。
 
 Qt 差异通过 `QT_VERSION_CHECK` 处理：5.12 正则/占位色、5.14 split 枚举/DPI 策略、5.15 系统拖动/缩放；源文件中的 Qt6 兼容分支不表示支持矩阵包含 Qt6。5.11 屏幕查询使用 `WindowPlacement::screenFor`。构建不同 Qt 版本时使用独立构建目录，避免缓存混用；不能因 Linux 构建成功而假定 其他目标桌面行为一致。
 
 ## 自动资源构建
 
-根工程自动执行：资源生成器 → JSON/XML/字体/SVG → 内嵌 C++ 资源和 RCC → BaseWidgets。默认运行不需要复制 assets 或执行外部脚本。
+根工程自动执行：资源生成器 → JSON/XML/SVG → 内嵌 C++ 资源和 RCC → BaseWidgets。默认运行不需要复制 assets 或执行外部脚本。
 
 生成物为 `build/generated/themes_resource.cpp` 和 `build/generated/assets/themes.rcc`。单独生成使用 `cmake --build build --target basewidgets_resources`。交叉编译必须提供宿主机可运行的 `BASEWIDGETS_HOST_RESOURCE_BUILDER`，配置方法见[主题与资源](themes-and-resources.md)。
 
@@ -42,7 +42,7 @@ cmake --build build --target package_dir --parallel 4
 cmake --install build --prefix /path/to/basewidgets-sdk
 ```
 
-安装树含共享库、`interface/basewidgets/`、`lib/cmake/BaseWidgets/`、`assets/themes.rcc` 和 `share/doc/QtAdvancedUI/`。lib/share 路径可由 GNUInstallDirs 配置。升级时使用干净前缀，增量 install 不会自动删除旧头文件和文档。
+安装树含共享库、`interface/basewidgets/`、`lib/cmake/BaseWidgets/`、`assets/themes.rcc` 和 `share/doc/QtAdvancedUI/`（含 LICENSE、第三方声明与许可证全文）。lib/share 路径可由 GNUInstallDirs 配置。升级时使用干净前缀，增量 install 不会自动删除旧头文件和文档。
 
 ```cmake
 cmake_minimum_required(VERSION 3.16)

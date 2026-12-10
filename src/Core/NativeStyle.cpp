@@ -13,7 +13,7 @@
 #include <QStyleOption>
 #include <QTabBar>
 #include <QSlider>
-#include <cmath>
+#include "ColorUtils_p.h"
 
 namespace basewidgets {
 namespace {
@@ -44,16 +44,13 @@ QColor buttonFill(const QStyleOption* option, const QWidget* widget)
     const auto* tokens = ThemeTokens::instance();
     QColor color = appearance(widget)==ButtonAppearance::Danger
         ? tokens->dangerButton() : tokens->primaryButton();
-    auto linear = [](double value) { return value<=.04045 ? value/12.92 : std::pow((value+.055)/1.055,2.4); };
     const QColor ink = option->palette.color(QPalette::BrightText);
-    const double inkLuminance = .2126*linear(ink.redF())+.7152*linear(ink.greenF())+.0722*linear(ink.blueF());
     // Custom themes may choose dark button text. Move the surface toward the
     // opposite luminance first. Derive interaction states from this corrected base
     // so contrast correction cannot collapse normal and hover to the same color.
-    const int target = inkLuminance > .179 ? 0 : 255;
+    const int target = colorUtils::inkTarget(ink);
     for (int i=0;i<64;++i) {
-        const double luminance = .2126*linear(color.redF())+.7152*linear(color.greenF())+.0722*linear(color.blueF());
-        if ((qMax(inkLuminance,luminance)+.05)/(qMin(inkLuminance,luminance)+.05)>=4.5) break;
+        if (colorUtils::contrastRatio(ink,color)>=4.5) break;
         auto step = [target](int value) { return target == 0 ? qMax(0,value-qMax(1,qRound(value*.08)))
                                                            : qMin(255,value+qMax(1,qRound((255-value)*.08))); };
         color.setRgb(step(color.red()),step(color.green()),step(color.blue()));

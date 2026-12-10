@@ -1,15 +1,15 @@
 # Theme sources are the only editable inputs. Generated artifacts live in the build tree.
-set(BASEWIDGETS_THEME_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets/styles")
+set(BASEWIDGETS_THEME_SOURCE_DIR "${PROJECT_SOURCE_DIR}/assets/styles")
 set(BASEWIDGETS_GENERATED_RCC "${CMAKE_CURRENT_BINARY_DIR}/generated/assets/themes.rcc")
 set(BASEWIDGETS_GENERATED_RESOURCE_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/themes_resource.cpp")
 
 # Reuse the theme parser/SVG generator without linking the UI library: linking BaseWidgets
 # here would create the cycle generator -> BaseWidgets -> generated resources -> generator.
 add_executable(basewidgets_resource_builder EXCLUDE_FROM_ALL
-    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/resources/theme_builder.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/Styles/QtAdvancedStylesheet.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/interface/basewidgets/Styles/QtAdvancedStylesheet.h")
-target_include_directories(basewidgets_resource_builder PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/interface")
+    "${PROJECT_SOURCE_DIR}/cmake/resources/theme_builder.cpp"
+    "${PROJECT_SOURCE_DIR}/src/Styles/QtAdvancedStylesheet.cpp"
+    "${PROJECT_SOURCE_DIR}/interface/basewidgets/Styles/QtAdvancedStylesheet.h")
+target_include_directories(basewidgets_resource_builder PRIVATE "${PROJECT_SOURCE_DIR}/interface")
 target_compile_definitions(basewidgets_resource_builder PRIVATE QTADVANCED_UI_BUILD)
 target_link_libraries(basewidgets_resource_builder PRIVATE
     Qt${QT_VERSION_MAJOR}::Widgets Qt${QT_VERSION_MAJOR}::Svg)

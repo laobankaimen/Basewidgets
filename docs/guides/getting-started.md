@@ -8,7 +8,7 @@
 |---|---|
 | CMake | 3.16+，以根 CMakeLists.txt 为准 |
 | C++ | C++14 |
-| Linux | Ubuntu/KylinOS/UOS，Qt 5.11～5.15，X11 优先；Core、Gui、Widgets、PrintSupport、Svg、X11Extras 和 X11 开发依赖 |
+| Linux | Ubuntu/KylinOS/UOS，Qt 5.11～5.15，X11 优先；消费端需要 Core、Gui、Widgets、PrintSupport，构建时另需 Svg |
 | Windows | Windows 10/11、Qt 5.11～5.15；原生窗口代码按对应编译器/Qt 组合验证 |
 | Qt Test | 普通构建不需要；只有 `UI_DEMO_CHECKS=ON` 时使用 |
 

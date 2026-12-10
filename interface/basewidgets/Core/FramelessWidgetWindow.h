@@ -9,18 +9,13 @@
 #include <basewidgets/Core/BaseWidgetInterface.h>
 
 #include <QMainWindow>
-#include <QShowEvent>
-#include <QCloseEvent>
-#include <QHBoxLayout>
 #include <QPointer>
 #include <QMenuBar>
 #include <QToolBar>
 #include <QStatusBar>
 
 class QVBoxLayout;
-class QMenuBar;
 class QtAdvancedStylesheet;
-class QMainWindow;
 
 namespace basewidgets {
 class CustomTitleBar;
@@ -63,18 +58,6 @@ public:
 
 public slots:
     void showFullScreen();
-    void showEvent(QShowEvent *ev) override;
-    void closeEvent(QCloseEvent *ev) override;
-#ifdef Q_OS_WIN
-    // 内容边距管理
-    void setContentsMargins(const QMargins &margins);
-    void setContentsMargins(int left, int top, int right, int bottom);
-    QMargins contentsMargins() const;
-    QRect contentsRect() const;
-    void getContentsMargins(int *left, int *top, int *right, int *bottom) const;    
-#elif defined(Q_OS_LINUX)
-
-#endif
 
 protected:
     bool nativeEvent(const QByteArray &eventType, void *message, NativeEventResult *result) override;
@@ -111,8 +94,6 @@ private:
 #endif
     Qt::WindowStates m_preFullScreenState{Qt::WindowNoState};
     int m_borderWidth = 5;
-    QMargins m_margins;
-    QMargins m_frames;
     bool m_bJustMaximized = false;
     bool m_bResizeable = false;
 };

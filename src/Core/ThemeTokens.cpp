@@ -1,8 +1,8 @@
 #include <basewidgets/Core/ThemeTokens.h>
 #include <basewidgets/Core/StyleManagerAdapter.h>
+#include "ColorUtils_p.h"
 #include <QApplication>
 #include <QPointer>
-#include <cmath>
 
 namespace basewidgets {
 namespace {
@@ -10,20 +10,9 @@ namespace {
 // independently from normal text and from the darker primary-button surface.
 QColor selectionText(const QColor& background)
 {
-    auto luminance = [](const QColor& color) {
-        auto linear = [](double value) {
-            return value <= .04045 ? value / 12.92 : std::pow((value + .055) / 1.055, 2.4);
-        };
-        return .2126 * linear(color.redF()) + .7152 * linear(color.greenF()) + .0722 * linear(color.blueF());
-    };
     const QColor darkInk("#202327"), lightInk("#F1F4F8");
-    const double backgroundLuminance = luminance(background);
-    auto contrast = [&](const QColor& ink) {
-        const double inkLuminance = luminance(ink);
-        return (qMax(backgroundLuminance, inkLuminance) + .05)
-            / (qMin(backgroundLuminance, inkLuminance) + .05);
-    };
-    return contrast(darkInk) >= contrast(lightInk) ? darkInk : lightInk;
+    return colorUtils::contrastRatio(background, darkInk) >= colorUtils::contrastRatio(background, lightInk)
+        ? darkInk : lightInk;
 }
 } // namespace
 
@@ -47,9 +36,9 @@ ThemeTokens::ThemeTokens() : QObject(qApp),
 {
 }
 
-void ThemeTokens::reload()
+void ThemeTokens::reload(acss::QtAdvancedStylesheet* manager)
 {
-    auto* mgr = StyleManagerAdapter::instance();
+    auto* mgr = manager ? manager : StyleManagerAdapter::instance();
     const bool dark = mgr->currentTheme().isEmpty() || mgr->isCurrentThemeDark();
     auto color = [&](const QString& key, const char* darkFallback, const char* lightFallback) {
         QColor c = mgr->themeColor(key);

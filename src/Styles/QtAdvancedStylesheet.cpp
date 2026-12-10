@@ -36,7 +36,6 @@
 #include <QFile>
 #include <QDebug>
 #include <QDir>
-#include <QFontDatabase>
 #include <QPointer>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -299,7 +298,6 @@ struct QtAdvancedStylesheetPrivate
 	/**
 	 * Register the style fonts to the font database
 	 */
-	void addFonts(QDir* Dir = nullptr);
 
 	/**
 	 * Generate the resources for the variuous states
@@ -368,42 +366,6 @@ void QtAdvancedStylesheetPrivate::setError(QtAdvancedStylesheet::eError Error,
 	if (Error != QtAdvancedStylesheet::NoError)
 	{
 		qDebug() << "CAdvancedStylesheet Error: " << Error << " " << ErrorString;
-	}
-}
-
-
-//============================================================================
-void QtAdvancedStylesheetPrivate::addFonts(QDir* Dir)
-{
-	// I dont't know, if this is the right way to detect, if there are any
-	// widgets. The call to QFontDatabase::addApplicationFont() will crash, if
-	// there are no widgets
-	if (qApp->allWidgets().isEmpty())
-	{
-		return;
-	}
-
-	if (!Dir)
-	{
-		QDir FontsDir(_this->path(QtAdvancedStylesheet::FontsLocation));
-		addFonts(&FontsDir);
-	}
-	else
-	{
-		auto Folders = Dir->entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-		for (auto Folder : Folders)
-		{
-			Dir->cd(Folder);
-			addFonts(Dir);
-			Dir->cdUp();
-		}
-
-		auto FontFiles = Dir->entryList({"*.ttf"}, QDir::Files);
-		for (auto Font : FontFiles)
-		{
-            QString FontFilename = Dir->absoluteFilePath(Font);
-			QFontDatabase::addApplicationFont(FontFilename);
-		}
 	}
 }
 
@@ -753,7 +715,6 @@ bool QtAdvancedStylesheet::setCurrentStyle(const QString& Style)
 	QDir::addSearchPath("bwicon", currentStyleOutputPath());
 	// Backward compatibility for previously generated CSS/code that still uses `icon:`.
 	QDir::addSearchPath("icon", currentStyleOutputPath());
-	d->addFonts();
 	emit currentStyleChanged(d->CurrentStyle);
 	emit stylesheetChanged();
 	return Result;

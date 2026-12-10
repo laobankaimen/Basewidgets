@@ -1,4 +1,5 @@
 #include <basewidgets/Core/ScreenWindow.h>
+#include <QCloseEvent>
 #include <basewidgets/Core/CustomTitleBar.h>
 #include <basewidgets/Containers/StatusBar.h>
 #include <basewidgets/Inputs/Label.h>

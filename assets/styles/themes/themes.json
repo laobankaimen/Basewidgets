@@ -4,9 +4,6 @@
     "default_theme" : "dark",
 
     "variables" : {
-        "font_family" : "\"Microsoft YaHei\", \"Noto Sans CJK SC\",Roboto, Arial, sans-serif",
-        "font_size" : "12px",
-        "line_height" : "1.5",
         "danger" :  "#E47175",
         "warning" : "#D6AD64",
         "success" : "#86BD9A",
