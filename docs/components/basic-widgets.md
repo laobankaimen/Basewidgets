@@ -35,6 +35,28 @@ DateRangePicker 默认“今天”，可选择时间和时区。`setRange` 无�
 
 LineEdit、TextEdit、PlainTextEdit、ComboBox、SpinBox 等沿用 Qt 输入/编辑行为；不要再为局部控件注入 QSS。
 
+## 表单字段 FormField
+
+把标签、必填标记、帮助文本和字段级错误组合成一个可复用单元。控件只展示状态，不执行校验；业务在校验失败时调用 `setError()`，通过时调用 `clearError()`。
+
+```cpp
+#include <basewidgets/Inputs/FormField.h>
+
+auto* token = new basewidgets::LineEdit(parent);
+auto* field = new basewidgets::FormField("访问令牌", token, parent);
+field->setRequired(true);
+field->setHelpText("至少 12 位字符，仅保存在本机配置。");
+// 校验由调用方完成：
+if (token->text().size() < 12) field->setError("访问令牌至少需要 12 个字符。");
+else field->clearError();
+```
+
+- 错误文本优先于帮助文本显示，使用危险色；`clearError()` 后恢复原帮助文本。重复设置相同错误不重复发 `errorChanged`。
+- 容器接管字段控件：`setField()` 会隐藏并 `deleteLater()` 旧字段；传入 `nullptr` 表示暂无字段。不要在外部再次删除字段。
+- 标签自动成为输入控件的 buddy，并把标签（含“必填”）写入字段的 `accessibleName`；错误同时写入 `accessibleDescription`，清除后恢复原描述。
+- `setLabelVisible(false)` 只隐藏标签行，不影响字段和错误；`setRequired()` 只显示标记，不阻止提交。
+- 已禁用时标签、必填标记和提示使用禁用色。主题切换后自动更新颜色。
+
 ## 多选下拉框
 
 `MultiSelectComboBox` 内部持有选项模型。`setOptions` 替换选项并清除选择；`setShowSelectAll` 只增删“全选”入口，保留已有项目、选择、图标、禁用状态和自定义数据。`setDisabledOptions` 双向更新可操作状态，解除禁用后可再次选择。

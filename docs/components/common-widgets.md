@@ -13,6 +13,7 @@
 | `Inputs/SegmentedControl.h` | 列表/网格切换、全部/待核验/已归档 | `currentChanged(int)` |
 | `Inputs/FilterChip.h` | 站点、格式、时间范围等筛选条件 | `toggled(bool)`、`removeRequested()` |
 | `Containers/MessageBanner.h` | 页面内导入结果、离线提醒、校验告警 | `actionRequested()`、`dismissed()` |
+| `Containers/Toast.h` | 保存成功、导出失败等短暂浮层提示 | `Toast::show()`、`dismissed()` |
 | `Containers/EmptyState.h` | 暂无数据、无搜索结果、未连接 | `actionRequested()`、`secondaryActionRequested()` |
 | `Containers/LoginWidget.h` | 登录表单、校验与等待反馈 | `authenticationRequested()`、`setBusy()`、`setError()` |
 | `Containers/StatusBar.h` | 状态灯、版本和本机时间 | `addIndicator()`、`setVersionText()`、`setClockVisible()` |
@@ -21,7 +22,7 @@
 
 ## 常用组件页布局
 
-“常用组件”按任务分组，包括：搜索与复制、状态徽标、参数收纳、导航与列表、基础表格、树形表格、视图与筛选、消息反馈、空状态；另有消息中心与可配置关于窗口示例。宽窗口三列，宽度不足时自动减少为两列或单列；只保留一个页面级滚动区。视图内仍可滚动浏览更多记录，保留模型所有权、导航业务 ID 和分组求和示例。
+“常用组件”按任务分组，包括：搜索与复制、状态徽标、参数收纳、浮层提示、导航与列表、基础表格、树形表格、视图与筛选、消息反馈、空状态；另有消息中心与可配置关于窗口示例。宽窗口三列，宽度不足时自动减少为两列或单列；只保留一个页面级滚动区。视图内仍可滚动浏览更多记录，保留模型所有权、导航业务 ID 和分组求和示例。
 
 减少页边距、标题留白与控件间距，不缩小正文；所有分组默认不增加鼠标悬停效果。
 
@@ -151,6 +152,26 @@ QObject::connect(message, &basewidgets::MessageBanner::actionRequested,
 FeedbackTone 提供 Neutral/Info/Success/Warning/Danger。消息带语义图形、文字和细侧线，正文自动换行；动作单独成行避免窄窗口挤压。所有文字按纯文本显示，不解释业务返回的 HTML。
 
 默认可关闭，关闭时 hide 并发 dismissed，可再次 show；重复关闭不会重复发信号。setDismissible(false) 隐藏关闭按钮并禁止 dismiss；setActionText("") 隐藏动作。没有自动消失计时器、模态事件循环或焦点抢占。
+
+## 浮层提示 Toast
+
+用于保存成功、导出失败等不需要打断操作的一次性反馈。提示浮在宿主窗口底部居中，自动消失；多个提示向上堆叠，窗口缩放时重新定位。
+
+```cpp
+#include <basewidgets/Containers/Toast.h>
+
+// 返回对象由宿主窗口持有，隐藏后自动 deleteLater；一般无需保存指针。
+basewidgets::Toast::show(window(), "录音索引已保存。",
+                         basewidgets::FeedbackTone::Success, 3200);
+// durationMs <= 0 表示不自动关闭，需要用户点关闭或业务调用 dismiss()。
+```
+
+- 不激活窗口、不抢键盘焦点；提示本身和关闭按钮均为 `NoFocus`，适合连续操作后的非阻塞反馈。
+- 倒计时按“已显示时长”累计：鼠标位于任意一条提示上，或提示内部有键盘焦点时，整组提示暂停；离开后从剩余时间继续。这样在瞄准或点击关闭按钮时，上一条不会突然消失导致提示位移而误点。关闭或宿主窗口隐藏时停止计时，`dismissed()` 只发一次。
+- 提示按创建顺序堆叠，最新一条在最底部，间距 10 逻辑像素；宿主 resize 时一次性重排，避免逐条互相触发。最多同时显示 6 条，超出时先关闭最早的一条。
+- 宽度上限 520 逻辑像素，长文本自动换行；只在宽度变化时重新布局，纯位置变化不重复计算尺寸。
+- 颜色、语义符号和边框跟随主题；浮层不做透明度/缩放动画，避免自绘页面掉帧。
+- 只显示纯文本，不解释 HTML；业务不要用它承载需要确认的告警，需确认时改用 MessageBanner 或对话框。
 
 ## 空状态
 

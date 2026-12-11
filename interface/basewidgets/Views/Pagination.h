@@ -1,0 +1,117 @@
+#pragma once
+#include <basewidgets/Core/StyledWidget.h>
+#include <basewidgets/QtAdvancedUIExport.h>
+#include <QList>
+
+class QHBoxLayout;
+class QVBoxLayout;
+
+namespace basewidgets {
+
+class ComboBox;
+class Label;
+class PushButton;
+class SpinBox;
+
+/** 独立分页控件：首页/上一页/页码窗口/下一页/末页，可选每页条数、跳页和摘要。
+ * currentPage 从 0 开始，与 QAbstractItemModel/分页代理一致；用户可见页码从 1 开始。
+ * 控件只发出页码/每页条数变化，不访问模型；窄宽度自动折成两行并收缩页码窗口，
+ * 保证表格在 420 逻辑像素左右仍可用。所有 API 在 GUI 线程调用。
+ */
+class ACSS_UI_EXPORT Pagination : public StyledWidget {
+    Q_OBJECT
+    Q_PROPERTY(int currentPage READ currentPage WRITE setCurrentPage NOTIFY currentPageChanged)
+    Q_PROPERTY(int pageCount READ pageCount WRITE setPageCount NOTIFY pageCountChanged)
+    Q_PROPERTY(int pageSize READ pageSize WRITE setPageSize NOTIFY pageSizeChanged)
+public:
+    struct Config {
+        int windowSize = 7; ///< 页码窗口最大数量（含首尾和当前页附近）。
+        int sideCount = 2;  ///< 当前页两侧各显示的页码数量。
+    };
+
+    explicit Pagination(QWidget* parent = nullptr);
+    ~Pagination() override;
+
+    int currentPage() const { return m_currentPage; }
+    int pageCount() const { return m_pageCount; }
+    int pageSize() const { return m_pageSize; }
+
+    /** 空列表或全部非法（<=0）时返回 false 并保留旧选项。 */
+    bool setPageSizeOptions(const QList<int>& sizes);
+    QList<int> pageSizeOptions() const;
+
+    void setConfig(const Config& config);
+    Config config() const { return m_config; }
+
+    /** 左侧摘要，例如“共 200 条 · 1/10 页”；空字符串隐藏。 */
+    void setSummaryText(const QString& text);
+    QString summaryText() const { return m_summaryText; }
+    void setSummaryVisible(bool visible);
+    bool isSummaryVisible() const;
+
+    void setPageSizeVisible(bool visible);
+    bool isPageSizeVisible() const;
+    void setJumpVisible(bool visible);
+    bool isJumpVisible() const;
+    void setFirstLastVisible(bool visible);
+    bool isFirstLastVisible() const;
+
+public slots:
+    /** 页码超出范围时夹取到 [0, pageCount-1]；pageCount 为 0 时保持 0。 */
+    void setCurrentPage(int page);
+    void setPageCount(int count);
+    /** 每页条数必须为正；非法值保持旧值。 */
+    void setPageSize(int size);
+
+signals:
+    void currentPageChanged(int page);
+    void pageCountChanged(int count);
+    void pageSizeChanged(int size);
+
+protected:
+    QSize minimumSizeHint() const override;
+    void resizeEvent(QResizeEvent* event) override;
+    void changeEvent(QEvent* event) override;
+
+private:
+    void init();
+    void reflow();
+    void rebuild();
+    void updateState();
+    PushButton* takePageButton();
+    Label* takeEllipsis();
+
+private:
+    Config m_config;
+    int m_currentPage = 0;
+    int m_pageCount = 0;
+    int m_pageSize = 20;
+    QString m_summaryText;
+    bool m_summaryVisible = true;
+    bool m_pageSizeVisible = true;
+    bool m_jumpVisible = true;
+    bool m_firstLastVisible = true;
+
+    QVBoxLayout* m_root = nullptr;
+    QHBoxLayout* m_row1 = nullptr;
+    QHBoxLayout* m_row2 = nullptr;
+    bool m_twoRows = false;
+    bool m_rebuilding = false; ///< 子控件显隐会同步触发布局 resize，阻止重入建页。
+    QWidget* m_pageNumbers = nullptr;
+    QHBoxLayout* m_pageLayout = nullptr;
+    PushButton* m_first = nullptr;
+    PushButton* m_prev = nullptr;
+    PushButton* m_next = nullptr;
+    PushButton* m_last = nullptr;
+    SpinBox* m_jump = nullptr;
+    ComboBox* m_pageSizeCombo = nullptr;
+    Label* m_summary = nullptr;
+    Label* m_pageSizeLabel = nullptr;
+    Label* m_jumpLabel = nullptr;
+    QList<PushButton*> m_pageButtons;
+    QList<PushButton*> m_pageButtonPool;
+    QList<Label*> m_ellipsisPool;
+    QList<int> m_pageSizeOptions;
+};
+
+} // namespace basewidgets

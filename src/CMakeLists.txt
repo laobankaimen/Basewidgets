@@ -54,6 +54,7 @@ set(UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/DateRangePicker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/ProgressBar.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/ToggleSwitch.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/FormField.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/BusyIndicator.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/MultiSelectComboBox.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/GroupBox.cpp
@@ -81,6 +82,8 @@ set(UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Views/PagedProxyModel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Views/AdvancedTable.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Views/TreeTable.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Views/Pagination.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/Toast.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/CircularGauge.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/CompassGauge.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/AttitudeMeter.cpp

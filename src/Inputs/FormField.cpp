@@ -1,0 +1,238 @@
+#include <basewidgets/Inputs/FormField.h>
+#include <basewidgets/Inputs/Label.h>
+#include <basewidgets/Core/ThemeTokens.h>
+#include <QEvent>
+#include <QHBoxLayout>
+#include <QPalette>
+#include <QVBoxLayout>
+
+namespace basewidgets {
+namespace {
+void setTextColor(QWidget* widget, const QColor& color)
+{
+    if (!widget) return;
+    QPalette palette = widget->palette();
+    palette.setColor(QPalette::Active, QPalette::WindowText, color);
+    palette.setColor(QPalette::Inactive, QPalette::WindowText, color);
+    palette.setColor(QPalette::Disabled, QPalette::WindowText, color);
+    widget->setPalette(palette);
+}
+}
+
+FormField::FormField(QWidget* parent) : QWidget(parent)
+{
+    init();
+}
+
+FormField::FormField(const QString& label, QWidget* field, QWidget* parent) : QWidget(parent)
+{
+    init();
+    setLabel(label);
+    setField(field);
+}
+
+FormField::~FormField() = default;
+
+void FormField::init()
+{
+    setObjectName("FormField");
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+
+    auto* root = new QVBoxLayout(this);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(4);
+
+    auto* header = new QHBoxLayout;
+    header->setContentsMargins(0, 0, 0, 0);
+    header->setSpacing(4);
+    m_label = new Label(this);
+    m_label->setObjectName("FormFieldLabel");
+    m_label->setWordWrap(true);
+    m_required = new Label(QStringLiteral("*"), this);
+    m_required->setObjectName("FormFieldRequired");
+    m_required->setAccessibleName(tr("必填"));
+    m_required->hide();
+    header->addWidget(m_label);
+    header->addWidget(m_required);
+    header->addStretch();
+    root->addLayout(header);
+
+    m_fieldHost = new QWidget(this);
+    m_fieldHost->setObjectName("FormFieldHost");
+    auto* fieldLayout = new QVBoxLayout(m_fieldHost);
+    fieldLayout->setContentsMargins(0, 0, 0, 0);
+    fieldLayout->setSpacing(0);
+    root->addWidget(m_fieldHost);
+
+    m_hint = new Label(this);
+    m_hint->setObjectName("FormFieldHint");
+    m_hint->setWordWrap(true);
+    m_hint->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_hint->hide();
+    root->addWidget(m_hint);
+
+    connect(ThemeTokens::instance(), &ThemeTokens::tokensChanged, this, &FormField::updateColors);
+    updateColors();
+    updateHint();
+}
+
+void FormField::setField(QWidget* field)
+{
+    if (m_field == field) return;
+    if (m_field) {
+        if (auto* layout = m_fieldHost->layout()) layout->removeWidget(m_field);
+        m_field->hide();
+        m_field->deleteLater();
+    }
+    m_field = field;
+    m_errorDescriptionActive = false;
+    m_previousDescription.clear();
+    if (m_field) {
+        m_field->setParent(m_fieldHost);
+        m_fieldHost->layout()->addWidget(m_field);
+        m_field->show();
+        if (!m_error.isEmpty()) {
+            m_previousDescription = m_field->accessibleDescription();
+            m_field->setAccessibleDescription(m_error);
+            m_errorDescriptionActive = true;
+        }
+    }
+    updateAccessibility();
+}
+
+QWidget* FormField::field() const
+{
+    return m_field;
+}
+
+void FormField::setLabel(const QString& text)
+{
+    if (m_label->text() == text) return;
+    m_label->setText(text);
+    m_required->setVisible(isRequired() && !text.isEmpty() && !m_label->isHidden());
+    updateAccessibility();
+    emit labelChanged(text);
+}
+
+QString FormField::label() const
+{
+    return m_label->text();
+}
+
+void FormField::setLabelVisible(bool visible)
+{
+    m_label->setVisible(visible);
+    m_required->setVisible(isRequired() && visible && !m_label->text().isEmpty());
+    updateAccessibility();
+}
+
+bool FormField::isLabelVisible() const
+{
+    return !m_label->isHidden();
+}
+
+void FormField::setHelpText(const QString& text)
+{
+    if (m_helpText == text) return;
+    m_helpText = text;
+    updateHint();
+    emit helpTextChanged(text);
+}
+
+QString FormField::helpText() const
+{
+    return m_helpText;
+}
+
+void FormField::setError(const QString& message)
+{
+    if (m_error == message) return;
+    const bool hadError = !m_error.isEmpty();
+    m_error = message;
+    if (m_field) {
+        if (!hadError && !m_error.isEmpty()) {
+            m_previousDescription = m_field->accessibleDescription();
+            m_field->setAccessibleDescription(m_error);
+            m_errorDescriptionActive = true;
+        } else if (hadError && m_error.isEmpty()) {
+            m_field->setAccessibleDescription(m_previousDescription);
+            m_previousDescription.clear();
+            m_errorDescriptionActive = false;
+        } else if (m_errorDescriptionActive) {
+            m_field->setAccessibleDescription(m_error);
+        }
+    }
+    updateHint();
+    emit errorChanged(m_error);
+}
+
+void FormField::clearError()
+{
+    setError(QString());
+}
+
+QString FormField::error() const
+{
+    return m_error;
+}
+
+bool FormField::hasError() const
+{
+    return !m_error.isEmpty();
+}
+
+void FormField::setRequired(bool required)
+{
+    if (m_required->property("required").toBool() == required) return;
+    m_required->setProperty("required", required);
+    m_required->setVisible(required && !m_label->text().isEmpty() && !m_label->isHidden());
+    updateAccessibility();
+    emit requiredChanged(required);
+}
+
+bool FormField::isRequired() const
+{
+    return m_required->property("required").toBool();
+}
+
+void FormField::changeEvent(QEvent* event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::EnabledChange) updateColors();
+}
+
+void FormField::updateHint()
+{
+    const QString text = m_error.isEmpty() ? m_helpText : m_error;
+    m_hint->setText(text);
+    m_hint->setVisible(!text.isEmpty());
+    m_hint->setProperty("error", !m_error.isEmpty());
+    m_hint->setAccessibleName(m_error.isEmpty() ? tr("帮助") : tr("错误"));
+    updateColors();
+}
+
+void FormField::updateColors()
+{
+    auto* tokens = ThemeTokens::instance();
+    const QColor labelColor = isEnabled() ? tokens->textPrimary() : tokens->textDisabled();
+    setTextColor(m_label, labelColor);
+    setTextColor(m_required, isEnabled() ? tokens->danger() : tokens->textDisabled());
+    const QColor hintColor = !m_error.isEmpty() ? tokens->danger()
+        : isEnabled() ? tokens->textSecondary() : tokens->textDisabled();
+    setTextColor(m_hint, hintColor);
+}
+
+void FormField::updateAccessibility()
+{
+    m_label->setBuddy(m_field);
+    if (!m_field) return;
+    QString name = m_label->text();
+    name.remove(QLatin1Char('&'));
+    if (name.isEmpty()) return;
+    if (isRequired()) name += tr("，必填");
+    if (m_field->accessibleName().isEmpty() || m_field->accessibleName() == m_appliedAccessibleName) {
+        m_field->setAccessibleName(name);
+        m_appliedAccessibleName = name;
+    }
+}
+} // namespace basewidgets

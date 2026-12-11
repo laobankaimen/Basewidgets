@@ -22,6 +22,9 @@
 #include <basewidgets/Core/MultiScreenWorkspace.h>
 #include <basewidgets/Core/CustomTitleBar.h>
 #include <basewidgets/Views/AdvancedTable.h>
+#include <basewidgets/Views/Pagination.h>
+#include <basewidgets/Inputs/FormField.h>
+#include <basewidgets/Containers/Toast.h>
 #include <QPainter>
 #include <basewidgets/Core/StyledWidget.h>
 #include <basewidgets/Containers/MenuBar.h>
@@ -693,6 +696,15 @@ int main(int argc, char *argv[])
                 } else ok=false;
             } else ok=false;
             require(!mainTabWidget->hoverEffectEnabled() && !mainTabWidget->contentHoverEffectEnabled(),"page and tab hover default off");
+            // 第二轮新增控件：表单字段、浮层提示与独立分页都应在真实页面中可用。
+            require(window->findChild<FormField*>("DemoEmailField")!=nullptr,"form field demo is registered");
+            require(window->findChild<Pagination*>("AdvancedTablePagination")!=nullptr,"advanced table uses standalone pagination");
+            if(auto* toastButton=window->findChild<PushButton*>("CommonDemoToastSuccess")) {
+                toastButton->click(); QApplication::processEvents();
+                auto* toast=window->findChild<Toast*>();
+                require(toast&&toast->isVisible(),"toast shows over the workspace window");
+                if(toast)toast->dismiss();
+            } else ok=false;
 
             // Verify the title-bar business integration: submit a query and open the task page.
             auto* title=window->titleBar();

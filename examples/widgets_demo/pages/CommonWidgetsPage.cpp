@@ -19,6 +19,7 @@
 #include <basewidgets/Containers/CollapsibleSection.h>
 #include <basewidgets/Core/ThemeTokens.h>
 #include <basewidgets/Containers/MessageBanner.h>
+#include <basewidgets/Containers/Toast.h>
 #include <basewidgets/Containers/EmptyState.h>
 #include <basewidgets/Containers/GroupBox.h>
 #include <basewidgets/Containers/ScrollArea.h>
@@ -88,6 +89,25 @@ void addUtilityExamples(ResponsiveGridLayout* cards,QWidget* content)
     auto* details=new CollapsibleSection("连接详情",content); details->setObjectName("CommonDemoConnectionSection");
     auto* address=new CopyField("127.0.0.1:9000",details->contentWidget()); address->textEdit()->setAccessibleName("演示端点地址"); details->contentLayout()->addWidget(address); details->setExpanded(false); advanced->addWidget(details);
     auto* hint=new Label("折叠保留参数；Space / Enter 展开。",content); hint->setWordWrap(true); advanced->addWidget(hint); advanced->addStretch();
+
+    auto* toasts=card("浮层提示");
+    auto* toastSuccess=new PushButton("保存成功",content); toastSuccess->setObjectName("CommonDemoToastSuccess");
+    auto* toastWarning=new PushButton("长文本提醒",content); toastWarning->setObjectName("CommonDemoToastWarning");
+    auto* toastDanger=new PushButton("失败提示",content); toastDanger->setObjectName("CommonDemoToastDanger");
+    for(auto* button:{toastSuccess,toastWarning,toastDanger})button->setAppearance(ButtonAppearance::Subtle);
+    toasts->addWidget(toastSuccess); toasts->addWidget(toastWarning); toasts->addWidget(toastDanger);
+    auto* toastHint=new Label("提示浮在窗口底部，悬停暂停计时，可等待自动消失或点 × 关闭。",content);
+    toastHint->setWordWrap(true); toasts->addWidget(toastHint); toasts->addStretch();
+    // 浮层挂在宿主窗口上；业务重置状态时可直接调用 Toast::show，无需页面持有实例。
+    QObject::connect(toastSuccess,&QPushButton::clicked,content,[content] {
+        Toast::show(content->window(),"录音索引已保存。",FeedbackTone::Success,3200);
+    });
+    QObject::connect(toastWarning,&QPushButton::clicked,content,[content] {
+        Toast::show(content->window(),"存储集群接近预警阈值，归档任务将在低峰期重试；本次操作已保留。",FeedbackTone::Warning,5000);
+    });
+    QObject::connect(toastDanger,&QPushButton::clicked,content,[content] {
+        Toast::show(content->window(),"导出失败：目标目录不可写。",FeedbackTone::Danger,0);
+    });
 }
 void addMessageAndAboutExamples(ResponsiveGridLayout* cards,QWidget* content)
 {

@@ -10,8 +10,8 @@
 #include <basewidgets/Inputs/LineEdit.h>
 #include <basewidgets/Inputs/ComboBox.h>
 #include <basewidgets/Inputs/PushButton.h>
-#include <basewidgets/Inputs/SpinBox.h>
 #include <basewidgets/Inputs/ToolButton.h>
+#include <basewidgets/Views/Pagination.h>
 #include <basewidgets/Views/TableView.h>
 #include <basewidgets/Dialogs/DialogUtils.h>
 
@@ -167,81 +167,18 @@ void AdvancedTable::initUi()
     m_tableView->horizontalHeader()->setSectionsMovable(true);
     m_tableView->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
-    // 底部分页工具栏
-    auto* bottomRow = new QVBoxLayout();
-    auto* summaryRow = new QHBoxLayout();
-    auto* navigationRow = new QHBoxLayout();
-    m_prevBtn = new PushButton(QString::fromUtf8("‹"), this);
-    m_nextBtn = new PushButton(QString::fromUtf8("›"), this);
+    // 底部分页：页码、每页条数与跳页由独立 Pagination 提供，导出按钮留在表格右侧。
+    auto* bottomRow = new QHBoxLayout();
+    m_pagination = new Pagination(this);
+    m_pagination->setObjectName("AdvancedTablePagination");
+    m_pagination->setPageSizeOptions({10, 20, 50, 100});
+    m_pagination->setPageSize(20);
     m_exportBtn = new PushButton("导出CSV", this);
-    m_prevBtn->setObjectName("PrevPageBtn");
-    m_nextBtn->setObjectName("NextPageBtn");
     m_exportBtn->setObjectName("ExportCsvBtn");
-    m_pageSizeBottom = new ComboBox(this);
-    m_pageSizeBottom->addItems({"10", "20", "50", "100"});
-    m_pageSizeBottom->setCurrentText("20");
-    QObject::connect(m_pageSizeBottom, static_cast<void(ComboBox::*)(const QString&)>(&ComboBox::currentTextChanged), [this](const QString& s){
-        m_paged->setPageSize(s.toInt());
-    });
-
-    m_totalLabel = new Label(this);
-    m_totalLabel->setText("共0条数据");
-    m_totalLabel->setWordWrap(true);
-
-    m_firstBtn = new PushButton(QString::fromUtf8("«"), this);
-    m_lastBtn = new PushButton(QString::fromUtf8("»"), this);
-    m_firstBtn->setObjectName("FirstPageBtn");
-    m_lastBtn->setObjectName("LastPageBtn");
-    m_firstBtn->setToolTip(tr("首页")); m_lastBtn->setToolTip(tr("尾页"));
-    m_prevBtn->setToolTip(tr("上一页")); m_nextBtn->setToolTip(tr("下一页"));
-    for (auto* nav : {m_firstBtn, m_prevBtn, m_nextBtn, m_lastBtn}) {
-        nav->setFixedWidth(32); nav->setAccessibleName(nav->toolTip());
-        nav->setAppearance(ButtonAppearance::Subtle);
-        nav->setProperty("page", true);
-    }
-
-    m_pageNumbers = new QWidget(this);
-    auto* numsLayout = new QHBoxLayout(m_pageNumbers);
-    numsLayout->setContentsMargins(0,0,0,0);
-    numsLayout->setSpacing(4);
-    numsLayout->setAlignment(Qt::AlignCenter);
-    m_pageScroll = new QScrollArea(this);
-    m_pageScroll->setObjectName("PageScroll");
-    m_pageScroll->setWidgetResizable(true);
-    m_pageScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_pageScroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_pageScroll->setFrameShape(QFrame::NoFrame);
-    m_pageScroll->setWidget(m_pageNumbers);
-    m_pageScroll->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    m_pageScroll->setFixedHeight(m_prevBtn->sizeHint().height()+4);
-    if (m_pageScroll->viewport()) m_pageScroll->viewport()->setAutoFillBackground(false);
-
-    m_pageJumpBottom = new SpinBox(this);
-    m_pageJumpBottom->setMinimum(1);
-    m_pageJumpBottom->setObjectName("PageJump");
-    m_pageJumpBottom->setAccessibleName(tr("跳转到页码"));
-    m_pageJumpBottom->setKeyboardTracking(false);
-    QObject::connect(m_pageJumpBottom,&QAbstractSpinBox::editingFinished,this,[this] {
-        m_paged->setCurrentPage(qMax(0,m_pageJumpBottom->value()-1));
-    });
-
-    bottomRow->setContentsMargins(6, 6, 6, 6);
-    bottomRow->setSpacing(8);
-    m_pageSizeBottomLabel = new Label("每页", this);
-    m_pageJumpBottomLabel = new Label("跳转", this);
-    summaryRow->addWidget(m_pageSizeBottomLabel);
-    summaryRow->addWidget(m_pageSizeBottom);
-    summaryRow->addWidget(m_totalLabel,1);
-    summaryRow->addWidget(m_pageJumpBottomLabel);
-    summaryRow->addWidget(m_pageJumpBottom);
-    summaryRow->addWidget(m_exportBtn);
-    navigationRow->addWidget(m_firstBtn);
-    navigationRow->addWidget(m_prevBtn);
-    navigationRow->addWidget(m_pageScroll,1);
-    navigationRow->addWidget(m_nextBtn);
-    navigationRow->addWidget(m_lastBtn);
-    bottomRow->addLayout(summaryRow);
-    bottomRow->addLayout(navigationRow);
+    bottomRow->setContentsMargins(0, 0, 0, 0);
+    bottomRow->setSpacing(6);
+    bottomRow->addWidget(m_pagination, 1);
+    bottomRow->addWidget(m_exportBtn);
 
     m_topBar = new QWidget(this);
     m_topBar->setLayout(topRow);
@@ -270,18 +207,12 @@ void AdvancedTable::bindSignals()
     QObject::connect(m_columnCombo, static_cast<void(ComboBox::*)(int)>(&ComboBox::currentIndexChanged), [this](int idx){
         m_sortFilter->setFilterKeyColumn(idx - 1);
     });
-    QObject::connect(m_firstBtn, &PushButton::clicked, [this](){
-        if (m_paged) m_paged->setCurrentPage(0);
+    // 分页控件只发页码/页大小变化，模型仍由本控件持有。
+    QObject::connect(m_pagination, &Pagination::currentPageChanged, this, [this](int page) {
+        if (m_paged) m_paged->setCurrentPage(page);
     });
-    QObject::connect(m_lastBtn, &PushButton::clicked, [this](){
-        if (!m_paged) return;
-        m_paged->setCurrentPage(qMax(0, m_paged->pageCount() - 1));
-    });
-    QObject::connect(m_prevBtn, &PushButton::clicked, [this](){
-        m_paged->setCurrentPage(m_paged->currentPage() - 1);
-    });
-    QObject::connect(m_nextBtn, &PushButton::clicked, [this](){
-        m_paged->setCurrentPage(m_paged->currentPage() + 1);
+    QObject::connect(m_pagination, &Pagination::pageSizeChanged, this, [this](int size) {
+        if (m_paged) m_paged->setPageSize(size);
     });
     connect(m_paged, &PagedProxyModel::pageChanged, this, [this] {
         updatePageInfo(); emit pageChanged(m_paged->currentPage(), m_paged->pageCount());
@@ -320,7 +251,7 @@ void AdvancedTable::bindSignals()
     connect(m_paged,&QAbstractItemModel::modelReset,this,&AdvancedTable::refreshCheckedRows);
     connect(m_paged,&QAbstractItemModel::dataChanged,this,[this] { refreshCheckedRows(); });
     refreshCheckedRows();
-    rebuildPaginationUi();
+    updatePageInfo();
 }
 
 void AdvancedTable::setSourceModel(QAbstractItemModel* source)
@@ -393,125 +324,19 @@ void AdvancedTable::updatePageInfo()
 {
     const bool paginated=m_paged->paginationEnabled();
     m_exportBtn->setEnabled(m_source && m_source->columnCount()>0);
-    m_totalLabel->setText(paginated
+    const QString summary = paginated
         ? tr("%1 条 · 固定 %2 · %3/%4 页")
               .arg(m_paged->totalRows()).arg(m_paged->pinnedRowCount())
               .arg(m_paged->pageCount()?m_paged->currentPage()+1:0).arg(m_paged->pageCount())
-        : tr("共 %1 条 · 固定 %2 条").arg(m_paged->totalRows()).arg(m_paged->pinnedRowCount()));
-    m_totalLabel->setToolTip(tr("当前显示 %1 条，含 %2 条固定记录；每页普通记录数 %3。")
-        .arg(m_paged->rowCount()).arg(m_paged->pinnedRowCount()).arg(m_paged->pageSize()));
-    const QSignalBlocker block(m_pageJumpBottom);
-    m_pageJumpBottom->setEnabled(m_paged->pageCount()>0);
-    m_pageJumpBottom->setMaximum(qMax(1,m_paged->pageCount()));
-    m_pageJumpBottom->setValue(m_paged->currentPage()+1);
-    m_prevBtn->setEnabled(m_paged->currentPage()>0);
-    m_nextBtn->setEnabled(m_paged->currentPage()+1<m_paged->pageCount());
-    rebuildPaginationUi();
-}
-
-void AdvancedTable::rebuildPaginationUi()
-{
-    if (!m_pageNumbers) return;
-    auto* layout = qobject_cast<QHBoxLayout*>(m_pageNumbers->layout());
-    if (!layout) return;
-    const bool pageHadFocus=m_pageNumbers->isAncestorOf(QApplication::focusWidget());
-    for(auto* button:m_pageButtons) { button->hide(); m_pageButtonPool.append(button); }
-    m_pageButtons.clear();
-    while(auto* item=layout->takeAt(0)) {
-        if(auto* label=qobject_cast<Label*>(item->widget())) { label->hide(); m_ellipsisPool.append(label); }
-        delete item;
-    }
-    int pc = m_paged ? m_paged->pageCount() : 0;
-    pc = qMax(1, pc);
-    int cur = m_paged ? m_paged->currentPage() + 1 : 1;
-    cur = qBound(1, cur, pc);
-
-    if (!m_paginationCfg.windowSize) m_paginationCfg.windowSize = 7;
-    if (!m_paginationCfg.sideCount) m_paginationCfg.sideCount = 2;
-    const int window = qMax(3, m_paginationCfg.windowSize);
-    const int side = width()<700?1:qMax(1, m_paginationCfg.sideCount);
-
-    m_firstBtn->setEnabled(cur > 1);
-    m_lastBtn->setEnabled(cur < pc);
-
-    auto takePageBtn = [this]() -> PushButton* {
-        PushButton* btn = nullptr;
-        while (!m_pageButtonPool.isEmpty() && !btn) {
-            btn = m_pageButtonPool.takeLast();
-            if (!btn) continue;
-            if (btn->parentWidget() != m_pageNumbers) btn->setParent(m_pageNumbers);
-        }
-        if (!btn) {
-            btn = new PushButton(QString(), m_pageNumbers);
-            btn->setProperty("page", true);
-            QObject::connect(btn, &PushButton::clicked, [this, btn](){
-                if (!m_paged) return;
-                bool ok = false;
-                int n = btn->property("pageNumber").toInt(&ok);
-                if (ok) { if(m_paged->currentPage()==n-1)rebuildPaginationUi(); else m_paged->setCurrentPage(n - 1); }
-            });
-        }
-        return btn;
-    };
-
-    auto takeEllipsis = [this]() -> Label* {
-        Label* lbl = nullptr;
-        while (!m_ellipsisPool.isEmpty() && !lbl) {
-            lbl = m_ellipsisPool.takeLast();
-            if (!lbl) continue;
-            if (lbl->parentWidget() != m_pageNumbers) lbl->setParent(m_pageNumbers);
-        }
-        if (!lbl) {
-            lbl = new Label("...", m_pageNumbers);
-        }
-        lbl->setText("...");
-        return lbl;
-    };
-
-    auto addBtn = [this, layout, &takePageBtn](int n, bool active){
-        auto* btn = takePageBtn();
-        btn->setText(QString::number(n));
-        btn->setFixedWidth(qMax(32,btn->fontMetrics().horizontalAdvance(btn->text())+16));
-        btn->setAccessibleName(active?tr("第 %1 页，当前页").arg(n):tr("第 %1 页").arg(n));
-        btn->setAppearance(active?ButtonAppearance::Primary:ButtonAppearance::Subtle);
-        btn->setEnabled(m_paged->pageCount()>0);
-        btn->setProperty("pageNumber", n);
-        btn->setProperty("active", active);
-        btn->setCheckable(true); btn->setChecked(active);
-        btn->setVisible(true);
-        layout->addWidget(btn);
-        m_pageButtons.append(btn);
-    };
-
-    auto addEllipsis = [layout, &takeEllipsis](){
-        auto* ellipsis = takeEllipsis();
-        ellipsis->setVisible(true);
-        layout->addWidget(ellipsis);
-    };
-
-    if(width()<580) {
-        addBtn(cur,true);
-    } else if (pc <= window) {
-        for (int i = 1; i <= pc; ++i) addBtn(i, i == cur);
-    } else {
-        addBtn(1, cur == 1);
-        if (cur > side + 2) addEllipsis();
-        int start = qMax(2, cur - side);
-        int end = qMin(pc - 1, cur + side);
-        for (int i = start; i <= end; ++i) addBtn(i, i == cur);
-        if (cur < pc - (side + 1)) addEllipsis();
-        addBtn(pc, cur == pc);
-    }
-
-    layout->activate();
-    if(pageHadFocus)for(auto* button:m_pageButtons)if(button->isChecked()) { button->setFocus(Qt::OtherFocusReason); break; }
-
-}
-
-void AdvancedTable::resizeEvent(QResizeEvent* event)
-{
-    StyledWidget::resizeEvent(event);
-    rebuildPaginationUi();
+        : tr("共 %1 条 · 固定 %2 条").arg(m_paged->totalRows()).arg(m_paged->pinnedRowCount());
+    const QString tooltip = tr("当前显示 %1 条，含 %2 条固定记录；每页普通记录数 %3。")
+        .arg(m_paged->rowCount()).arg(m_paged->pinnedRowCount()).arg(m_paged->pageSize());
+    const QSignalBlocker block(m_pagination);
+    m_pagination->setPageCount(paginated ? m_paged->pageCount() : 0);
+    m_pagination->setCurrentPage(m_paged->currentPage());
+    m_pagination->setPageSize(m_paged->pageSize());
+    m_pagination->setSummaryText(summary);
+    m_pagination->setToolTip(tooltip);
 }
 
 void AdvancedTable::applyFilter()
@@ -544,10 +369,7 @@ void AdvancedTable::setPageSize(int size)
 {
     if (size<=0) return;
     if (m_paged) m_paged->setPageSize(size);
-    const QString text = QString::number(size);
-    const QSignalBlocker block(m_pageSizeBottom);
-    if (m_pageSizeBottom->findText(text)<0) m_pageSizeBottom->addItem(text);
-    m_pageSizeBottom->setCurrentText(text);
+    if (m_pagination) m_pagination->setPageSize(size);
 }
 
 int AdvancedTable::pageSize() const
@@ -557,14 +379,14 @@ int AdvancedTable::pageSize() const
 
 void AdvancedTable::setPageSizeOptions(const QStringList& sizes)
 {
-    const QSignalBlocker block(m_pageSizeBottom);
-    m_pageSizeBottom->clear();
-    QSet<int> seen;
-    for (const auto& text:sizes) {
+    QList<int> valid;
+    for (const auto& text : sizes) {
         bool ok=false; const int size=text.toInt(&ok);
-        if (ok && size>0 && !seen.contains(size)) { seen.insert(size); m_pageSizeBottom->addItem(QString::number(size)); }
+        if (ok && size>0 && !valid.contains(size)) valid.append(size);
     }
-    setPageSize(m_paged->pageSize());
+    if (!m_pagination || valid.isEmpty()) return;
+    m_pagination->setPageSizeOptions(valid);
+    if (m_paged) m_pagination->setPageSize(m_paged->pageSize());
 }
 
 void AdvancedTable::setFilterText(const QString& text)
@@ -676,14 +498,16 @@ QRegularExpression AdvancedTable::filterRegularExpression() const
 
 void AdvancedTable::setPaginationConfig(const PaginationConfig& cfg)
 {
-    m_paginationCfg.windowSize = qBound(3,cfg.windowSize,31);
-    m_paginationCfg.sideCount = qBound(1,cfg.sideCount,10);
-    rebuildPaginationUi();
+    Pagination::Config config;
+    config.windowSize = qBound(3, cfg.windowSize, 31);
+    config.sideCount = qBound(1, cfg.sideCount, 10);
+    m_pagination->setConfig(config);
 }
 
 AdvancedTable::PaginationConfig AdvancedTable::paginationConfig() const
 {
-    return m_paginationCfg;
+    const Pagination::Config config = m_pagination->config();
+    return PaginationConfig{config.windowSize, config.sideCount};
 }
 
 bool AdvancedTable::exportCsv(const CsvExportOptions& options, QString* error) const
@@ -932,14 +756,12 @@ void AdvancedTable::setColumnSelectorVisible(bool visible)
 
 void AdvancedTable::setPageSizeSelectorVisible(bool visible)
 {
-    if (m_pageSizeBottomLabel) m_pageSizeBottomLabel->setVisible(visible);
-    if (m_pageSizeBottom) m_pageSizeBottom->setVisible(visible);
+    if (m_pagination) m_pagination->setPageSizeVisible(visible);
 }
 
 void AdvancedTable::setJumpControlVisible(bool visible)
 {
-    if (m_pageJumpBottomLabel) m_pageJumpBottomLabel->setVisible(visible);
-    if (m_pageJumpBottom) m_pageJumpBottom->setVisible(visible);
+    if (m_pagination) m_pagination->setJumpVisible(visible);
 }
 
 void AdvancedTable::setPaginationBarVisible(bool visible)
@@ -955,7 +777,7 @@ void AdvancedTable::setPresentationMode(PresentationMode mode)
     m_paged->setPaginationEnabled(paginated);
     m_topBar->setVisible(mode!=PresentationMode::Basic);
     m_bottomBar->setVisible(mode!=PresentationMode::Basic);
-    for (auto* widget : QList<QWidget*>{m_firstBtn,m_prevBtn,m_nextBtn,m_lastBtn,m_pageScroll}) widget->setVisible(paginated);
+    m_pagination->setFirstLastVisible(paginated);
     setPageSizeSelectorVisible(paginated); setJumpControlVisible(paginated);
     updatePageInfo();
 }

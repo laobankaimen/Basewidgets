@@ -1,0 +1,434 @@
+#include <basewidgets/Views/Pagination.h>
+#include <basewidgets/Inputs/ComboBox.h>
+#include <basewidgets/Inputs/Label.h>
+#include <basewidgets/Inputs/PushButton.h>
+#include <basewidgets/Inputs/SpinBox.h>
+#include <QApplication>
+#include <QEvent>
+#include <QHBoxLayout>
+#include <QResizeEvent>
+#include <QSignalBlocker>
+
+namespace basewidgets {
+Pagination::Pagination(QWidget* parent) : StyledWidget(parent)
+{
+    init();
+}
+
+Pagination::~Pagination() = default;
+
+void Pagination::init()
+{
+    setObjectName("Pagination");
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    m_pageSizeOptions = {10, 20, 50, 100};
+
+    // 宽窗口单行；窄窗口摘要/每页/跳转在上，页码导航在下，避免分页控件撑大表格最小宽度。
+    m_root = new QVBoxLayout(this);
+    m_root->setContentsMargins(6, 6, 6, 6);
+    m_root->setSpacing(4);
+    m_row1 = new QHBoxLayout;
+    m_row1->setContentsMargins(0, 0, 0, 0);
+    m_row1->setSpacing(6);
+    m_row2 = new QHBoxLayout;
+    m_row2->setContentsMargins(0, 0, 0, 0);
+    m_row2->setSpacing(6);
+    m_root->addLayout(m_row1);
+    m_root->addLayout(m_row2);
+
+    m_summary = new Label(this);
+    m_summary->setObjectName("PaginationSummary");
+    m_summary->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    m_summary->setWordWrap(true);
+    m_summary->hide();
+    m_row1->addWidget(m_summary, 1);
+
+    m_pageSizeLabel = new Label(tr("每页"), this);
+    m_pageSizeLabel->setObjectName("PaginationPageSizeLabel");
+    m_pageSizeCombo = new ComboBox(this);
+    m_pageSizeCombo->setObjectName("PaginationPageSize");
+    m_pageSizeCombo->setAccessibleName(tr("每页条数"));
+    {
+        const QSignalBlocker block(m_pageSizeCombo);
+        for (int size : m_pageSizeOptions) m_pageSizeCombo->addItem(QString::number(size), size);
+        m_pageSizeCombo->setCurrentText(QString::number(m_pageSize));
+    }
+    m_row1->addWidget(m_pageSizeLabel);
+    m_row1->addWidget(m_pageSizeCombo);
+    m_row1->addStretch(1);
+
+    m_first = new PushButton(QString::fromUtf8("«"), this);
+    m_prev = new PushButton(QString::fromUtf8("‹"), this);
+    m_next = new PushButton(QString::fromUtf8("›"), this);
+    m_last = new PushButton(QString::fromUtf8("»"), this);
+    m_first->setObjectName("FirstPageBtn");
+    m_prev->setObjectName("PrevPageBtn");
+    m_next->setObjectName("NextPageBtn");
+    m_last->setObjectName("LastPageBtn");
+    m_first->setToolTip(tr("首页"));
+    m_prev->setToolTip(tr("上一页"));
+    m_next->setToolTip(tr("下一页"));
+    m_last->setToolTip(tr("尾页"));
+    for (auto* button : {m_first, m_prev, m_next, m_last}) {
+        button->setFixedWidth(32);
+        button->setAccessibleName(button->toolTip());
+        button->setAppearance(ButtonAppearance::Subtle);
+        button->setProperty("page", true);
+    }
+    m_row1->addWidget(m_first);
+    m_row1->addWidget(m_prev);
+
+    m_pageNumbers = new QWidget(this);
+    m_pageNumbers->setObjectName("PaginationPages");
+    m_pageNumbers->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    m_pageLayout = new QHBoxLayout(m_pageNumbers);
+    m_pageLayout->setContentsMargins(0, 0, 0, 0);
+    m_pageLayout->setSpacing(4);
+    m_pageLayout->setAlignment(Qt::AlignCenter);
+    m_row1->addWidget(m_pageNumbers, 1);
+    m_row1->addWidget(m_next);
+    m_row1->addWidget(m_last);
+
+    m_jumpLabel = new Label(tr("跳转"), this);
+    m_jumpLabel->setObjectName("PaginationJumpLabel");
+    m_jump = new SpinBox(this);
+    m_jump->setObjectName("PageJump");
+    m_jump->setAccessibleName(tr("跳转到页码"));
+    m_jump->setMinimum(1);
+    m_jump->setKeyboardTracking(false);
+    m_pageSizeLabel->setBuddy(m_pageSizeCombo);
+    m_jumpLabel->setBuddy(m_jump);
+    m_row1->addWidget(m_jumpLabel);
+    m_row1->addWidget(m_jump);
+
+    connect(m_first, &PushButton::clicked, this, [this] { setCurrentPage(0); });
+    connect(m_prev, &PushButton::clicked, this, [this] { setCurrentPage(m_currentPage - 1); });
+    connect(m_next, &PushButton::clicked, this, [this] { setCurrentPage(m_currentPage + 1); });
+    connect(m_last, &PushButton::clicked, this, [this] { setCurrentPage(m_pageCount - 1); });
+    connect(m_jump, &QAbstractSpinBox::editingFinished, this, [this] { setCurrentPage(m_jump->value() - 1); });
+    connect(m_pageSizeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+            [this](int) { setPageSize(m_pageSizeCombo->currentData().toInt()); });
+
+    updateState();
+    rebuild();
+    reflow();
+}
+
+void Pagination::reflow()
+{
+    const bool twoRows = width() < 640;
+    if (m_twoRows == twoRows) return;
+    m_twoRows = twoRows;
+    // 取出条目但保留控件本身；间距项随布局条目一起删除。
+    for (auto* row : {m_row1, m_row2}) {
+        while (auto* item = row->takeAt(0)) delete item;
+    }
+    auto add = [](QHBoxLayout* row, QWidget* widget, int stretch = 0) {
+        row->addWidget(widget, stretch);
+    };
+    if (!twoRows) {
+        add(m_row1, m_summary, 1);
+        add(m_row1, m_pageSizeLabel);
+        add(m_row1, m_pageSizeCombo);
+        m_row1->addStretch(1);
+        add(m_row1, m_first);
+        add(m_row1, m_prev);
+        add(m_row1, m_pageNumbers, 1);
+        add(m_row1, m_next);
+        add(m_row1, m_last);
+        add(m_row1, m_jumpLabel);
+        add(m_row1, m_jump);
+    } else {
+        add(m_row1, m_summary, 1);
+        m_row1->addStretch(1);
+        add(m_row1, m_pageSizeLabel);
+        add(m_row1, m_pageSizeCombo);
+        add(m_row1, m_jumpLabel);
+        add(m_row1, m_jump);
+        add(m_row2, m_first);
+        add(m_row2, m_prev);
+        add(m_row2, m_pageNumbers, 1);
+        add(m_row2, m_next);
+        add(m_row2, m_last);
+    }
+    m_row1->activate();
+    m_row2->activate();
+    m_root->activate();
+}
+
+bool Pagination::setPageSizeOptions(const QList<int>& sizes)
+{
+    QList<int> valid;
+    for (int size : sizes) {
+        if (size > 0 && !valid.contains(size)) valid.append(size);
+    }
+    if (valid.isEmpty()) return false;
+    if (!valid.contains(m_pageSize)) valid.append(m_pageSize);
+    m_pageSizeOptions = valid;
+
+    const QSignalBlocker block(m_pageSizeCombo);
+    m_pageSizeCombo->clear();
+    for (int size : m_pageSizeOptions) m_pageSizeCombo->addItem(QString::number(size), size);
+    const int index = m_pageSizeCombo->findData(m_pageSize);
+    if (index >= 0) m_pageSizeCombo->setCurrentIndex(index);
+    return true;
+}
+
+QList<int> Pagination::pageSizeOptions() const
+{
+    return m_pageSizeOptions;
+}
+
+void Pagination::setConfig(const Config& config)
+{
+    m_config.windowSize = qMax(3, config.windowSize);
+    m_config.sideCount = qMax(1, config.sideCount);
+    rebuild();
+}
+
+void Pagination::setSummaryText(const QString& text)
+{
+    if (m_summaryText == text) return;
+    m_summaryText = text;
+    updateState();
+}
+
+void Pagination::setSummaryVisible(bool visible)
+{
+    if (m_summaryVisible == visible) return;
+    m_summaryVisible = visible;
+    updateState();
+}
+
+bool Pagination::isSummaryVisible() const
+{
+    return m_summaryVisible;
+}
+
+void Pagination::setPageSizeVisible(bool visible)
+{
+    if (m_pageSizeVisible == visible) return;
+    m_pageSizeVisible = visible;
+    updateState();
+}
+
+bool Pagination::isPageSizeVisible() const
+{
+    return m_pageSizeVisible;
+}
+
+void Pagination::setJumpVisible(bool visible)
+{
+    if (m_jumpVisible == visible) return;
+    m_jumpVisible = visible;
+    updateState();
+}
+
+bool Pagination::isJumpVisible() const
+{
+    return m_jumpVisible;
+}
+
+void Pagination::setFirstLastVisible(bool visible)
+{
+    if (m_firstLastVisible == visible) return;
+    m_firstLastVisible = visible;
+    updateState();
+}
+
+bool Pagination::isFirstLastVisible() const
+{
+    return m_firstLastVisible;
+}
+
+void Pagination::setCurrentPage(int page)
+{
+    const int maximum = qMax(0, m_pageCount - 1);
+    const int target = qBound(0, page, maximum);
+    if (target == m_currentPage) return;
+    m_currentPage = target;
+    updateState();
+    rebuild();
+    emit currentPageChanged(m_currentPage);
+}
+
+void Pagination::setPageCount(int count)
+{
+    count = qMax(0, count);
+    if (m_pageCount == count) return;
+    m_pageCount = count;
+    const int maximum = qMax(0, m_pageCount - 1);
+    const int target = qBound(0, m_currentPage, maximum);
+    const bool pageChanged = target != m_currentPage;
+    m_currentPage = target;
+    updateState();
+    rebuild();
+    emit pageCountChanged(m_pageCount);
+    if (pageChanged) emit currentPageChanged(m_currentPage);
+}
+
+void Pagination::setPageSize(int size)
+{
+    if (size <= 0 || m_pageSize == size) return;
+    m_pageSize = size;
+    if (!m_pageSizeOptions.contains(size)) {
+        m_pageSizeOptions.append(size);
+        const QSignalBlocker block(m_pageSizeCombo);
+        m_pageSizeCombo->addItem(QString::number(size), size);
+    }
+    {
+        const QSignalBlocker block(m_pageSizeCombo);
+        const int index = m_pageSizeCombo->findData(size);
+        if (index >= 0) m_pageSizeCombo->setCurrentIndex(index);
+    }
+    emit pageSizeChanged(m_pageSize);
+}
+
+QSize Pagination::minimumSizeHint() const
+{
+    // 最小宽度按两行模式计算；否则父布局会按单行宽度锁死，窗口无法缩到触发折行。
+    return QSize(180, QWidget::minimumSizeHint().height());
+}
+
+void Pagination::resizeEvent(QResizeEvent* event)
+{
+    StyledWidget::resizeEvent(event);
+    reflow();
+    rebuild();
+}
+
+void Pagination::changeEvent(QEvent* event)
+{
+    StyledWidget::changeEvent(event);
+    if (event->type() == QEvent::FontChange) rebuild();
+}
+
+void Pagination::updateState()
+{
+    m_summary->setText(m_summaryText);
+    m_summary->setVisible(m_summaryVisible && !m_summaryText.isEmpty());
+    m_pageSizeLabel->setVisible(m_pageSizeVisible);
+    m_pageSizeCombo->setVisible(m_pageSizeVisible);
+    m_jumpLabel->setVisible(m_jumpVisible);
+    m_jump->setVisible(m_jumpVisible);
+    m_first->setVisible(m_firstLastVisible);
+    m_last->setVisible(m_firstLastVisible);
+
+    const int maximum = qMax(1, m_pageCount);
+    const int visiblePage = m_pageCount > 0 ? m_currentPage + 1 : 0;
+    {
+        const QSignalBlocker block(m_jump);
+        m_jump->setMaximum(maximum);
+        m_jump->setValue(visiblePage > 0 ? visiblePage : 1);
+    }
+    m_jump->setEnabled(m_pageCount > 0);
+    m_first->setEnabled(m_pageCount > 0 && m_currentPage > 0);
+    m_prev->setEnabled(m_pageCount > 0 && m_currentPage > 0);
+    m_next->setEnabled(m_pageCount > 0 && m_currentPage + 1 < m_pageCount);
+    m_last->setEnabled(m_pageCount > 0 && m_currentPage + 1 < m_pageCount);
+}
+
+void Pagination::rebuild()
+{
+    if (!m_pageLayout || m_rebuilding) return;
+    m_rebuilding = true;
+    const bool pageHadFocus = m_pageNumbers->isAncestorOf(QApplication::focusWidget());
+    for (auto* button : m_pageButtons) {
+        button->hide();
+        m_pageButtonPool.append(button);
+    }
+    m_pageButtons.clear();
+    while (auto* item = m_pageLayout->takeAt(0)) {
+        if (auto* label = qobject_cast<Label*>(item->widget())) {
+            label->hide();
+            m_ellipsisPool.append(label);
+        }
+        delete item;
+    }
+
+    const int pageCount = qMax(1, m_pageCount);
+    const int current = qBound(1, m_currentPage + 1, pageCount);
+    const int window = qMax(3, m_config.windowSize);
+    const int side = width() < 700 ? 1 : qMax(1, m_config.sideCount);
+
+    auto addButton = [this, current](int page, bool active) {
+        auto* button = takePageButton();
+        button->setText(QString::number(page));
+        button->setFixedWidth(qMax(32, button->fontMetrics().horizontalAdvance(button->text()) + 16));
+        button->setAccessibleName(active ? tr("第 %1 页，当前页").arg(page) : tr("第 %1 页").arg(page));
+        button->setAppearance(active ? ButtonAppearance::Primary : ButtonAppearance::Subtle);
+        button->setEnabled(m_pageCount > 0);
+        button->setProperty("pageNumber", page);
+        button->setProperty("active", active);
+        button->setCheckable(true);
+        button->setChecked(active);
+        button->setVisible(true);
+        m_pageLayout->addWidget(button);
+        m_pageButtons.append(button);
+    };
+    auto addEllipsis = [this] {
+        auto* label = takeEllipsis();
+        label->setVisible(true);
+        m_pageLayout->addWidget(label);
+    };
+
+    if (width() < 580) {
+        addButton(current, true);
+    } else if (pageCount <= window) {
+        for (int page = 1; page <= pageCount; ++page) addButton(page, page == current);
+    } else {
+        addButton(1, current == 1);
+        if (current > side + 2) addEllipsis();
+        const int start = qMax(2, current - side);
+        const int end = qMin(pageCount - 1, current + side);
+        for (int page = start; page <= end; ++page) addButton(page, page == current);
+        if (current < pageCount - (side + 1)) addEllipsis();
+        addButton(pageCount, current == pageCount);
+    }
+
+    m_pageLayout->activate();
+    if (pageHadFocus) {
+        for (auto* button : m_pageButtons) {
+            if (button->isChecked()) {
+                button->setFocus(Qt::OtherFocusReason);
+                break;
+            }
+        }
+    }
+    m_rebuilding = false;
+}
+
+PushButton* Pagination::takePageButton()
+{
+    PushButton* button = nullptr;
+    while (!m_pageButtonPool.isEmpty() && !button) {
+        button = m_pageButtonPool.takeLast();
+        if (!button) continue;
+        if (button->parentWidget() != m_pageNumbers) button->setParent(m_pageNumbers);
+    }
+    if (!button) {
+        button = new PushButton(QString(), m_pageNumbers);
+        button->setProperty("page", true);
+        connect(button, &PushButton::clicked, this, [this, button] {
+            const int page = button->property("pageNumber").toInt();
+            if (page <= 0) return;
+            if (m_currentPage == page - 1) button->setChecked(true); // Qt 已因点击切换，当前页保持按下。
+            else setCurrentPage(page - 1);
+        });
+    }
+    return button;
+}
+
+Label* Pagination::takeEllipsis()
+{
+    Label* label = nullptr;
+    while (!m_ellipsisPool.isEmpty() && !label) {
+        label = m_ellipsisPool.takeLast();
+        if (!label) continue;
+        if (label->parentWidget() != m_pageNumbers) label->setParent(m_pageNumbers);
+    }
+    if (!label) label = new Label(QStringLiteral("..."), m_pageNumbers);
+    label->setText(QStringLiteral("..."));
+    return label;
+}
+} // namespace basewidgets

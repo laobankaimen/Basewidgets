@@ -14,6 +14,7 @@
 #include <basewidgets/Inputs/DateRangePicker.h>
 #include <basewidgets/Inputs/DateTimePicker.h>
 #include <basewidgets/Inputs/ElidedLabel.h>
+#include <basewidgets/Inputs/FormField.h>
 #include <basewidgets/Inputs/Label.h>
 #include <basewidgets/Inputs/LineEdit.h>
 #include <basewidgets/Inputs/ProgressBar.h>
@@ -109,6 +110,30 @@ InputsPage::InputsPage(QWidget* parent) : StyledWidget(parent)
     progressLayout->addWidget(new Label("跟随数值 / 滑块",progress)); progressLayout->addWidget(value);
     progressLayout->addWidget(new Label("不确定进度",progress)); progressLayout->addWidget(busy);
     progressLayout->addWidget(spinner);
+
+    auto* fields = makeCard("表单字段");
+    auto* fieldLayout = new QVBoxLayout(fields);
+    auto* recipient = new LineEdit(fields);
+    recipient->setPlaceholderText("name@example.com");
+    auto* recipientField = new FormField("通知邮箱", recipient, fields);
+    recipientField->setObjectName("DemoEmailField");
+    recipientField->setRequired(true);
+    recipientField->setHelpText("用于接收任务完成通知，仅保存在本机配置。");
+    auto* token = new LineEdit(fields);
+    token->setPlaceholderText("至少 12 位字符");
+    auto* tokenField = new FormField("访问令牌", token, fields);
+    tokenField->setObjectName("DemoTokenField");
+    tokenField->setHelpText("点击校验演示错误提示；输入达到 12 位后清除。");
+    auto* validate = new PushButton("校验示例", fields);
+    validate->setObjectName("DemoFieldValidate");
+    fieldLayout->addWidget(recipientField);
+    fieldLayout->addWidget(tokenField);
+    fieldLayout->addWidget(validate);
+    fieldLayout->addStretch();
+    // 控件只展示调用方给出的校验结果，不自行读取或校验业务数据。
+    connect(validate, &QPushButton::clicked, tokenField, [tokenField, token] {
+        tokenField->setError(token->text().size() >= 12 ? QString() : QString("访问令牌至少需要 12 个字符。"));
+    });
 
     auto* labels = makeCard("长文本与自适应布局");
     auto* labelLayout = new QVBoxLayout(labels);

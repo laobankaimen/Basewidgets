@@ -6,6 +6,7 @@
 // 可选的 demo 验证入口（-DUI_DEMO_CHECKS=ON，运行 widgets_demo --verify）。
 // 检查渲染/交互/生命周期，不作为独立测试工程或应用安装依赖。
 #include <QtTest>
+#include <QGraphicsOpacityEffect>
 #include <QApplication>
 #include <basewidgets/Gauges/CircularGauge.h>
 #include <basewidgets/Gauges/CompassGauge.h>
@@ -102,7 +103,10 @@
 #include <basewidgets/Inputs/SegmentedControl.h>
 #include <basewidgets/Inputs/FilterChip.h>
 #include <basewidgets/Containers/MessageBanner.h>
+#include <basewidgets/Containers/Toast.h>
 #include <basewidgets/Containers/EmptyState.h>
+#include <basewidgets/Inputs/FormField.h>
+#include <basewidgets/Views/Pagination.h>
 #include "pages/CommonWidgetsPage.h"
 #include "pages/CompositePage.h"
 #include <basewidgets/Inputs/StatusBadge.h>
@@ -458,6 +462,116 @@ private slots:
         auto* transient=new FilterChip("Remove me"); transient->setRemovable(true); QPointer<FilterChip> guard=transient;
         connect(transient,&FilterChip::removeRequested,transient,[transient] { delete transient; });
         transient->findChild<QAbstractButton*>("FilterChipRemove")->click(); QVERIFY(guard.isNull());
+    }
+    void formFieldLabelsErrorsAndOwnsField()
+    {
+        FormField field; auto* edit=new LineEdit; QPointer<LineEdit> guard(edit);
+        field.setField(edit);
+        QCOMPARE(field.field(),static_cast<QWidget*>(edit));
+        QCOMPARE(edit->parentWidget()->objectName(),QString("FormFieldHost"));
+        QCOMPARE(field.label(),QString());
+        field.setLabel("通知邮箱"); field.setRequired(true); field.setHelpText("用于接收通知。");
+        QCOMPARE(field.label(),QString("通知邮箱")); QVERIFY(field.isRequired());
+        field.setError("邮箱格式不正确。"); field.resize(320,130); field.show(); QApplication::processEvents();
+        const QString capture=qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
+        if(!capture.isEmpty())field.grab().save(capture+"/form-field.png");
+        field.clearError();
+        auto* label=field.findChild<QLabel*>("FormFieldLabel"); QVERIFY(label);
+        QCOMPARE(label->buddy(),static_cast<QWidget*>(edit));
+        auto* required=field.findChild<QLabel*>("FormFieldRequired"); QVERIFY(required);
+        QVERIFY(!required->isHidden());
+        QVERIFY(edit->accessibleName().contains("通知邮箱"));
+        QVERIFY(edit->accessibleName().contains("必填"));
+        auto* hint=field.findChild<QLabel*>("FormFieldHint"); QVERIFY(hint);
+        QCOMPARE(hint->text(),QString("用于接收通知。"));
+        QVERIFY(!hint->isHidden());
+        QSignalSpy errors(&field,&FormField::errorChanged);
+        edit->setAccessibleDescription("原有描述");
+        field.setError("邮箱格式不正确。");
+        QVERIFY(field.hasError()); QCOMPARE(field.error(),QString("邮箱格式不正确。"));
+        QCOMPARE(hint->text(),QString("邮箱格式不正确。"));
+        QCOMPARE(edit->accessibleDescription(),QString("邮箱格式不正确。"));
+        QCOMPARE(errors.count(),1);
+        field.setError("邮箱格式不正确。"); QCOMPARE(errors.count(),1);
+        field.clearError(); QVERIFY(!field.hasError());
+        QCOMPARE(hint->text(),QString("用于接收通知。"));
+        QCOMPARE(edit->accessibleDescription(),QString("原有描述"));
+        field.setHelpText(QString()); QVERIFY(hint->isHidden());
+        field.setLabelVisible(false); QVERIFY(!field.isLabelVisible());
+        field.setLabelVisible(true); QVERIFY(field.isLabelVisible());
+        QWidget* replacement=new QWidget;
+        field.setField(replacement); QCOMPARE(field.field(),replacement);
+        QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+        QVERIFY(guard.isNull()); // 旧字段由容器延迟销毁。
+        field.setField(nullptr); QCOMPARE(field.field(),nullptr);
+        // 无字段时设置标签和错误不应崩溃。
+        field.setError("无字段错误"); field.clearError();
+    }
+    void toastStacksAndDismisses()
+    {
+        QWidget host; host.resize(800,600); host.show(); QApplication::processEvents();
+        QPointer<Toast> first=Toast::show(&host,"保存成功。",FeedbackTone::Success,100000);
+        QVERIFY(first); QVERIFY(first->isVisible());
+        QCOMPARE(first->message(),QString("保存成功。"));
+        QVERIFY(first->findChild<QWidget*>("ToastClose"));
+        QVERIFY(!first->findChild<QGraphicsOpacityEffect*>()); // 自绘页面上不做透明度动画。
+        QVERIFY(first->geometry().bottom()<=host.height());
+        QPointer<Toast> second=Toast::show(&host,"第二条提示。",FeedbackTone::Warning,100000);
+        QVERIFY(second->isVisible());
+        QVERIFY(first->y()<second->y()); // 新提示在底部，旧提示向上堆叠。
+        const QString capture=qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
+        if(!capture.isEmpty())host.grab().save(capture+"/toast-stack.png");
+        QCOMPARE(second->findChild<QWidget*>("ToastClose")->isVisible(),true);
+        second->setDismissible(false);
+        QVERIFY(!second->findChild<QWidget*>("ToastClose")->isVisible());
+        second->setDismissible(true);
+        QSignalSpy dismissed(second,&Toast::dismissed);
+        second->dismiss(); QCOMPARE(dismissed.count(),1);
+        QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+        QVERIFY(second.isNull());
+        QVERIFY(first->isVisible());
+        first->setMessage("<b>Literal</b>"); QCOMPARE(first->message(),QString("<b>Literal</b>"));
+        QPointer<Toast> quick=Toast::show(&host,"短提示。",FeedbackTone::Info,1);
+        QTRY_VERIFY(!quick || !quick->isVisible());
+        QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+        QTRY_VERIFY(quick.isNull());
+        Toast* permanent=Toast::show(&host,"不自动关闭。",FeedbackTone::Danger,0);
+        QTest::qWait(20); QVERIFY(permanent->isVisible());
+        permanent->dismiss();
+        QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+        host.hide();
+    }
+    void standalonePaginationPagesAndSizes()
+    {
+        Pagination p; p.resize(760,48); p.show();
+        QSignalSpy pages(&p,&Pagination::currentPageChanged);
+        QSignalSpy counts(&p,&Pagination::pageCountChanged);
+        QSignalSpy sizes(&p,&Pagination::pageSizeChanged);
+        p.setPageCount(10); QCOMPARE(p.pageCount(),10); QCOMPARE(counts.count(),1);
+        QCOMPARE(p.currentPage(),0);
+        p.setCurrentPage(9); QCOMPARE(p.currentPage(),9); QCOMPARE(pages.count(),1);
+        p.setCurrentPage(99); QCOMPARE(p.currentPage(),9); QCOMPARE(pages.count(),1);
+        auto* next=p.findChild<PushButton*>("NextPageBtn"); QVERIFY(next); QVERIFY(!next->isEnabled());
+        auto* first=p.findChild<PushButton*>("FirstPageBtn"); QVERIFY(first); first->click();
+        QCOMPARE(p.currentPage(),0); QCOMPARE(pages.count(),2);
+        p.setPageSize(50); QCOMPARE(p.pageSize(),50); QCOMPARE(sizes.count(),1);
+        p.setPageSize(0); QCOMPARE(p.pageSize(),50); QCOMPARE(sizes.count(),1);
+        QVERIFY(p.setPageSizeOptions({10,50,0,-2}));
+        QCOMPARE(p.pageSizeOptions(),QList<int>({10,50}));
+        QVERIFY(!p.setPageSizeOptions({0})); QCOMPARE(p.pageSizeOptions(),QList<int>({10,50}));
+        auto* jump=p.findChild<QSpinBox*>("PageJump"); QVERIFY(jump); QCOMPARE(jump->maximum(),10);
+        p.setPageCount(0); QCOMPARE(p.pageCount(),0); QCOMPARE(p.currentPage(),0);
+        QVERIFY(!jump->isEnabled());
+        p.setPageCount(100); p.setCurrentPage(50);
+        p.resize(400,48); QApplication::processEvents(); // 窄宽度只保留当前页。
+        bool active=false;
+        for(auto* button:p.findChildren<PushButton*>())
+            if(button->property("pageNumber").toInt()==51 && button->property("active").toBool()) active=true;
+        QVERIFY(active);
+        p.setFirstLastVisible(false); QVERIFY(first->isHidden());
+        p.setJumpVisible(false); QVERIFY(jump->isHidden());
+        p.setSummaryText("共 1000 条"); QVERIFY(!p.findChild<QLabel*>("PaginationSummary")->isHidden());
+        p.setSummaryVisible(false); QVERIFY(p.findChild<QLabel*>("PaginationSummary")->isHidden());
     }
     void feedbackActionsAndWrapping()
     {

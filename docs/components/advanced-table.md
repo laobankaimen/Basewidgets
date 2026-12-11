@@ -99,6 +99,32 @@ connect(table, &AdvancedTable::prepareContextMenu, table,
 
 ## 分页交互
 
-底栏按首页、上一页、页码、下一页、尾页排列；当前页突出显示，边界按钮禁用。窄窗口保留当前页与导航入口。跳转框在 Enter 或失焦时提交，编辑多个数字不会逐位翻页；翻页后保留可用的键盘焦点。
+底栏由公开的 Pagination 控件提供（见下节），按摘要、每页条数、首页、上一页、页码、下一页、尾页、跳转排列；当前页突出显示，边界按钮禁用。窄窗口自动折成两行并只保留当前页，表格最小宽度约 420 逻辑像素。跳转框在 Enter 或失焦时提交，编辑多个数字不会逐位翻页；翻页后保留可用的键盘焦点。
+
+`AdvancedTable::setPaginationConfig()` 调整页码窗口大小和当前页两侧数量，`setPageSizeSelectorVisible()` / `setJumpControlVisible()` 单独控制次要入口。
 
 ![窄屏分页](../images/pagination.png)
+
+## 独立分页 Pagination
+
+表格之外也可单独使用分页控件，例如卡片列表或自建模型视图。控件不访问模型，只发出页码和每页条数变化；`currentPage` 从 0 开始，与 `PagedProxyModel` 一致。
+
+```cpp
+#include <basewidgets/Views/Pagination.h>
+
+auto* pager = new basewidgets::Pagination(parent);
+pager->setPageCount(totalRows / pageSize + (totalRows % pageSize ? 1 : 0));
+pager->setPageSize(50);
+pager->setSummaryText(QString("共 %1 条 · 第 %2/%3 页").arg(total).arg(page + 1).arg(pages));
+connect(pager, &basewidgets::Pagination::currentPageChanged, receiver, [](int page) {
+    // page 从 0 开始；按业务重新查询或翻页。
+});
+connect(pager, &basewidgets::Pagination::pageSizeChanged, receiver, [](int size) {
+    // 更新每页条数并回到第一页。
+});
+```
+
+- `setCurrentPage` 越界时夹取到 `[0, pageCount-1]`；`setPageCount(0)` 收敛到第 0 页并禁用跳转。
+- `setPageSize` 拒绝非正数；`setPageSizeOptions` 忽略非法和重复值，全部非法时返回 `false` 并保留旧选项。
+- `setSummaryVisible`、`setPageSizeVisible`、`setJumpVisible`、`setFirstLastVisible` 分别控制入口；窄宽度下页码窗口收缩为当前页，布局折行，均不影响已经配置的显隐。
+- 页码按钮支持鼠标和键盘；焦点在翻页后停留在当前页按钮上。控件在用户切换页码时立即发信号，不启动动画或定时器。

@@ -8,7 +8,6 @@
 #include <basewidgets/Core/StyledWidget.h>
 #include <basewidgets/QtAdvancedUIExport.h>
 #include <basewidgets/Views/PagedProxyModel.h>
-#include <QScrollArea>
 #include <QAbstractItemView>
 #include <QRegularExpression>
 #include <QPointer>
@@ -27,10 +26,10 @@ namespace basewidgets {
 
 class LineEdit;
 class ComboBox;
-class SpinBox;
 class PushButton;
 class ToolButton;
 class Label;
+class Pagination;
 class TableView;
 
 /** 复合表格：源模型→筛选/排序代理→分页代理→TableView。内部控件归本控件持有。 */
@@ -174,13 +173,11 @@ signals:
 
 protected:
     void applyStylesheet();
-    void resizeEvent(QResizeEvent*) override;
 
 private:
     void initUi();
     void bindSignals();
     void rebuildColumnUi();
-    void rebuildPaginationUi();
     void applyFilter();
     void showContextMenu(const QPoint& pos);
     void updatePageInfo();
@@ -194,18 +191,6 @@ private:
     // 顶部工具条
     QWidget* m_topBar = nullptr;
     QWidget* m_bottomBar = nullptr;
-    QWidget* m_pageNumbers = nullptr;
-    PushButton* m_firstBtn = nullptr;
-    PushButton* m_lastBtn = nullptr;
-    QScrollArea* m_pageScroll = nullptr;
-    ComboBox* m_pageSizeBottom = nullptr;
-    Label* m_pageSizeBottomLabel = nullptr;
-    Label* m_totalLabel = nullptr;
-    SpinBox* m_pageJumpBottom = nullptr;
-    Label* m_pageJumpBottomLabel = nullptr;
-    QList<PushButton*> m_pageButtons;
-    QList<PushButton*> m_pageButtonPool;
-    QList<Label*> m_ellipsisPool;
     Label* m_filterLabel = nullptr;
     LineEdit* m_filterEdit = nullptr;
     Label* m_columnLabel = nullptr;
@@ -217,8 +202,7 @@ private:
     TableView* m_tableView = nullptr;
 
     // 底部分页与导出
-    PushButton* m_prevBtn = nullptr;
-    PushButton* m_nextBtn = nullptr;
+    Pagination* m_pagination = nullptr;
     PushButton* m_exportBtn = nullptr;
 
     // 模型链
@@ -241,7 +225,6 @@ private:
     Qt::CaseSensitivity m_filterCs = Qt::CaseInsensitive;
     FilterMode m_filterMode = FilterMode::Literal;
     QRegularExpression m_filterRe;
-    PaginationConfig m_paginationCfg;
     QString m_exportDelimiter = ",";
 };
 
