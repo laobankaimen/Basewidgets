@@ -57,6 +57,51 @@ else field->clearError();
 - `setLabelVisible(false)` 只隐藏标签行，不影响字段和错误；`setRequired()` 只显示标记，不阻止提交。
 - 已禁用时标签、必填标记和提示使用禁用色。主题切换后自动更新颜色。
 
+## 可搜索下拉 SearchableComboBox
+
+单选场景的类型过滤下拉，继承 `ComboBox`/`QComboBox`，模型、`currentIndex`、`currentData` 和弹出列表接口保持不变。候选过滤只影响弹层，不修改模型。
+
+```cpp
+#include <basewidgets/Inputs/SearchableComboBox.h>
+
+auto* station = new basewidgets::SearchableComboBox(parent);
+station->addItems({"测站 1", "测站 2", "测站 3"});
+station->setPlaceholderText("输入关键字筛选");
+station->setFilterMode(basewidgets::SearchableComboBox::FilterMode::Contains); // 默认
+connect(station, &basewidgets::SearchableComboBox::inputRejected,
+        parent, [](const QString& text) { /* 提示“没有匹配项”或记录原始输入。 */ });
+```
+
+- 默认“包含”过滤、不区分大小写；`setFilterMode(StartsWith)` 和 `setCaseSensitive(true)` 可调整。只影响候选弹层，不改变项目顺序或数据。
+- Enter 先取精确匹配，再取第一个前缀匹配并提交 `currentIndex`；Esc 恢复到最后一次提交的选项。
+- 严格模式（默认）下，仍无匹配或失焦时恢复原选项并发 `inputRejected`；`setRestoreOnInvalidInput(false)` 保留输入，此时 `inputMatchesSelection()` 为 `false`，由业务自行处理。
+- 组件始终以可编辑形式使用；`setClearButtonVisible()` 控制编辑框清除按钮，`setPlaceholderText()` 在 Qt 5.11 上同样可用。
+- 弹出候选使用 `ListView`，随主题更新；模型由调用方持有，直接调用 `setModel()` 后会在下次打开候选时重新绑定。
+
+## 双端范围滑块 RangeSlider
+
+一个控件同时给出区间下限和上限，适合时间窗、频段和阈值区间。数值为整数、含边界，不访问业务数据。
+
+```cpp
+#include <basewidgets/Inputs/RangeSlider.h>
+
+auto* window = new basewidgets::RangeSlider(Qt::Horizontal, parent);
+window->setRange(0, 240);
+window->setValues(30, 180);   // 反序输入自动规范为 lower<=upper
+window->setSingleStep(5);
+window->setPageStep(30);      // 默认 10
+connect(window, &basewidgets::RangeSlider::rangeChanged, parent,
+        [](int lower, int upper) { /* 更新读数，不在这里发起重查询。 */ });
+connect(window, &basewidgets::RangeSlider::sliderReleased, parent,
+        [window] { /* 拖动结束后提交一次查询。 */ });
+```
+
+- 鼠标拖动最近的一端；点击轨道时最近端跳到点击位置。两端不会交叉，超出范围的值夹取到边界。
+- 键盘方向键移动最近操作的一端，Home/End 到两端，PageUp/PageDown 按页面步进；`sliderReleased` 在拖动结束或按键松开时发送。
+- 滚轮只在控件有焦点时改变区间，未获得焦点时交给外层滚动区域，避免页面滚动时误改数值。
+- 运行时范围变化会夹取现有值；`minimum>maximum` 时另一端拉齐到同一值。方向、RTL、禁用和键盘焦点均由控件绘制，跟随主题。
+- 上下限各自变化时发 `lowerValueChanged`/`upperValueChanged`；`rangeChanged` 每次变化只发一次。
+
 ## 多选下拉框
 
 `MultiSelectComboBox` 内部持有选项模型。`setOptions` 替换选项并清除选择；`setShowSelectAll` 只增删“全选”入口，保留已有项目、选择、图标、禁用状态和自定义数据。`setDisabledOptions` 双向更新可操作状态，解除禁用后可再次选择。

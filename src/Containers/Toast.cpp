@@ -143,6 +143,9 @@ void Toast::showMessage(const QString& text, FeedbackTone tone, int durationMs)
         visible.removeAll(oldest);
         oldest->dismiss();
     }
+    // 一次同步摆放所有可见提示；place() 只在尺寸变化时布局，不会逐条重排。
+    for (auto* toast : m_host->findChildren<Toast*>())
+        if (toast->isVisible()) toast->place();
     scheduleRestack(m_host);
 }
 
@@ -152,6 +155,10 @@ void Toast::dismiss()
     stopTimer();
     hide();
     emit dismissed();
+    if (m_host) {
+        for (auto* toast : m_host->findChildren<Toast*>())
+            if (toast != this && toast->isVisible()) toast->place();
+    }
     scheduleRestack(m_host);
     if (testAttribute(Qt::WA_DeleteOnClose)) deleteLater();
 }

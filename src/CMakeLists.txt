@@ -55,6 +55,8 @@ set(UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/ProgressBar.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/ToggleSwitch.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/FormField.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/SearchableComboBox.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/RangeSlider.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/BusyIndicator.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/MultiSelectComboBox.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/GroupBox.cpp

@@ -11,6 +11,7 @@
 #include <QHBoxLayout>
 #include <QGridLayout>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QFrame>
 #include <QSignalBlocker>
 
@@ -24,6 +25,8 @@
 #include <basewidgets/Views/AdvancedTable.h>
 #include <basewidgets/Views/Pagination.h>
 #include <basewidgets/Inputs/FormField.h>
+#include <basewidgets/Inputs/SearchableComboBox.h>
+#include <basewidgets/Inputs/RangeSlider.h>
 #include <basewidgets/Containers/Toast.h>
 #include <QPainter>
 #include <basewidgets/Core/StyledWidget.h>
@@ -649,6 +652,18 @@ int main(int argc, char *argv[])
                             ok = !image.isNull() && ok;
                             if (!captureDir.isEmpty())
                                 ok = image.save(QDir(captureDir).filePath(QString("demo-%1-%2-%3-%4.png").arg(width).arg(theme).arg(i).arg(s))) && ok;
+                            // 输入页下半部含表单字段与范围控件，额外抓一张滚动到底的截图。
+                            if (!captureDir.isEmpty() && width==1100 && theme==QStringLiteral("dark")
+                                && i==DemoPage::Basic && s==DemoPage::InputsSub) {
+                                for (auto* scroll : mainTabWidget->widget(i)->findChildren<QScrollArea*>()) {
+                                    if (!scroll->isVisible()) continue; // 只抓当前二级页签的滚动区。
+                                    scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+                                    QApplication::processEvents();
+                                    ok = window->grab().save(QDir(captureDir).filePath("demo-inputs-bottom.png")) && ok;
+                                    scroll->verticalScrollBar()->setValue(0);
+                                    break;
+                                }
+                            }
                         }
                     }
                 }
@@ -698,6 +713,8 @@ int main(int argc, char *argv[])
             require(!mainTabWidget->hoverEffectEnabled() && !mainTabWidget->contentHoverEffectEnabled(),"page and tab hover default off");
             // 第二轮新增控件：表单字段、浮层提示与独立分页都应在真实页面中可用。
             require(window->findChild<FormField*>("DemoEmailField")!=nullptr,"form field demo is registered");
+            require(window->findChild<SearchableComboBox*>("DemoStationCombo")!=nullptr,"searchable combo demo is registered");
+            require(window->findChild<RangeSlider*>("DemoRangeSlider")!=nullptr,"range slider demo is registered");
             require(window->findChild<Pagination*>("AdvancedTablePagination")!=nullptr,"advanced table uses standalone pagination");
             if(auto* toastButton=window->findChild<PushButton*>("CommonDemoToastSuccess")) {
                 toastButton->click(); QApplication::processEvents();

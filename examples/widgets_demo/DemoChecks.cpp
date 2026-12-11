@@ -7,6 +7,7 @@
 // 检查渲染/交互/生命周期，不作为独立测试工程或应用安装依赖。
 #include <QtTest>
 #include <QGraphicsOpacityEffect>
+#include <QMouseEvent>
 #include <QApplication>
 #include <basewidgets/Gauges/CircularGauge.h>
 #include <basewidgets/Gauges/CompassGauge.h>
@@ -106,7 +107,10 @@
 #include <basewidgets/Containers/Toast.h>
 #include <basewidgets/Containers/EmptyState.h>
 #include <basewidgets/Inputs/FormField.h>
+#include <basewidgets/Inputs/SearchableComboBox.h>
+#include <basewidgets/Inputs/RangeSlider.h>
 #include <basewidgets/Views/Pagination.h>
+#include <QCompleter>
 #include "pages/CommonWidgetsPage.h"
 #include "pages/CompositePage.h"
 #include <basewidgets/Inputs/StatusBadge.h>
@@ -506,6 +510,121 @@ private slots:
         field.setField(nullptr); QCOMPARE(field.field(),nullptr);
         // 无字段时设置标签和错误不应崩溃。
         field.setError("无字段错误"); field.clearError();
+    }
+    void searchableComboBoxFiltersCommitsAndRestores()
+    {
+        SearchableComboBox combo;
+        combo.addItems({"Alpha station", "Beta station", "Gamma"});
+        combo.setCurrentIndex(1);
+        QCOMPARE(combo.currentText(), QString("Beta station"));
+        QVERIFY(combo.isEditable());
+        QVERIFY(combo.isClearButtonVisible());
+        QVERIFY(combo.lineEdit());
+        QCompleter* completer = combo.completer();
+        QVERIFY(completer);
+        QVERIFY(completer->filterMode() & Qt::MatchContains);
+        completer->setCompletionPrefix("stat");
+        completer->complete();
+        QCOMPARE(completer->completionCount(), 2);
+        completer->popup()->hide();
+
+        // Enter 接受第一个前缀匹配，并提交 currentIndex。
+        combo.lineEdit()->setFocus();
+        combo.setEditText("gam");
+        QTest::keyClick(combo.lineEdit(), Qt::Key_Return);
+        QCOMPARE(combo.currentText(), QString("Gamma"));
+        QCOMPARE(combo.currentIndex(), 2);
+
+        // Esc 恢复到最后一次提交的选项。
+        combo.setEditText("zzz");
+        QTest::keyClick(combo.lineEdit(), Qt::Key_Escape);
+        QCOMPARE(combo.currentText(), QString("Gamma"));
+
+        // 严格模式下无效输入恢复并通知调用方。
+        QSignalSpy rejected(&combo, &SearchableComboBox::inputRejected);
+        combo.setEditText("nope");
+        QTest::keyClick(combo.lineEdit(), Qt::Key_Return);
+        QCOMPARE(combo.currentText(), QString("Gamma"));
+        QCOMPARE(rejected.count(), 1);
+        QCOMPARE(rejected.takeFirst().first().toString(), QString("nope"));
+
+        // 非严格模式保留用户输入，由业务自行处理。
+        combo.setRestoreOnInvalidInput(false);
+        combo.setEditText("custom input");
+        QTest::keyClick(combo.lineEdit(), Qt::Key_Return);
+        QCOMPARE(combo.currentText(), QString("custom input"));
+        QVERIFY(!combo.inputMatchesSelection());
+
+        combo.setFilterMode(SearchableComboBox::FilterMode::StartsWith);
+        QVERIFY(completer->filterMode() & Qt::MatchStartsWith);
+        combo.setCaseSensitive(true);
+        QCOMPARE(completer->caseSensitivity(), Qt::CaseSensitive);
+        combo.setPlaceholderText("搜索测站");
+        QCOMPARE(combo.placeholderText(), QString("搜索测站"));
+        combo.setClearButtonVisible(false);
+        QVERIFY(!combo.isClearButtonVisible());
+    }
+    void rangeSliderClampsValuesAndSupportsInput()
+    {
+        RangeSlider slider;
+        slider.resize(240, 30);
+        slider.show();
+        QCOMPARE(slider.minimum(), 0);
+        QCOMPARE(slider.maximum(), 100);
+        QCOMPARE(slider.lowerValue(), 0);
+        QCOMPARE(slider.upperValue(), 100);
+        QSignalSpy ranges(&slider, &RangeSlider::rangeChanged);
+        QSignalSpy released(&slider, &RangeSlider::sliderReleased);
+
+        slider.setValues(80, 20); // 反序输入按区间规范化。
+        QCOMPARE(slider.lowerValue(), 20);
+        QCOMPARE(slider.upperValue(), 80);
+        QCOMPARE(ranges.count(), 1);
+        slider.setLowerValue(-10);
+        QCOMPARE(slider.lowerValue(), 0);
+        slider.setUpperValue(500);
+        QCOMPARE(slider.upperValue(), 100);
+
+        slider.setRange(10, 50);
+        QCOMPARE(slider.lowerValue(), 10);
+        QCOMPARE(slider.upperValue(), 50);
+        slider.setValues(30, 40);
+        QCOMPARE(slider.lowerValue(), 30);
+        QCOMPARE(slider.upperValue(), 40);
+
+        slider.setFocus();
+        QTest::keyClick(&slider, Qt::Key_Right);
+        QCOMPARE(slider.lowerValue(), 31);
+        QCOMPARE(released.count(), 1);
+        QTest::keyClick(&slider, Qt::Key_PageUp);
+        QCOMPARE(slider.lowerValue(), 40); // 不越过上限。
+        QTest::keyClick(&slider, Qt::Key_Home);
+        QCOMPARE(slider.lowerValue(), 10);
+
+        // 拖动靠近上限的一端，按下后光标所在的一端成为操作端。
+        slider.setValues(30, 40);
+        const QPoint upperHandle(176, 15);
+        QMouseEvent press(QEvent::MouseButtonPress, upperHandle, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&slider, &press);
+        const int beforeRelease = released.count();
+        QMouseEvent move(QEvent::MouseMove, QPoint(230, 15), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&slider, &move);
+        QMouseEvent release(QEvent::MouseButtonRelease, QPoint(230, 15), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(&slider, &release);
+        QCOMPARE(slider.upperValue(), 50);
+        QCOMPARE(slider.lowerValue(), 30);
+        QCOMPARE(released.count(), beforeRelease + 1);
+        QVERIFY(slider.accessibleDescription().contains("30"));
+        QVERIFY(slider.accessibleDescription().contains("50"));
+
+        // 范围整体收缩时现有值随之夹取。
+        slider.setRange(60, 40);
+        QCOMPARE(slider.minimum(), 60);
+        QCOMPARE(slider.maximum(), 60);
+        QCOMPARE(slider.lowerValue(), 60);
+        QCOMPARE(slider.upperValue(), 60);
+        RangeSlider vertical(Qt::Vertical);
+        QVERIFY(vertical.sizeHint().height() > vertical.sizeHint().width());
     }
     void toastStacksAndDismisses()
     {

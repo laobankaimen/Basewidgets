@@ -20,6 +20,8 @@
 #include <basewidgets/Inputs/ProgressBar.h>
 #include <basewidgets/Inputs/PushButton.h>
 #include <basewidgets/Inputs/RadioButton.h>
+#include <basewidgets/Inputs/RangeSlider.h>
+#include <basewidgets/Inputs/SearchableComboBox.h>
 #include <basewidgets/Inputs/Slider.h>
 #include <basewidgets/Inputs/SpinBox.h>
 #include <basewidgets/Inputs/TimePicker.h>
@@ -134,6 +136,38 @@ InputsPage::InputsPage(QWidget* parent) : StyledWidget(parent)
     connect(validate, &QPushButton::clicked, tokenField, [tokenField, token] {
         tokenField->setError(token->text().size() >= 12 ? QString() : QString("访问令牌至少需要 12 个字符。"));
     });
+
+    auto* lookup = makeCard("范围与检索");
+    auto* lookupLayout = new QVBoxLayout(lookup);
+    auto* station = new SearchableComboBox(lookup);
+    station->setObjectName("DemoStationCombo");
+    station->setPlaceholderText("输入关键字筛选测站，如“3”");
+    for (int i = 1; i <= 8; ++i)
+        station->addItem(QString("测站 %1 · %2 通道").arg(i).arg(i % 3 + 1));
+    station->setCurrentIndex(0);
+    auto* stationHint = new Label("输入即过滤；Enter 选中，Esc 恢复原选项。", lookup);
+    stationHint->setWordWrap(true);
+    auto* window = new RangeSlider(Qt::Horizontal, lookup);
+    window->setObjectName("DemoRangeSlider");
+    window->setRange(0, 240);
+    window->setValues(30, 180);
+    window->setSingleStep(5);
+    window->setPageStep(30);
+    window->setAccessibleName("分析时间范围");
+    auto* windowValue = new Label(lookup);
+    windowValue->setObjectName("DemoRangeValue");
+    auto syncWindow = [window, windowValue] {
+        windowValue->setText(QString("分析窗口 %1–%2 分钟").arg(window->lowerValue()).arg(window->upperValue()));
+    };
+    syncWindow();
+    connect(window, &RangeSlider::rangeChanged, lookup, [syncWindow](int, int) { syncWindow(); });
+    lookupLayout->addWidget(new Label("测站", lookup));
+    lookupLayout->addWidget(station);
+    lookupLayout->addWidget(stationHint);
+    lookupLayout->addWidget(new Label("时间范围", lookup));
+    lookupLayout->addWidget(window);
+    lookupLayout->addWidget(windowValue);
+    lookupLayout->addStretch();
 
     auto* labels = makeCard("长文本与自适应布局");
     auto* labelLayout = new QVBoxLayout(labels);
