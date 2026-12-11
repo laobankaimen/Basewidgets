@@ -99,7 +99,7 @@ connect(table, &AdvancedTable::prepareContextMenu, table,
 
 ## 分页交互
 
-底栏由公开的 Pagination 控件提供（见下节），按摘要、每页条数、首页、上一页、页码、下一页、尾页、跳转排列；当前页突出显示，边界按钮禁用。窄窗口自动折成两行并只保留当前页，表格最小宽度约 420 逻辑像素。跳转框在 Enter 或失焦时提交，编辑多个数字不会逐位翻页；翻页后保留可用的键盘焦点。
+底栏由公开的 Pagination 控件提供（见下节）：摘要靠左，每页条数、首页、上一页、页码、下一页、尾页、跳转作为一组靠右，导出按钮与最后一行对齐。当前页突出显示，边界按钮禁用；只有一页或没有数据时不显示页码和跳页。窄窗口自动折成两行，第一行是摘要与每页条数/跳页，第二行是居中的页码导航，表格最小宽度约 420 逻辑像素。跳转框在 Enter 或失焦时提交，编辑多个数字不会逐位翻页；翻页后保留可用的键盘焦点。摘要使用次要文字色，悬停显示当前页条数和固定记录说明。
 
 `AdvancedTable::setPaginationConfig()` 调整页码窗口大小和当前页两侧数量，`setPageSizeSelectorVisible()` / `setJumpControlVisible()` 单独控制次要入口。
 
@@ -124,7 +124,8 @@ connect(pager, &basewidgets::Pagination::pageSizeChanged, receiver, [](int size)
 });
 ```
 
-- `setCurrentPage` 越界时夹取到 `[0, pageCount-1]`；`setPageCount(0)` 收敛到第 0 页并禁用跳转。
-- `setPageSize` 拒绝非正数；`setPageSizeOptions` 忽略非法和重复值，全部非法时返回 `false` 并保留旧选项。
-- `setSummaryVisible`、`setPageSizeVisible`、`setJumpVisible`、`setFirstLastVisible` 分别控制入口；窄宽度下页码窗口收缩为当前页，布局折行，均不影响已经配置的显隐。
+- `setCurrentPage` 越界时夹取到 `[0, pageCount-1]`；`setPageCount(0)` 收敛到第 0 页并禁用跳转。只有一页时自动隐藏页码和跳页，避免一排禁用按钮。
+- `setPageSize` 拒绝非正数；`setPageSizeOptions` 忽略非法和重复值，全部非法时返回 `false` 并保留旧选项。每页条数与跳转框使用固定宽度，数字位数变化不会让整条分页左右抖动。
+- `setSummaryVisible`、`setPageSizeVisible`、`setJumpVisible`、`setFirstLastVisible` 分别控制入口；窄宽度下页码窗口收缩为当前页，布局折行，均不影响已经配置的显隐。`setSummaryToolTip` 只给摘要文字设置说明，不覆盖页码按钮提示。
+- 摘要与字段标签使用主题次要文字色；主题切换时自动更新调色板，页码和当前页保持主对比度。
 - 页码按钮支持鼠标和键盘；焦点在翻页后停留在当前页按钮上。控件在用户切换页码时立即发信号，不启动动画或定时器。

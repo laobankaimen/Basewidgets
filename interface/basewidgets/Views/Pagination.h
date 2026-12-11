@@ -46,6 +46,9 @@ public:
     /** 左侧摘要，例如“共 200 条 · 1/10 页”；空字符串隐藏。 */
     void setSummaryText(const QString& text);
     QString summaryText() const { return m_summaryText; }
+    /** 摘要悬停说明；只作用于摘要文字，不影响页码按钮的提示。 */
+    void setSummaryToolTip(const QString& tooltip);
+    QString summaryToolTip() const { return m_summaryToolTip; }
     void setSummaryVisible(bool visible);
     bool isSummaryVisible() const;
 
@@ -87,6 +90,7 @@ private:
     int m_pageCount = 0;
     int m_pageSize = 20;
     QString m_summaryText;
+    QString m_summaryToolTip;
     bool m_summaryVisible = true;
     bool m_pageSizeVisible = true;
     bool m_jumpVisible = true;

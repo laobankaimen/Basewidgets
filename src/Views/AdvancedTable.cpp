@@ -114,7 +114,7 @@ void AdvancedTable::initUi()
     outer->setContentsMargins(8, 8, 8, 8);
     outer->setSpacing(10);
 
-    // 顶部筛选、列选择、每页条数、跳页与列可见性
+    // 顶部筛选、列选择、列可见性与导出
     auto* topRow = new QHBoxLayout();
     m_filterLabel = new Label("过滤：", this);
     m_filterEdit = new LineEdit(this);
@@ -167,18 +167,21 @@ void AdvancedTable::initUi()
     m_tableView->horizontalHeader()->setSectionsMovable(true);
     m_tableView->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
-    // 底部分页：页码、每页条数与跳页由独立 Pagination 提供，导出按钮留在表格右侧。
-    auto* bottomRow = new QHBoxLayout();
+    // 底部分页：页码、每页条数与跳页由独立 Pagination 提供。
     m_pagination = new Pagination(this);
     m_pagination->setObjectName("AdvancedTablePagination");
     m_pagination->setPageSizeOptions({10, 20, 50, 100});
     m_pagination->setPageSize(20);
     m_exportBtn = new PushButton("导出CSV", this);
     m_exportBtn->setObjectName("ExportCsvBtn");
+    m_exportBtn->setAppearance(ButtonAppearance::Outline);
+    m_exportBtn->setMinimumWidth(88);
+    auto* bottomRow = new QHBoxLayout();
     bottomRow->setContentsMargins(0, 0, 0, 0);
-    bottomRow->setSpacing(6);
+    bottomRow->setSpacing(10);
     bottomRow->addWidget(m_pagination, 1);
-    bottomRow->addWidget(m_exportBtn);
+    // 与分页最后一行对齐：宽屏单行时仍在同一视觉基线，窄屏两行时靠底部。
+    bottomRow->addWidget(m_exportBtn, 0, Qt::AlignBottom);
 
     m_topBar = new QWidget(this);
     m_topBar->setLayout(topRow);
@@ -324,10 +327,12 @@ void AdvancedTable::updatePageInfo()
 {
     const bool paginated=m_paged->paginationEnabled();
     m_exportBtn->setEnabled(m_source && m_source->columnCount()>0);
-    const QString summary = paginated
+    // 只有多页时才显示“x/y 页”；空结果或单页保留简洁的总条数摘要。
+    const bool multiPage = paginated && m_paged->pageCount() > 1;
+    const QString summary = multiPage
         ? tr("%1 条 · 固定 %2 · %3/%4 页")
               .arg(m_paged->totalRows()).arg(m_paged->pinnedRowCount())
-              .arg(m_paged->pageCount()?m_paged->currentPage()+1:0).arg(m_paged->pageCount())
+              .arg(m_paged->currentPage()+1).arg(m_paged->pageCount())
         : tr("共 %1 条 · 固定 %2 条").arg(m_paged->totalRows()).arg(m_paged->pinnedRowCount());
     const QString tooltip = tr("当前显示 %1 条，含 %2 条固定记录；每页普通记录数 %3。")
         .arg(m_paged->rowCount()).arg(m_paged->pinnedRowCount()).arg(m_paged->pageSize());
@@ -336,7 +341,7 @@ void AdvancedTable::updatePageInfo()
     m_pagination->setCurrentPage(m_paged->currentPage());
     m_pagination->setPageSize(m_paged->pageSize());
     m_pagination->setSummaryText(summary);
-    m_pagination->setToolTip(tooltip);
+    m_pagination->setSummaryToolTip(tooltip);
 }
 
 void AdvancedTable::applyFilter()

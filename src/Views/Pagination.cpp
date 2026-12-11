@@ -1,4 +1,5 @@
 #include <basewidgets/Views/Pagination.h>
+#include <basewidgets/Core/ThemeTokens.h>
 #include <basewidgets/Inputs/ComboBox.h>
 #include <basewidgets/Inputs/Label.h>
 #include <basewidgets/Inputs/PushButton.h>
@@ -6,6 +7,7 @@
 #include <QApplication>
 #include <QEvent>
 #include <QHBoxLayout>
+#include <QPalette>
 #include <QResizeEvent>
 #include <QSignalBlocker>
 
@@ -41,13 +43,14 @@ void Pagination::init()
     m_summary->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     m_summary->setWordWrap(true);
     m_summary->hide();
-    m_row1->addWidget(m_summary, 1);
+    m_row1->addWidget(m_summary);
 
     m_pageSizeLabel = new Label(tr("每页"), this);
     m_pageSizeLabel->setObjectName("PaginationPageSizeLabel");
     m_pageSizeCombo = new ComboBox(this);
     m_pageSizeCombo->setObjectName("PaginationPageSize");
     m_pageSizeCombo->setAccessibleName(tr("每页条数"));
+    m_pageSizeCombo->setFixedWidth(84);
     {
         const QSignalBlocker block(m_pageSizeCombo);
         for (int size : m_pageSizeOptions) m_pageSizeCombo->addItem(QString::number(size), size);
@@ -80,10 +83,11 @@ void Pagination::init()
 
     m_pageNumbers = new QWidget(this);
     m_pageNumbers->setObjectName("PaginationPages");
-    m_pageNumbers->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    // 页码组按内容宽度靠右排列；不再吃掉整条空白，避免页码漂到控件中间。
+    m_pageNumbers->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     m_pageLayout = new QHBoxLayout(m_pageNumbers);
     m_pageLayout->setContentsMargins(0, 0, 0, 0);
-    m_pageLayout->setSpacing(4);
+    m_pageLayout->setSpacing(6);
     m_pageLayout->setAlignment(Qt::AlignCenter);
     m_row1->addWidget(m_pageNumbers, 1);
     m_row1->addWidget(m_next);
@@ -96,6 +100,7 @@ void Pagination::init()
     m_jump->setAccessibleName(tr("跳转到页码"));
     m_jump->setMinimum(1);
     m_jump->setKeyboardTracking(false);
+    m_jump->setFixedWidth(72);
     m_pageSizeLabel->setBuddy(m_pageSizeCombo);
     m_jumpLabel->setBuddy(m_jump);
     m_row1->addWidget(m_jumpLabel);
@@ -108,6 +113,23 @@ void Pagination::init()
     connect(m_jump, &QAbstractSpinBox::editingFinished, this, [this] { setCurrentPage(m_jump->value() - 1); });
     connect(m_pageSizeCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
             [this](int) { setPageSize(m_pageSizeCombo->currentData().toInt()); });
+
+    // 摘要和字段标签使用次要文字色，页码与当前页保持主要对比度。
+    auto applyMutedText = [this] {
+        const QColor normal = ThemeTokens::instance()->textSecondary();
+        const QColor disabled = ThemeTokens::instance()->textDisabled();
+        for (QWidget* widget : {static_cast<QWidget*>(m_summary),
+                                static_cast<QWidget*>(m_pageSizeLabel),
+                                static_cast<QWidget*>(m_jumpLabel)}) {
+            QPalette palette = widget->palette();
+            palette.setColor(QPalette::Active, QPalette::WindowText, normal);
+            palette.setColor(QPalette::Inactive, QPalette::WindowText, normal);
+            palette.setColor(QPalette::Disabled, QPalette::WindowText, disabled);
+            widget->setPalette(palette);
+        }
+    };
+    connect(ThemeTokens::instance(), &ThemeTokens::tokensChanged, this, applyMutedText);
+    applyMutedText();
 
     updateState();
     rebuild();
@@ -127,29 +149,31 @@ void Pagination::reflow()
         row->addWidget(widget, stretch);
     };
     if (!twoRows) {
-        add(m_row1, m_summary, 1);
+        // 摘要靠左，所有操作控件作为一组靠右，中间留白。
+        add(m_row1, m_summary);
+        m_row1->addStretch(1);
         add(m_row1, m_pageSizeLabel);
         add(m_row1, m_pageSizeCombo);
-        m_row1->addStretch(1);
         add(m_row1, m_first);
         add(m_row1, m_prev);
-        add(m_row1, m_pageNumbers, 1);
+        add(m_row1, m_pageNumbers);
         add(m_row1, m_next);
         add(m_row1, m_last);
         add(m_row1, m_jumpLabel);
         add(m_row1, m_jump);
     } else {
         add(m_row1, m_summary, 1);
-        m_row1->addStretch(1);
         add(m_row1, m_pageSizeLabel);
         add(m_row1, m_pageSizeCombo);
         add(m_row1, m_jumpLabel);
         add(m_row1, m_jump);
+        m_row2->addStretch(1);
         add(m_row2, m_first);
         add(m_row2, m_prev);
-        add(m_row2, m_pageNumbers, 1);
+        add(m_row2, m_pageNumbers);
         add(m_row2, m_next);
         add(m_row2, m_last);
+        m_row2->addStretch(1);
     }
     m_row1->activate();
     m_row2->activate();
@@ -191,6 +215,12 @@ void Pagination::setSummaryText(const QString& text)
     if (m_summaryText == text) return;
     m_summaryText = text;
     updateState();
+}
+
+void Pagination::setSummaryToolTip(const QString& tooltip)
+{
+    m_summaryToolTip = tooltip;
+    m_summary->setToolTip(tooltip);
 }
 
 void Pagination::setSummaryVisible(bool visible)
@@ -309,10 +339,13 @@ void Pagination::updateState()
     m_summary->setVisible(m_summaryVisible && !m_summaryText.isEmpty());
     m_pageSizeLabel->setVisible(m_pageSizeVisible);
     m_pageSizeCombo->setVisible(m_pageSizeVisible);
-    m_jumpLabel->setVisible(m_jumpVisible);
-    m_jump->setVisible(m_jumpVisible);
-    m_first->setVisible(m_firstLastVisible);
-    m_last->setVisible(m_firstLastVisible);
+    // 只有一页或没有数据时不显示翻页与跳页，避免一排全部禁用的按钮。
+    const bool showNavigation = m_pageCount > 1;
+    m_jumpLabel->setVisible(m_jumpVisible && showNavigation);
+    m_jump->setVisible(m_jumpVisible && showNavigation);
+    m_first->setVisible(m_firstLastVisible && showNavigation);
+    m_last->setVisible(m_firstLastVisible && showNavigation);
+    m_pageNumbers->setVisible(showNavigation);
 
     const int maximum = qMax(1, m_pageCount);
     const int visiblePage = m_pageCount > 0 ? m_currentPage + 1 : 0;
