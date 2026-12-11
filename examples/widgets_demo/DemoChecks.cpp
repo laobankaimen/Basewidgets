@@ -2606,6 +2606,43 @@ private slots:
         QCOMPARE(clicks.count(),1);
 #endif
     }
+    void dialogDragUsesTitleTextAndKeepsParentStill()
+    {
+#ifdef Q_OS_LINUX
+        QWidget parent; parent.resize(900,620); parent.show();
+        FramelessDialog dialog(true,&parent);
+        dialog.setTitle("录音详情");
+        dialog.setContentWidget(new QLabel("body"));
+        dialog.resize(420,260);
+        dialog.show();
+        QTest::qWait(20);
+        auto* title=dialog.findChild<CustomTitleBar*>(); QVERIFY(title);
+        auto* label=title->findChild<QLabel*>("TitleLabel"); QVERIFY(label);
+        // 标题文字是鼠标透明子控件，必须和空白区域一样可以开始拖动。
+        const QPoint local=label->geometry().center();
+        const QPoint global=title->mapToGlobal(local);
+        const QPoint dialogBefore=dialog.pos();
+        const QPoint parentBefore=parent.pos();
+        auto sendMouse=[&](QEvent::Type type,const QPoint& globalPoint,Qt::MouseButton button,Qt::MouseButtons buttons) {
+            QMouseEvent event(type,title->mapFromGlobal(globalPoint),globalPoint,button,buttons,Qt::NoModifier);
+            QApplication::sendEvent(title,&event);
+        };
+        sendMouse(QEvent::MouseButtonPress,global,Qt::LeftButton,Qt::LeftButton);
+        sendMouse(QEvent::MouseMove,global+QPoint(36,24),Qt::NoButton,Qt::LeftButton);
+        QCOMPARE(dialog.pos(),dialogBefore+QPoint(36,24));
+        QCOMPARE(parent.pos(),parentBefore); // 拖动弹窗不得移动父窗口。
+        sendMouse(QEvent::MouseButtonRelease,global+QPoint(36,24),Qt::LeftButton,Qt::NoButton);
+
+        // 模态与非模态使用同一枚举配置；showWithModality 不阻塞调用栈。
+        dialog.setDialogModality(FramelessDialog::Modality::ApplicationModal);
+        QCOMPARE(dialog.windowModality(),Qt::ApplicationModal);
+        QCOMPARE(dialog.dialogModality(),FramelessDialog::Modality::ApplicationModal);
+        dialog.setDialogModality(FramelessDialog::Modality::WindowModal);
+        QCOMPARE(dialog.windowModality(),Qt::WindowModal);
+        dialog.setDialogModality(FramelessDialog::Modality::NonModal);
+        QCOMPARE(dialog.windowModality(),Qt::NonModal);
+#endif
+    }
     void gaugeRangesAndMissingData()
     {
         CircularGauge gauge;

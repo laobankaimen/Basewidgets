@@ -167,7 +167,7 @@ dialog->titleBar()->setIcon(recordingIcon);
 dialog->open();
 ```
 
-Dialog profile 与主窗口使用同一拖动/窗口控制基础，不带复杂业务区。无需复制平台代码。拖动命中通过 `isDraggableAt` 统一判断：交互控件不拖动，标题/图标/空白可拖动。Windows 原生 WM_NCHITTEST 和非 Windows 手动/系统拖动共用这条规则；关闭状态、拖动释放丢失等原有处理保留。
+Dialog profile 与主窗口使用同一拖动/窗口控制基础，不带复杂业务区。无需复制平台代码。拖动命中通过 `isDraggableAt` 统一判断：按钮、编辑框等交互控件不拖动，标题文字、图标和空白处都可拖动。Windows 原生 WM_NCHITTEST 和 X11 的手动拖动共用这条规则；Wayland 交给合成器，并保留关闭状态、拖动释放丢失等原有处理。弹窗拖动只移动弹窗本身，不会带动父窗口；模态/非模态见[自建弹窗](basic-widgets.md#自建弹窗)。
 
 ## 示例
 

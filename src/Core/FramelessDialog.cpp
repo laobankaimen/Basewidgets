@@ -167,6 +167,29 @@ void FramelessDialog::setTitle(const QString& title)
     setWindowTitle(title);
 }
 
+void FramelessDialog::setDialogModality(Modality modality)
+{
+    if (modality == Modality::ApplicationModal) setWindowModality(Qt::ApplicationModal);
+    else if (modality == Modality::WindowModal) setWindowModality(Qt::WindowModal);
+    else setWindowModality(Qt::NonModal);
+}
+
+FramelessDialog::Modality FramelessDialog::dialogModality() const
+{
+    switch (windowModality()) {
+    case Qt::ApplicationModal: return Modality::ApplicationModal;
+    case Qt::WindowModal: return Modality::WindowModal;
+    default: return Modality::NonModal;
+    }
+}
+
+void FramelessDialog::showWithModality(Modality modality)
+{
+    // show() 本身不阻塞，按当前 windowModality 生效；exec() 才是阻塞入口。
+    setDialogModality(modality);
+    show();
+}
+
 void FramelessDialog::setContentWidget(QWidget* widget)
 {
     if (!m_contentHost || widget == m_contentWidget) return;

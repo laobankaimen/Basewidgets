@@ -25,10 +25,23 @@ class ACSS_UI_EXPORT FramelessDialog : public QDialog , public BaseWidgetInterfa
 {
     Q_OBJECT
 public:
+    /** 对话框模态。exec() 始终为阻塞的应用模态；showWithModality() 不阻塞调用栈。 */
+    enum class Modality {
+        NonModal,          ///< 不阻止主窗口操作，适合参考信息、非阻塞编辑。
+        WindowModal,       ///< 只阻止父窗口，适合当前任务内的确认与编辑。
+        ApplicationModal   ///< 阻止整个应用，适合必须处理完才能继续的确认。
+    };
+
     /** popDialog=true 创建按钮页脚；parent 遵循 Qt 所有权规则。 */
     explicit FramelessDialog(bool popDialog = true,QWidget* parent = nullptr);
     explicit FramelessDialog(QWidget* parent);
     ~FramelessDialog() override;
+
+    /** 等价于 setWindowModality()，提供与非阻塞显示同一个枚举。 */
+    void setDialogModality(Modality modality);
+    Modality dialogModality() const;
+    /** 设置模态并显示，不阻塞调用栈；需要阻塞时仍使用 exec()。 */
+    void showWithModality(Modality modality);
     /** 借用标题栏，可独立配置展示标题、图标、对齐方式与扩展操作。 */
     CustomTitleBar* titleBar() const;
 

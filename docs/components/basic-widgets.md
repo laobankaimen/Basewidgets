@@ -167,7 +167,19 @@ Escape、取消按钮、标题关闭均返回 `accepted=false`；标签按纯文
 
 ## 自建弹窗
 
-FramelessDialog 提供内容区、简洁标题和可选按钮页脚。标准确认/取消默认纯文字；按钮排列、焦点和模态规则保留 Qt 行为。表面采用浮层底色、外边框和页脚分隔线。
+FramelessDialog 提供内容区、简洁标题和可选按钮页脚。标准确认/取消默认纯文字；按钮排列和焦点保留 Qt 行为。表面采用浮层底色、外边框和页脚分隔线。
+
+拖动标题文字或标题栏空白处只移动当前对话框，不会带动父窗口。模态通过 `FramelessDialog::Modality` 显式选择：
+
+```cpp
+// 非阻塞：只阻止父窗口，或完全不阻止主窗口。
+dialog->showWithModality(basewidgets::FramelessDialog::Modality::WindowModal);
+dialog->showWithModality(basewidgets::FramelessDialog::Modality::NonModal);
+// 阻塞调用栈、应用模态；适合必须处理完才能继续的确认。
+dialog->exec();
+```
+
+`setDialogModality()` 与 `showWithModality()` 对应 Qt 的 `setWindowModality()` + `show()`，不阻塞事件循环；`exec()` 始终是阻塞的应用模态。非模态对话框允许用户继续操作主窗口，但拖动对话框本身仍只移动对话框。模态对话框关闭前，父窗口（WindowModal）或整个应用（ApplicationModal）不接受输入。
 
 ```cpp
 #include <basewidgets/Core/FramelessDialog.h>
@@ -181,7 +193,7 @@ QObject::connect(dialog, &basewidgets::FramelessDialog::okButtonClicked,
                  dialog, &QDialog::accept);
 QObject::connect(dialog, &basewidgets::FramelessDialog::cancelButtonClicked,
                  dialog, &QDialog::reject);
-dialog->open();
+dialog->showWithModality(basewidgets::FramelessDialog::Modality::WindowModal);
 ```
 
 OK/Cancel 信号允许应用先校验再 accept/reject；内容替换由容器负责隐藏并延迟删除旧内容。标题对齐/图标见[标题栏](title-bar.md)，父屏定位见[多屏工作区](multi-screen.md#普通窗口的位置保存与恢复)。

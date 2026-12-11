@@ -408,7 +408,11 @@ void CustomTitleBar::focusSearch()
 }
 bool CustomTitleBar::isDraggableAt(const QPoint& position) const
 {
-    return rect().contains(position) && childAt(position)==nullptr;
+    if (!rect().contains(position)) return false;
+    // 标题文字和图标是鼠标透明的子控件，仍应作为拖动区域；只有按钮、编辑框
+    // 等真正接收鼠标的子控件才拦截拖动。
+    QWidget* child = childAt(position);
+    return !child || child->testAttribute(Qt::WA_TransparentForMouseEvents);
 }
 void CustomTitleBar::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); layoutChildren(); }
 void CustomTitleBar::paintEvent(QPaintEvent*)
@@ -470,18 +474,37 @@ void CustomTitleBar::mousePressEvent(QMouseEvent* e)
     }
     if (e->button() == Qt::LeftButton) {
         m_dragging=false;
+        // 非模态对话框可能不是当前活动窗口；先提到前面，拖动才作用在本窗口。
+        if (m_profile == Profile::Dialog && m_window->isWindow()) {
+            m_window->raise();
+            m_window->activateWindow();
+        }
+        const bool wayland = QGuiApplication::platformName().startsWith("wayland");
+        // 对话框优先使用显式移动：部分窗口管理器会把系统移动请求作用到当前活动
+        // 的主窗口上，非模态弹窗会因此拖着主窗口跑。主窗口仍交给合成器处理。
+        if (!wayland && m_profile != Profile::Dialog) {
 #if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
-        if (QWindow* handle = m_window->windowHandle()) {
-            if (handle->startSystemMove()) {
-                // The compositor owns the drag. Do not retain an explicit widget grab.
-                if (QWidget::mouseGrabber()==this) releaseMouse();
+            if (QWindow* handle = m_window->windowHandle()) {
+                if (handle->startSystemMove()) {
+                    // The compositor owns the drag. Do not retain an explicit widget grab.
+                    if (QWidget::mouseGrabber()==this) releaseMouse();
+                    e->accept();
+                    return;
+                }
+            }
+#endif
+        }
+        if (wayland) {
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+            if (QWindow* handle = m_window->windowHandle()) {
+                if (handle->startSystemMove()) {
+                    if (QWidget::mouseGrabber()==this) releaseMouse();
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-                if (QGuiApplication::platformName().startsWith("wayland")) {
                     // Qt5 Widgets keeps an implicit pressed receiver until a release
                     // passes through QWidgetWindow. Wayland may consume the real release
                     // during xdg_toplevel.move, otherwise later hover stays on the title.
                     // Send one Qt-only release AFTER the initiating press finishes. It
-                    // cannot activate a button: this handoff starts on title-bar blank space.
+                    // cannot activate a button: this handoff starts on a draggable area.
                     const QPointer<QWindow> window=handle;
                     const QPoint local=m_window->mapFromGlobal(e->globalPos());
                     const QPoint global=e->globalPos();
@@ -493,16 +516,14 @@ void CustomTitleBar::mousePressEvent(QMouseEvent* e)
                                             Qt::LeftButton,remaining,modifiers,Qt::MouseEventSynthesizedByApplication);
                         QCoreApplication::sendEvent(window,&release);
                     });
+#endif
+                    e->accept();
+                    return;
                 }
-#endif
-                e->accept();
-                return;
             }
-        }
 #endif
-        // QWidget::move is not a supported fallback on Wayland and can leave a
-        // misleading drag state when the compositor rejected an input serial.
-        if (QGuiApplication::platformName().startsWith("wayland")) {
+            // QWidget::move is not a supported fallback on Wayland and can leave a
+            // misleading drag state when the compositor rejected an input serial.
             e->ignore();
             return;
         }

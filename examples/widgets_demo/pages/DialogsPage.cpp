@@ -33,17 +33,31 @@ DialogsPage::DialogsPage(QWidget* parent)
     layout->setSpacing(6);
     layout->setAlignment(Qt::AlignTop);
 
-    auto* simpleTitle=new PushButton("简洁弹窗 · 居中标题",content);
+    auto* simpleTitle=new PushButton("模块窗口 · 阻止主窗口",content);
+    auto* simpleNonModal=new PushButton("非模态弹窗 · 可继续操作",content);
     layout->addWidget(simpleTitle);
+    layout->addWidget(simpleNonModal);
+    // 两种弹窗都只拖动自己：按住标题文字或空白处都可以移动。
     connect(simpleTitle,&QPushButton::clicked,this,[this] {
         auto* dialog=new FramelessDialog(this); dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->setTitle("录音详情");
         // 弹窗默认 Dialog profile：无搜索/头像/设置，只有关闭；也支持独立图标和对齐。
         dialog->titleBar()->setTitleAlignment(CustomTitleBar::TitleAlignment::Center);
-        dialog->setContentWidget(new Label("演示简洁弹窗标题栏。标题位置与主窗口分别配置。",dialog));
+        dialog->setContentWidget(new Label("模块窗口：主窗口暂时不可操作，可拖动本窗口标题移动。",dialog));
         connect(dialog,&FramelessDialog::okButtonClicked,dialog,&QDialog::accept);
         connect(dialog,&FramelessDialog::cancelButtonClicked,dialog,&QDialog::reject);
-        dialog->resize(520,260); dialog->open();
+        dialog->resize(520,260);
+        dialog->showWithModality(FramelessDialog::Modality::WindowModal);
+    });
+    connect(simpleNonModal,&QPushButton::clicked,this,[this] {
+        auto* dialog=new FramelessDialog(this); dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->setTitle("非模态弹窗");
+        dialog->titleBar()->setTitleAlignment(CustomTitleBar::TitleAlignment::Center);
+        dialog->setContentWidget(new Label("非模态：主窗口仍可操作，拖动本窗口只移动本窗口。",dialog));
+        connect(dialog,&FramelessDialog::okButtonClicked,dialog,&QDialog::accept);
+        connect(dialog,&FramelessDialog::cancelButtonClicked,dialog,&QDialog::reject);
+        dialog->resize(520,220);
+        dialog->showWithModality(FramelessDialog::Modality::NonModal);
     });
 
     auto* dialogsGroup = new GroupBox("文件、消息与输入对话框", content);
