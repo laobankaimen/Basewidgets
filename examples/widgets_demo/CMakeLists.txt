@@ -19,6 +19,7 @@ add_executable(widgets_demo
     pages/DataManagementPage.cpp
     pages/PagedTablePage.cpp
     pages/TextPage.cpp
+    pages/CompositePage.cpp
 )
 
 target_link_libraries(widgets_demo

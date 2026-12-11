@@ -104,6 +104,7 @@
 #include <basewidgets/Containers/MessageBanner.h>
 #include <basewidgets/Containers/EmptyState.h>
 #include "pages/CommonWidgetsPage.h"
+#include "pages/CompositePage.h"
 #include <basewidgets/Inputs/StatusBadge.h>
 #include <basewidgets/Inputs/NotificationBell.h>
 #include <basewidgets/Views/NotificationModel.h>
@@ -122,6 +123,7 @@
 #include <basewidgets/Views/TreeTable.h>
 
 using namespace basewidgets;
+using namespace widgets_demo;
 
 class TestSlider : public Slider {
 public:
@@ -1674,6 +1676,21 @@ private slots:
         QVERIFY(meter.setCapacity(0,100)); QCOMPARE(meter.percent(),0.); QVERIFY(meter.capacityAvailable());
         QVERIFY(meter.setCapacity(0,0)); QVERIFY(!meter.capacityAvailable()); QVERIFY(meter.accessibleName().contains("未知"));
     }
+    void compositePageCombinesExistingPages()
+    {
+        CompositePage page;
+        QCOMPARE(page.currentIndex(),-1);
+        page.addPage(new QLabel("A"),"A");
+        page.addPage(new QLabel("B"),"B");
+        QCOMPARE(page.tabWidget()->count(),2);
+        QCOMPARE(page.currentIndex(),0);
+        QSignalSpy changed(&page,&CompositePage::currentPageChanged);
+        page.setCurrentIndex(1);
+        QCOMPARE(page.currentIndex(),1);
+        QCOMPARE(changed.count(),1);
+        page.setCurrentIndex(1);
+        QCOMPARE(changed.count(),1); // 幂等切换不重复发信号。
+    }
     void dashboardPanelAndPageIntegration()
     {
         DashboardPanel panel("<b>纯文本</b>"); auto* label=new QLabel("Content"); panel.contentLayout()->addWidget(label);
@@ -1681,6 +1698,8 @@ private slots:
         panel.setTitle(QString()); QVERIFY(panel.title().isEmpty());
         DashboardPage page; QSignalSpy navigation(&page,&DashboardPage::pageRequested);
         page.resize(1400,850); page.show(); QApplication::processEvents();
+        // 顶层目录由 demo 外壳统一提供，页面不再维护第二套导航。
+        QVERIFY(!page.findChild<NavigationList*>("DashboardNavigation"));
         auto* records=page.findChild<QPushButton*>("DashboardOpenRecords"); QVERIFY(records); records->click(); QCOMPARE(navigation.takeFirst().first().toInt(),int(DemoPage::Records));
         auto* plot=page.findChild<RateHistoryPlot*>("DashboardPacketLoss"); QVERIFY(plot); QCOMPARE(plot->storedPointCount(),25);
         QCOMPARE(plot->resetXRange().upper,86400.); QCOMPARE(plot->resetYRange().upper,5.);

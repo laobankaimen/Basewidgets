@@ -11,6 +11,8 @@
 #include <QHBoxLayout>
 #include <QGridLayout>
 #include <QScrollArea>
+#include <QFrame>
+#include <QSignalBlocker>
 
 #include <basewidgets/Core/StyleManagerAdapter.h>
 #include <basewidgets/Core/ThemeTokens.h>
@@ -71,6 +73,7 @@
 #include "pages/DialogsPage.h"
 #include "pages/PagedTablePage.h"
 #include "pages/TextPage.h"
+#include "pages/CompositePage.h"
 #include "DemoPageIds.h"
 #include "DemoAbout.h"
 #include <basewidgets/Inputs/NotificationBell.h>
@@ -87,6 +90,39 @@
 #include <QTabBar>
 
 using namespace basewidgets;
+using namespace widgets_demo;
+
+namespace {
+// 窄窗口自动收起目录；宽窗口恢复，避免侧栏把内容挤出最小可用宽度。
+class SidebarController : public QObject {
+public:
+    SidebarController(QWidget* window, QWidget* sidebar, QAction* toggle)
+        : QObject(window), m_window(window), m_sidebar(sidebar), m_toggle(toggle)
+    {
+        m_compact = m_window->width() < 900;
+        window->installEventFilter(this);
+    }
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override
+    {
+        if (watched == m_window && event->type() == QEvent::Resize && m_sidebar && m_toggle) {
+            const bool compact = m_window->width() < 900;
+            if (compact != m_compact) {
+                m_compact = compact;
+                const QSignalBlocker blocker(m_toggle);
+                m_toggle->setChecked(!compact);
+                m_sidebar->setVisible(!compact);
+            }
+        }
+        return QObject::eventFilter(watched, event);
+    }
+private:
+    QWidget* m_window = nullptr;
+    QPointer<QWidget> m_sidebar;
+    QPointer<QAction> m_toggle;
+    bool m_compact = false;
+};
+}
 
 class DemoMainWindow : public ScreenWindow {
 protected:
@@ -191,12 +227,20 @@ int main(int argc, char *argv[])
     QObject::connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,workspaceLabel,updateWorkspaceLabel);
     toolBar->addWidget(workspaceLabel);
     toolBar->addAction(openAction); toolBar->addAction(exportAction); toolBar->addSeparator();
+    auto* sidebarToggle=toolBar->addAction(icon("layout"),"目录");
+    sidebarToggle->setObjectName("WorkspaceSidebarToggle");
+    sidebarToggle->setCheckable(true); sidebarToggle->setChecked(true);
+    sidebarToggle->setToolTip("显示或隐藏组件目录");
+    toolBar->addSeparator();
     auto* actionGroup=new QActionGroup(toolBar);
     // The selected command follows the page, including pages outside this group.
     actionGroup->setExclusive(false);
     auto* recordsAction=toolBar->addAction(icon("records"),"录音"); recordsAction->setData(DemoPage::Records);
+    recordsAction->setProperty("subPage", DemoPage::AdvancedTableSub);
     auto* monitorAction=toolBar->addAction(icon("monitor"),"监控"); monitorAction->setData(DemoPage::Monitoring);
+    monitorAction->setProperty("subPage", DemoPage::DataManagementSub);
     auto* bearingAction=toolBar->addAction(icon("bearing"),"测向"); bearingAction->setData(DemoPage::Direction);
+    bearingAction->setProperty("subPage", DemoPage::DirectionSub);
     for(auto* action:{recordsAction,monitorAction,bearingAction}) {
         action->setCheckable(true); actionGroup->addAction(action);
         action->setToolTip("打开"+action->text()+"工作区");
@@ -255,55 +299,143 @@ int main(int argc, char *argv[])
     // 状态栏置于底部
     // 先占位，稍后在设置中央内容后再添加
 
-    // 创建中央控件 - 主标签页
+    // 创建中央控件：左侧目录导航 + 隐藏标签栏的页面栈。
+    // 保留 TabWidget 作为稳定的页面容器，现有 setCurrentIndex/currentIndex 自检仍可用。
     auto* centralWidget = new StyledWidget(contentRoot);
     auto* centralLayout = new QVBoxLayout(centralWidget);
     centralLayout->setContentsMargins(0, 0, 0, 0);
 
     auto* mainTabWidget = new TabWidget(centralWidget);
-    mainTabWidget->setTabPosition(QTabWidget::North);
     mainTabWidget->setTabsClosable(false);
     mainTabWidget->setObjectName("WorkspaceTabs");
     mainTabWidget->setDocumentMode(true);
     mainTabWidget->setHoverEffectEnabled(false);
     mainTabWidget->setContentHoverEffectEnabled(false);
-    mainTabWidget->tabBar()->setDrawBase(false);
-    mainTabWidget->tabBar()->setExpanding(false);
-    mainTabWidget->tabBar()->setElideMode(Qt::ElideNone);
+    mainTabWidget->tabBar()->hide();
 
-    // 添加主要展示页面
-    // 顶部标签取消 Emoji 图标，避免跨平台字体缺失
-    mainTabWidget->addTab(new InputsPage(mainTabWidget), "输入控件");
-    mainTabWidget->addTab(new DialogsPage(mainTabWidget), "对话框");
-    mainTabWidget->addTab(new CommonWidgetsPage(mainTabWidget), "常用组件");
-    mainTabWidget->addTab(new TextPage(mainTabWidget), "文本布局");
-    // 图表控件页
-    mainTabWidget->addTab(new AcousticPage(mainTabWidget), "水声分析");
-    mainTabWidget->addTab(new DirectionAnalysisPage(mainTabWidget), "测向解调");
-    mainTabWidget->addTab(new DataManagementPage(mainTabWidget), "数据监控");
-    // 仪表盘控件页（独立）
-    mainTabWidget->addTab(new GaugesPage(mainTabWidget), "仪表盘");
-    // 高级表格（分页/筛选/排序/导出）
-    mainTabWidget->addTab(new PagedTablePage(mainTabWidget), "高级表格");
-    auto* dashboard=new DashboardPage(mainTabWidget); mainTabWidget->addTab(dashboard,"数据首页");
-    QObject::connect(dashboard,&DashboardPage::pageRequested,mainTabWidget,&QTabWidget::setCurrentIndex);
-    if(arguments.isSet("dashboard"))mainTabWidget->setCurrentWidget(dashboard);
+    auto* dashboard = new DashboardPage(mainTabWidget);
+    mainTabWidget->addTab(dashboard, "总览");
 
-    // 导航状态只表达当前页面，不保留无实际作用的“列表/图标视图”开关。
-    auto syncCommands=[actionGroup](int index) {
-        for(auto* action:actionGroup->actions())action->setChecked(action->data().toInt()==index);
+    // 基础输入与文本编辑合并为一页，减少顶层入口。
+    auto* basic = new CompositePage(mainTabWidget);
+    basic->addPage(new InputsPage(basic), "输入控件");
+    basic->addPage(new TextPage(basic), "文本布局");
+    mainTabWidget->addTab(basic, "基础控件");
+
+    mainTabWidget->addTab(new DialogsPage(mainTabWidget), "窗口与对话框");
+
+    // 常用组件与高级表格共用数据视图入口。
+    auto* common = new CompositePage(mainTabWidget);
+    common->addPage(new CommonWidgetsPage(common), "常用组件");
+    common->addPage(new PagedTablePage(common), "高级表格");
+    mainTabWidget->addTab(common, "常用组件");
+
+    // 通用仪表与数据监控共用监控入口。
+    auto* monitoring = new CompositePage(mainTabWidget);
+    monitoring->addPage(new GaugesPage(monitoring), "通用仪表");
+    monitoring->addPage(new DataManagementPage(monitoring), "数据监控");
+    mainTabWidget->addTab(monitoring, "仪表与监控");
+
+    // 水声与测向共用领域图表入口。
+    auto* domain = new CompositePage(mainTabWidget);
+    domain->addPage(new AcousticPage(domain), "水声分析");
+    domain->addPage(new DirectionAnalysisPage(domain), "测向解调");
+    mainTabWidget->addTab(domain, "图表与领域");
+
+    // 左侧导航与顶层页面一一对应；二级页签由 CompositePage 管理。
+    auto* contentRow = new QHBoxLayout;
+    contentRow->setContentsMargins(0, 0, 0, 0);
+    contentRow->setSpacing(0);
+    auto* sidebar = new QWidget(centralWidget);
+    sidebar->setObjectName("DemoSidebar");
+    sidebar->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+    auto* sidebarLayout = new QVBoxLayout(sidebar);
+    sidebarLayout->setContentsMargins(6, 6, 6, 6);
+    sidebarLayout->setSpacing(6);
+    auto* sidebarTitle = new Label("组件目录", sidebar);
+    sidebarTitle->setContentsMargins(6, 2, 6, 2);
+    sidebarLayout->addWidget(sidebarTitle);
+    auto* navigation = new NavigationList(sidebar);
+    navigation->setObjectName("DemoSidebarNavigation");
+    navigation->setFrameShape(QFrame::NoFrame);
+    navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    navigation->setFixedWidth(152);
+    navigation->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+    navigation->addButton("总览", DemoPage::Dashboard);
+    navigation->addButton("基础控件", DemoPage::Basic);
+    navigation->addButton("窗口与对话框", DemoPage::Dialogs);
+    navigation->addButton("常用组件", DemoPage::Common);
+    navigation->addButton("仪表与监控", DemoPage::Monitoring);
+    navigation->addButton("图表与领域", DemoPage::Domain);
+    navigation->setCurrentButton(mainTabWidget->currentIndex());
+    sidebarLayout->addWidget(navigation, 1);
+    contentRow->addWidget(sidebar);
+    contentRow->addWidget(mainTabWidget, 1);
+    centralLayout->addLayout(contentRow);
+    QObject::connect(sidebarToggle, &QAction::toggled, sidebar, [sidebar](bool visible) { sidebar->setVisible(visible); });
+    new SidebarController(window, sidebar, sidebarToggle);
+
+    auto selectPage = [mainTabWidget](int topIndex, int subIndex = -1) {
+        mainTabWidget->setCurrentIndex(topIndex);
+        if (subIndex >= 0) {
+            if (auto* composite = qobject_cast<CompositePage*>(mainTabWidget->currentWidget()))
+                composite->setCurrentIndex(subIndex);
+        }
     };
-    QObject::connect(actionGroup,&QActionGroup::triggered,mainTabWidget,[mainTabWidget,syncCommands](QAction* action) {
-        mainTabWidget->setCurrentIndex(action->data().toInt());
+    auto currentSubIndex = [mainTabWidget]() -> int {
+        auto* composite = qobject_cast<CompositePage*>(mainTabWidget->currentWidget());
+        return composite ? composite->currentIndex() : -1;
+    };
+    auto updateStatus = [statusBar, mainTabWidget, currentSubIndex] {
+        QString text = mainTabWidget->tabText(mainTabWidget->currentIndex());
+        if (auto* composite = qobject_cast<CompositePage*>(mainTabWidget->currentWidget()))
+            text += " / " + composite->tabWidget()->tabText(composite->currentIndex());
+        statusBar->showMessage("工作区 · " + text);
+    };
+
+    // 导航状态只表达当前页面与二级页签，不保留无实际作用的“列表/图标视图”开关。
+    auto syncCommands = [actionGroup, currentSubIndex](int index) {
+        const int sub = currentSubIndex();
+        for (auto* action : actionGroup->actions()) {
+            const QVariant subPage = action->property("subPage");
+            action->setChecked(action->data().toInt() == index && (!subPage.isValid() || subPage.toInt() == sub));
+        }
+    };
+    QObject::connect(actionGroup, &QActionGroup::triggered, mainTabWidget,
+                     [mainTabWidget, selectPage, syncCommands](QAction* action) {
+        const QVariant subPage = action->property("subPage");
+        selectPage(action->data().toInt(), subPage.isValid() ? subPage.toInt() : -1);
         syncCommands(mainTabWidget->currentIndex()); // clicking the current page must not uncheck it
     });
-    QObject::connect(mainTabWidget,&QTabWidget::currentChanged,toolBar,[syncCommands,statusBar,mainTabWidget](int index) {
-        syncCommands(index); statusBar->showMessage("工作区 · "+mainTabWidget->tabText(index));
+    QObject::connect(navigation, &NavigationList::buttonClicked, mainTabWidget,
+                     [selectPage](int id, const QString&, int) { selectPage(id, 0); });
+    QObject::connect(navigation, &QListWidget::itemActivated, mainTabWidget,
+                     [navigation, selectPage](QListWidgetItem*) { selectPage(navigation->getCurrentButton(), 0); });
+    QObject::connect(mainTabWidget, &QTabWidget::currentChanged, mainTabWidget,
+                     [navigation, syncCommands, updateStatus, mainTabWidget](int index) {
+        navigation->setCurrentButton(index);
+        syncCommands(index);
+        updateStatus();
     });
-    QObject::connect(openAction,&QAction::triggered,window,[window,statusBar,mainTabWidget] {
+    for (auto* composite : {basic, common, monitoring, domain}) {
+        QObject::connect(composite, &CompositePage::currentPageChanged, mainTabWidget,
+                         [syncCommands, updateStatus, mainTabWidget](int) {
+            syncCommands(mainTabWidget->currentIndex());
+            updateStatus();
+        });
+    }
+    QObject::connect(dashboard, &DashboardPage::pageRequested, mainTabWidget,
+                     [selectPage](int id) {
+        const int sub = id == DemoPage::Records ? DemoPage::AdvancedTableSub
+                      : id == DemoPage::Monitoring ? DemoPage::DataManagementSub
+                      : -1;
+        selectPage(id, sub);
+    });
+    if (arguments.isSet("dashboard")) mainTabWidget->setCurrentWidget(dashboard);
+    QObject::connect(openAction,&QAction::triggered,window,[window,statusBar,selectPage] {
         const QString path=DialogUtils::openFile(window,"选择录音文件",QString(),"录音 (*.wav *.flac *.raw);;所有文件 (*)");
         if(path.isEmpty())return;
-        mainTabWidget->setCurrentIndex(DemoPage::Records);
+        selectPage(DemoPage::Records, DemoPage::AdvancedTableSub);
         statusBar->showMessage("已选择 "+QFileInfo(path).fileName()+" · 示例接入点，未执行文件解析",8000);
     });
     QObject::connect(exportAction,&QAction::triggered,window,[window,statusBar] {
@@ -343,8 +475,6 @@ int main(int argc, char *argv[])
     QObject::connect(StyleManagerAdapter::instance(),&acss::QtAdvancedStylesheet::currentStyleChanged,
                      themeMenu,rebuildThemeMenu);
     QObject::connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,themeMenu,refreshThemeAction);
-
-    centralLayout->addWidget(mainTabWidget);
 
     // 主内容
     rootLayout->addWidget(centralWidget, 1);
@@ -396,8 +526,10 @@ int main(int argc, char *argv[])
         QWidget* anchor=titleBar->notificationButton()->isVisible()?static_cast<QWidget*>(titleBar->notificationButton()):titleBar;
         if(notificationPopup->isVisible())notificationPopup->hide(); else notificationPopup->popup(anchor);
     });
-    QObject::connect(notificationPopup->panel(),&NotificationPanel::actionRequested,mainTabWidget,[mainTabWidget,notificationPopup](const QString& id) {
-        mainTabWidget->setCurrentIndex(id.startsWith("import")?DemoPage::Records:DemoPage::Monitoring); notificationPopup->hide();
+    QObject::connect(notificationPopup->panel(),&NotificationPanel::actionRequested,mainTabWidget,[selectPage,notificationPopup](const QString& id) {
+        if (id.startsWith("import")) selectPage(DemoPage::Records, DemoPage::AdvancedTableSub);
+        else selectPage(DemoPage::Monitoring, DemoPage::DataManagementSub);
+        notificationPopup->hide();
     });
     // 无照片时采用姓名字形占位，不把低分辨率示意头像放大。
     titleBar->setUserInfo("演示用户",QPixmap(),"本地示例 · 数据分析");
@@ -434,16 +566,16 @@ int main(int argc, char *argv[])
     // 左侧为业务入口，QAction 仍由应用持有；点击仅演示页面导航，不启动真实采集。
     auto* analysisAction=new QAction("分析工作台",titleBar);
     titleBar->addTitleAction(analysisAction,CustomTitleBar::ActionPosition::Left);
-    QObject::connect(analysisAction,&QAction::triggered,mainTabWidget,[mainTabWidget] { mainTabWidget->setCurrentIndex(DemoPage::Acoustic); });
+    QObject::connect(analysisAction,&QAction::triggered,mainTabWidget,[selectPage] { selectPage(DemoPage::Acoustic, DemoPage::AcousticSub); });
     auto* showLeftActions=titleSettings->addAction("显示左侧业务入口"); showLeftActions->setCheckable(true); showLeftActions->setChecked(true);
     QObject::connect(showLeftActions,&QAction::toggled,analysisAction,&QAction::setVisible);
     // 可复用 QAction；窄窗口会自动出现在“更多操作”菜单，动作仍是同一个对象。
     auto* taskAction=new QAction("任务中心",titleBar); titleBar->addTitleAction(taskAction);
-    QObject::connect(taskAction,&QAction::triggered,mainTabWidget,[mainTabWidget] { mainTabWidget->setCurrentIndex(DemoPage::Monitoring); });
-    QObject::connect(titleBar,&CustomTitleBar::searchSubmitted,window,[window,mainTabWidget,statusBar](const QString& text) {
+    QObject::connect(taskAction,&QAction::triggered,mainTabWidget,[selectPage] { selectPage(DemoPage::Monitoring, DemoPage::DataManagementSub); });
+    QObject::connect(titleBar,&CustomTitleBar::searchSubmitted,window,[window,selectPage,statusBar](const QString& text) {
         auto* table=window->findChild<AdvancedTable*>("RecordingAdvancedTable");
         if(!table)return;
-        table->setFilterText(text); mainTabWidget->setCurrentIndex(DemoPage::Records);
+        table->setFilterText(text); selectPage(DemoPage::Records, DemoPage::AdvancedTableSub);
         statusBar->showMessage(text.isEmpty()?"已清空录音筛选":QString("录音搜索：%1 · %2 条结果").arg(text).arg(table->pager()->totalRows()),6000);
     });
 
@@ -475,23 +607,46 @@ int main(int argc, char *argv[])
             if (!captureDir.isEmpty()) QDir().mkpath(captureDir);
             bool ok = qApp->styleSheet().isEmpty();
             auto require=[&ok](bool passed,const char* label) { if(!passed)qWarning()<<"Demo smoke failed:"<<label; ok=passed&&ok; };
+            auto* sidebar=window->findChild<NavigationList*>("DemoSidebarNavigation");
+            auto currentSub=[mainTabWidget]() -> int {
+                auto* composite=qobject_cast<CompositePage*>(mainTabWidget->currentWidget());
+                return composite?composite->currentIndex():-1;
+            };
             require(mainTabWidget->count()==DemoPage::Count,"all consolidated demo pages are registered");
+            require(sidebar && sidebar->count()==DemoPage::Count,"sidebar navigation matches top-level pages");
+            require(sidebar && sidebar->getCurrentButton()==mainTabWidget->currentIndex(),"sidebar follows page stack");
+            require(mainTabWidget->tabBar()->isHidden(),"top-level tab bar is replaced by sidebar");
             require(mainTabWidget->tabText(DemoPage::Common)=="常用组件","views live in the common components tab");
-            require(mainTabWidget->tabText(DemoPage::Dashboard)=="数据首页","dashboard navigation index is current");
+            require(mainTabWidget->tabText(DemoPage::Dashboard)=="总览","dashboard is the overview entry");
             for (int width : {1100,640}) {
                 window->resize(width,760);
                 QApplication::processEvents();
+                // 收窄时侧栏先按最小宽度收起，随后窗口才能继续缩到目标宽度。
+                if(window->width()!=width) {
+                    // 侧栏收起需要一次布局事件；重试期间不视为失败。
+                    qInfo()<<"Demo smoke: resize after sidebar collapse"<<width<<"current"<<window->width();
+                    for(int pass=0;pass<3;++pass) { QApplication::processEvents(); window->resize(width,760); QApplication::processEvents(); }
+                }
+                if(window->width()!=width)
+                    qWarning()<<"Demo smoke: requested width"<<width<<"got"<<window->width()
+                             <<"minimum"<<window->minimumWidth()<<window->minimumSizeHint();
                 ok = window->width()==width && ok;
+                require(sidebar && sidebar->isVisible()==(width>=900),"sidebar follows responsive breakpoint");
                 for (const QString theme : StyleManagerAdapter::instance()->themes()) {
                     auto* manager = StyleManagerAdapter::instance();
                     ok = manager->setCurrentTheme(theme) && manager->updateTheme() && ok;
                     for (int i=0;i<mainTabWidget->count();++i) {
                         mainTabWidget->setCurrentIndex(i);
-                        QApplication::processEvents();
-                        const QPixmap image = window->grab();
-                        ok = !image.isNull() && ok;
-                        if (!captureDir.isEmpty())
-                            ok = image.save(QDir(captureDir).filePath(QString("demo-%1-%2-%3.png").arg(width).arg(theme).arg(i))) && ok;
+                        auto* composite=qobject_cast<CompositePage*>(mainTabWidget->widget(i));
+                        const int subCount=composite?composite->tabWidget()->count():1;
+                        for(int s=0;s<subCount;++s) {
+                            if(composite)composite->setCurrentIndex(s);
+                            QApplication::processEvents();
+                            const QPixmap image = window->grab();
+                            ok = !image.isNull() && ok;
+                            if (!captureDir.isEmpty())
+                                ok = image.save(QDir(captureDir).filePath(QString("demo-%1-%2-%3-%4.png").arg(width).arg(theme).arg(i).arg(s))) && ok;
+                        }
                     }
                 }
             }
@@ -513,7 +668,14 @@ int main(int argc, char *argv[])
                     QAction* found=nullptr;
                     for(auto* action:toolbar->actions())if(action->text()==command.first) { found=action; break; }
                     require(found!=nullptr,"command action exists");
-                    if(found) { found->trigger(); require(mainTabWidget->currentIndex()==command.second,"command opens expected page"); require(found->isChecked(),"command remains selected"); }
+                    if(found) {
+                        found->trigger();
+                        require(mainTabWidget->currentIndex()==command.second,"command opens expected page");
+                        require(found->isChecked(),"command remains selected");
+                        if(command.first=="录音") require(currentSub()==DemoPage::AdvancedTableSub,"record command opens advanced table");
+                        if(command.first=="监控") require(currentSub()==DemoPage::DataManagementSub,"monitor command opens data management");
+                        if(command.first=="测向") require(currentSub()==DemoPage::DirectionSub,"direction command opens direction analysis");
+                    }
                 }
                 mainTabWidget->setCurrentIndex(DemoPage::Inputs);
                 for(auto* action:toolbar->actions())if(action->isCheckable())require(!action->isChecked(),"unrelated page clears command selection");
@@ -539,6 +701,7 @@ int main(int argc, char *argv[])
                 QMetaObject::invokeMethod(title->searchEdit(),"returnPressed",Qt::DirectConnection);
                 auto* table=window->findChild<AdvancedTable*>("RecordingAdvancedTable");
                 ok=table && table->pager()->totalRows()==50 && mainTabWidget->currentIndex()==DemoPage::Records && ok;
+                require(currentSub()==DemoPage::AdvancedTableSub,"search opens advanced table");
                 title->setSearchText(""); QMetaObject::invokeMethod(title->searchEdit(),"returnPressed",Qt::DirectConnection);
                 auto* model=window->findChild<NotificationModel*>("CommonDemoNotifications");
                 auto* popup=window->findChild<NotificationPopup*>("DemoTitleNotificationPopup");
@@ -551,14 +714,17 @@ int main(int argc, char *argv[])
                     popup->panel()->openMessage("smoke-notification"); require(model->unreadCount()==before,"viewing message updates shared unread count");
                     if(auto* action=popup->findChild<PushButton*>("NotificationAction"))action->click();
                     require(mainTabWidget->currentIndex()==DemoPage::Monitoring&&!popup->isVisible(),"message action navigates to monitoring");
+                    require(currentSub()==DemoPage::DataManagementSub,"message action opens data management");
                     model->removeMessage("smoke-notification");
                 }
                 bool foundLeft=false;
                 for(auto* action:title->findChildren<QAction*>())if(action->text()=="分析工作台") { action->trigger(); foundLeft=true; break; }
                 require(foundLeft&&mainTabWidget->currentIndex()==DemoPage::Acoustic,"left title action opens analysis page");
+                require(currentSub()==DemoPage::AcousticSub,"analysis action opens acoustic tab");
                 bool foundTask=false;
                 for(auto* action:title->findChildren<QAction*>())if(action->text()=="任务中心") { action->trigger(); foundTask=true; break; }
                 ok=foundTask && mainTabWidget->currentIndex()==DemoPage::Monitoring && ok;
+                require(currentSub()==DemoPage::DataManagementSub,"task action opens data management");
             } else ok=false;
 
             // Exercise the role-based workspace on one offscreen surface as an explicit preview.

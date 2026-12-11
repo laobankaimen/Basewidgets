@@ -9,7 +9,6 @@
 #include <basewidgets/Inputs/ProgressBar.h>
 #include <basewidgets/Gauges/DataManagementDashboards.h>
 #include <basewidgets/Charts/RateHistoryPlot.h>
-#include <basewidgets/Views/NavigationList.h>
 #include <basewidgets/Inputs/PushButton.h>
 #include <basewidgets/Inputs/Label.h>
 #include <QVBoxLayout>
@@ -52,19 +51,12 @@ DashboardPanel* makeMetric(const QString& name,const QString& value,const QStrin
 DashboardPage::DashboardPage(QWidget* parent) : StyledWidget(parent)
 {
     setObjectName("DashboardOverview");
-    auto* root=new QHBoxLayout(this); root->setContentsMargins(10,10,10,10); root->setSpacing(14);
-    auto* navigation=new NavigationList(this); navigation->setObjectName("DashboardNavigation"); navigation->setFixedWidth(140);
-    navigation->setSpacing(6); navigation->setFrameShape(QFrame::NoFrame); navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    for(const auto& item:QList<QPair<QString,int>>{{"首页",DemoPage::Dashboard},{"数据目录",DemoPage::Records},{"水声分析",DemoPage::Acoustic},{"存储监控",DemoPage::Monitoring},{"测向 / 解调",DemoPage::Direction}})
-        navigation->addButton(item.first,item.second);
-    navigation->setCurrentButton(DemoPage::Dashboard); root->addWidget(navigation);
-    // activated 支持 Enter，clicked 支持鼠标；导航动作不读写外部业务数据。
-    connect(navigation,&NavigationList::buttonClicked,this,[this,navigation](int id,const QString&,int) { navigation->setCurrentButton(DemoPage::Dashboard); emit pageRequested(id); });
-    connect(navigation,&QListWidget::itemActivated,this,[this,navigation](QListWidgetItem*) { const int id=navigation->getCurrentButton(); navigation->setCurrentButton(DemoPage::Dashboard); emit pageRequested(id); });
+    // 顶层导航由 demo 外壳统一提供，页面只保留内容，不重复维护第二套导航。
+    auto* root=new QVBoxLayout(this); root->setContentsMargins(10,10,10,10); root->setSpacing(14);
     auto* scroll=new ScrollArea(this); scroll->setObjectName("DashboardScroll"); scroll->setFrameShape(QFrame::NoFrame); root->addWidget(scroll,1);
     auto* content=new StyledWidget; auto* layout=new QVBoxLayout(content); layout->setContentsMargins(0,0,4,0); layout->setSpacing(14);
     auto* note=new Label("数据管理总览 · 演示快照 / 非设备实测"); note->setWordWrap(true); layout->addWidget(note);
-    auto* cards=new QWidget; auto* metrics=new ResponsiveGridLayout(cards,220,4); metrics->setContentsMargins(0,0,0,0); metrics->setSpacing(12);
+    auto* cards=new QWidget; auto* metrics=new ResponsiveGridLayout(cards,200,4); metrics->setContentsMargins(0,0,0,0); metrics->setSpacing(12);
     metrics->addWidget(makeMetric("组态数据总量","128,640 个","今日新增 1,286 个","records"));
     metrics->addWidget(makeMetric("数据总容量","400.00 TB","今日新增 2.46 TB","open"));
     metrics->addWidget(makeMetric("采集程序在线","18 / 20","在线 18 · 离线 1 · 未启动 1","monitor"));

@@ -6,20 +6,17 @@
 
 ## 页面入口
 
-| 页面 / 源文件 | 主要用法 |
-|---|---|
-| 输入控件 / `pages/InputsPage.cpp` | [按钮、输入、日期与布局](../components/basic-widgets.md) |
-| 对话框 / `pages/DialogsPage.cpp` | [文件、颜色、字体和消息窗口](../components/basic-widgets.md#标准对话框入口) |
-| 常用组件 / `pages/CommonWidgetsPage.cpp` | [搜索、复制、筛选、反馈、登录和状态](../components/common-widgets.md)；[消息与关于](../components/notifications-and-about.md) |
-| 文本与容器 / `pages/TextPage.cpp` | 文本编辑、容器和长标题 |
-| 水声分析 / `pages/AcousticPage.cpp` | [波形、PSD、时频、时间线和信号质量](../components/acoustic-analysis.md) |
-| 测向/解调 / `pages/DirectionAnalysisPage.cpp` | [多波束、LOFAR/DEMON 和业务选区](../components/direction-and-demon.md) |
-| 数据监控 / `pages/DataManagementPage.cpp` | [容量、速率、任务和核验质量](../components/monitoring.md) |
-| 仪表 / `pages/GaugesPage.cpp` | [数值、航向、姿态与阈值](../components/gauges.md) |
-| 高级表格 / `pages/PagedTablePage.cpp` | [排序、分页、固定记录、勾选与 CSV](../components/advanced-table.md) |
-| 数据首页 / `pages/DashboardPage.cpp` | [导航、指标卡、容量环与监控面板](../components/monitoring.md#数据管理首页与面板) |
+| 顶层页面 / 二级页签 | 源文件 | 主要用法 |
+|---|---|---|
+| 总览 | `pages/DashboardPage.cpp` | [指标卡、容量环与监控面板](../components/monitoring.md#数据管理首页与面板) |
+| 基础控件 | `pages/InputsPage.cpp`、`pages/TextPage.cpp` | [按钮、输入、日期与布局](../components/basic-widgets.md)；文本编辑、容器和长标题 |
+| 窗口与对话框 | `pages/DialogsPage.cpp` | [文件、颜色、字体和消息窗口](../components/basic-widgets.md#标准对话框入口) |
+| 常用组件 | `pages/CommonWidgetsPage.cpp` | [搜索、复制、筛选、反馈、登录和状态](../components/common-widgets.md)；[消息与关于](../components/notifications-and-about.md) |
+| 常用组件 / 高级表格 | `pages/PagedTablePage.cpp` | [排序、分页、固定记录、勾选与 CSV](../components/advanced-table.md) |
+| 仪表与监控 | `pages/GaugesPage.cpp`、`pages/DataManagementPage.cpp` | [数值、航向、姿态与阈值](../components/gauges.md)；[容量、速率、任务和核验质量](../components/monitoring.md) |
+| 图表与领域 | `pages/AcousticPage.cpp`、`pages/DirectionAnalysisPage.cpp` | [水声分析](../components/acoustic-analysis.md)；[测向/解调](../components/direction-and-demon.md) |
 
-`main.cpp` 负责主题、全局命令和主/子屏接线，`DemoPageIds.h` 统一页面编号。示例数据不代表设备测量；自动模拟默认关闭，页面隐藏时暂停计时器。水声数据为未校准归一化 ADC 信号，不把 dBFS/Hz 当作声压级。
+`main.cpp` 负责左侧目录、主题、全局命令和主/子屏接线，`DemoPageIds.h` 统一顶层页面与二级页签编号，`CompositePage` 组合现有页面。示例数据不代表设备测量；自动模拟默认关闭，页面隐藏时暂停计时器。水声数据为未校准归一化 ADC 信号，不把 dBFS/Hz 当作声压级。
 
 ## 启动方式
 
@@ -29,12 +26,12 @@
 ./build/bin/widgets_demo --styles-dir /path/to/styles --theme ocean
 ```
 
-`--dashboard` 打开数据首页，`--centered-title` 使用居中品牌标题。`--styles-dir` 支持外部 styles 目录或 RCC，`--theme` 为不含扩展名的 XML 文件名；省略时使用内嵌默认主题。
+`--dashboard` 打开总览页，`--centered-title` 使用居中品牌标题。`--styles-dir` 支持外部 styles 目录或 RCC，`--theme` 为不含扩展名的 XML 文件名；省略时使用内嵌默认主题。
 
 ## 全局交互
 
 - “打开录音”选择文件并进入录音列表，不隐式解析文件；“导出 CSV”保存当前筛选结果。
-- “录音 / 监控 / 测向”与标签页同步；窄窗口通过工具栏溢出菜单和标签滚动保留入口。
+- “录音 / 监控 / 测向”与左侧目录及二级页签同步；窄窗口自动收起目录，可用工具栏“目录”重新展开。
 - 搜索 Enter 后切换到高级表格并筛选录音，任务中心打开监控页。设置可切换标题对齐、图标/搜索显隐和左侧动作。
 - 标题铃铛与常用组件页共享未读模型；帮助菜单打开 AboutDialog。登录示例只展示输入/等待/错误反馈，不接认证服务。
 - 状态栏显示“演示·未连接设备”、版本和本机时间；本机时钟不表示数据更新时间。
