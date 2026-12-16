@@ -25,8 +25,10 @@ class ACSS_UI_EXPORT Pagination : public StyledWidget {
     Q_PROPERTY(int pageSize READ pageSize WRITE setPageSize NOTIFY pageSizeChanged)
 public:
     struct Config {
-        int windowSize = 7; ///< 页码窗口最大数量（含首尾和当前页附近）。
-        int sideCount = 2;  ///< 当前页两侧各显示的页码数量。
+        /** 页码窗口最大数量（含首尾和当前页附近）；小于 3 时按 3 处理。
+         * 中段页码数为 windowSize-2，由 sideCount 限制在当前页两侧。 */
+        int windowSize = 7;
+        int sideCount = 2;  ///< 中段当前页两侧各显示的页码数量。
     };
 
     explicit Pagination(QWidget* parent = nullptr);
@@ -85,6 +87,9 @@ private:
     void rebuild();
     void updateState();
     void updateSummary();
+    void updatePageMetrics();
+    void updateEllipsisColors();
+    int visiblePageSlots() const;
     PushButton* takePageButton();
     Label* takeEllipsis();
 
@@ -121,6 +126,8 @@ private:
     QList<PushButton*> m_pageButtonPool;
     QList<Label*> m_ellipsisPool;
     QList<int> m_pageSizeOptions;
+    int m_pageButtonWidth = 34; ///< 固定页码按钮宽度，按三位数预留，避免页数变化抖动。
+    int m_pageSlotCount = 1;    ///< 页码区预留的槽位数（含省略号），使翻页控件位置稳定。
 };
 
 } // namespace basewidgets

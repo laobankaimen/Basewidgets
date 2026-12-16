@@ -12,6 +12,7 @@ set(UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/NotificationBell.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/NotificationPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/NotificationPopup.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/LoginDialog.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/AboutWidget.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/AboutDialog.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/StatusBadge.cpp

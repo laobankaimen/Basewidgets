@@ -1,4 +1,3 @@
-#include <basewidgets/Containers/LoginWidget.h>
 // 常用组件组合示例：通过公开信号连接业务，控件本身不执行导入/筛选/删除。
 #include "CommonWidgetsPage.h"
 #include "../DemoAbout.h"
@@ -7,6 +6,7 @@
 #include <basewidgets/Containers/NotificationPanel.h>
 #include <basewidgets/Dialogs/NotificationPopup.h>
 #include <basewidgets/Dialogs/AboutDialog.h>
+#include <basewidgets/Dialogs/LoginDialog.h>
 #include <basewidgets/Inputs/SegmentedControl.h>
 #include <basewidgets/Inputs/FilterChip.h>
 #include <basewidgets/Inputs/PushButton.h>
@@ -14,6 +14,7 @@
 #include <basewidgets/Inputs/StatusBadge.h>
 #include <basewidgets/Inputs/CopyField.h>
 #include <basewidgets/Inputs/LineEdit.h>
+#include <basewidgets/Inputs/CheckBox.h>
 #include <basewidgets/Inputs/ComboBox.h>
 #include <basewidgets/Inputs/SpinBox.h>
 #include <basewidgets/Containers/CollapsibleSection.h>
@@ -24,9 +25,15 @@
 #include <basewidgets/Containers/GroupBox.h>
 #include <basewidgets/Containers/ScrollArea.h>
 #include <basewidgets/Containers/ResponsiveGridLayout.h>
-#include <QVBoxLayout>
-#include <QHBoxLayout>
+#include <QFont>
 #include <QFormLayout>
+#include <QHBoxLayout>
+#include <QPainter>
+#include <QPixmap>
+#include <QRandomGenerator>
+#include <QSharedPointer>
+#include <QTimer>
+#include <QVBoxLayout>
 
 using namespace basewidgets;
 namespace {
@@ -37,10 +44,65 @@ void addUtilityExamples(ResponsiveGridLayout* cards,QWidget* content)
         auto* box=new GroupBox(title,content); auto* layout=new QVBoxLayout(box);
         layout->setContentsMargins(8,6,8,8); layout->setSpacing(8); cards->addWidget(box); return layout;
     };
-    auto* loginLayout=card("登录页面 · 接线示例");
-    auto* login=new LoginWidget(content); loginLayout->addWidget(login);
-    QObject::connect(login,&LoginWidget::authenticationRequested,login,[login](const QString&,const QString&) {
-        login->clearPassword(); login->setError("此处为界面演示，尚未连接认证服务。");
+    auto* loginLayout=card("登录弹框 · 接线示例");
+    auto* loginHint=new Label("登录框以浮层复用，品牌、验证码和校验都由本地资源与本地服务提供。示例账号 admin，密码 123456。",content);
+    loginHint->setWordWrap(true); loginLayout->addWidget(loginHint);
+    auto* captchaToggle=new CheckBox("启用本地验证码",content); captchaToggle->setObjectName("CommonDemoLoginCaptcha"); loginLayout->addWidget(captchaToggle);
+    auto* openLogin=new PushButton("打开登录弹框",content); openLogin->setObjectName("CommonDemoLoginOpen"); openLogin->setAppearance(ButtonAppearance::Primary); loginLayout->addWidget(openLogin);
+    auto* loginResult=new Label("登录结果会显示在这里。",content); loginResult->setObjectName("CommonDemoLoginResult"); loginResult->setWordWrap(true); loginLayout->addWidget(loginResult); loginLayout->addStretch();
+    QSharedPointer<QString> expectedCaptcha=QSharedPointer<QString>::create();
+    // 离线验证码示例：字符和图片都在本进程生成，不请求任何在线校验服务。
+    auto makeCaptcha=[expectedCaptcha] {
+        static const QString alphabet=QStringLiteral("ABCDEFGHJKLMNPQRSTUVWXYZ23456789");
+        QString code;
+        for(int i=0;i<4;++i) code.append(alphabet.at(QRandomGenerator::global()->bounded(alphabet.size())));
+        *expectedCaptcha=code;
+        QPixmap pixmap(192,64); pixmap.setDevicePixelRatio(2.0); pixmap.fill(ThemeTokens::instance()->bg2());
+        QPainter painter(&pixmap); painter.setRenderHint(QPainter::Antialiasing);
+        const QList<QColor> colors{ThemeTokens::instance()->primary(),ThemeTokens::instance()->danger(),ThemeTokens::instance()->success()};
+        for(int i=0;i<6;++i) {
+            painter.setPen(QPen(colors.at(i%colors.size()),1.4));
+            painter.drawLine(QPointF(QRandomGenerator::global()->bounded(96),QRandomGenerator::global()->bounded(32)),
+                             QPointF(QRandomGenerator::global()->bounded(96),QRandomGenerator::global()->bounded(32)));
+        }
+        QFont font=painter.font(); font.setBold(true); font.setPointSizeF(13); painter.setFont(font);
+        for(int i=0;i<code.size();++i) {
+            painter.setPen(colors.at(i%colors.size()));
+            painter.drawText(QRectF(8+i*20,-2+QRandomGenerator::global()->bounded(5),20,34),Qt::AlignCenter,QString(code.at(i)));
+        }
+        return pixmap;
+    };
+    QObject::connect(openLogin,&QPushButton::clicked,content,[=] {
+        auto* dialog=new LoginDialog(content->window());
+        dialog->setObjectName("CommonDemoLoginDialog");
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->setProductName("水声数据管理中心");
+        dialog->setTagline("本地认证服务 · 离线内网部署");
+        dialog->setBannerPixmap(QPixmap(":/login/login-banner.png"));
+        dialog->setFooterText("示例不访问网络；账号 admin，密码 123456。");
+        const bool useCaptcha=captchaToggle->isChecked();
+        auto refresh=[dialog,makeCaptcha] { dialog->setCaptchaPixmap(makeCaptcha()); };
+        QObject::connect(dialog,&LoginDialog::captchaRefreshRequested,dialog,refresh);
+        QObject::connect(dialog,&LoginDialog::loginRequested,dialog,[=](const LoginDialog::Credentials& credentials) {
+            // 模拟本地认证服务的异步返回；真实业务替换为应用自己的服务调用。
+            QTimer::singleShot(650,dialog,[=] {
+                const bool captchaOk=!useCaptcha || credentials.captcha.compare(*expectedCaptcha,Qt::CaseInsensitive)==0;
+                if(credentials.account=="admin" && credentials.password=="123456" && captchaOk) {
+                    loginResult->setText(QString("登录成功：%1 · 记住账号 %2").arg(credentials.account,credentials.remember?"是":"否"));
+                    dialog->loginSucceeded();
+                    return;
+                }
+                const QString reason=captchaOk?QString("账号或密码错误。"):QString("验证码不正确。");
+                dialog->setError(reason,useCaptcha?LoginDialog::Field::Captcha:LoginDialog::Field::Password);
+                loginResult->setText("登录失败："+reason+"（示例账号 admin / 123456）");
+                if(useCaptcha) refresh();
+            });
+        });
+        QObject::connect(dialog,&LoginDialog::passwordChangeRequested,dialog,[=] {
+            loginResult->setText("业务入口：打开应用自己的修改密码流程。");
+        });
+        if(useCaptcha)dialog->setCaptchaVisible(true); // 连接完成后立即请求本地图片。
+        dialog->open();
     });
     auto* lookup=card("复制与示例数据");
     auto* copy=new CopyField("REC-2026-1028-001",content); copy->setObjectName("CommonDemoCopy"); copy->textEdit()->setAccessibleName("示例录音编号"); lookup->addWidget(copy);

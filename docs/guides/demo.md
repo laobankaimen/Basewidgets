@@ -11,7 +11,7 @@
 | 总览 | `pages/DashboardPage.cpp` | [指标卡、容量环与监控面板](../components/monitoring.md#数据管理首页与面板) |
 | 基础控件 | `pages/InputsPage.cpp`、`pages/TextPage.cpp` | [按钮、输入、日期、表单字段与布局](../components/basic-widgets.md)；文本编辑、容器和长标题 |
 | 窗口与对话框 | `pages/DialogsPage.cpp` | [文件、颜色、字体和消息窗口](../components/basic-widgets.md#标准对话框入口) |
-| 常用组件 | `pages/CommonWidgetsPage.cpp` | [复制、筛选、浮层提示、反馈、登录和状态](../components/common-widgets.md)；[消息与关于](../components/notifications-and-about.md) |
+| 常用组件 | `pages/CommonWidgetsPage.cpp` | [复制、筛选、浮层提示、反馈、登录弹框和状态](../components/common-widgets.md)；[消息与关于](../components/notifications-and-about.md) |
 | 常用组件 / 数据视图 | `pages/CommonViewsPage.cpp` | 搜索、导航、列表、基础表格与树形汇总 |
 | 常用组件 / 高级表格 | `pages/PagedTablePage.cpp` | [排序、分页、固定记录、勾选与 CSV](../components/advanced-table.md) |
 | 仪表与监控 | `pages/GaugesPage.cpp`、`pages/DataManagementPage.cpp` | [数值、航向、姿态与阈值](../components/gauges.md)；[容量、速率、任务和核验质量](../components/monitoring.md) |
@@ -34,7 +34,7 @@
 - “打开录音”选择文件并进入录音列表，不隐式解析文件；“导出 CSV”保存当前筛选结果。
 - “录音 / 监控 / 测向”与左侧目录及二级页签同步；窄窗口自动收起目录，可用工具栏“目录”重新展开。
 - 搜索 Enter 后切换到高级表格并筛选录音，任务中心打开监控页。设置可切换标题对齐、图标/搜索显隐和左侧动作。
-- 标题铃铛与常用组件页共享未读模型；帮助菜单打开 AboutDialog。登录示例只展示输入/等待/错误反馈，不接认证服务。
+- 标题铃铛与常用组件页共享未读模型；帮助菜单打开 AboutDialog。登录弹框示例支持本地验证码，用 admin/123456 模拟成功，不访问网络或真实认证服务。
 - 状态栏显示“演示·未连接设备”、版本和本机时间；本机时钟不表示数据更新时间。
 - 图表支持右键、Shift 框选、双击/Home 复位；表格勾选跨页保留，固定记录遵守筛选。业务处理由调用方接线。
 

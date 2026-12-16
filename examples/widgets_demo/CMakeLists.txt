@@ -21,6 +21,7 @@ add_executable(widgets_demo
     pages/PagedTablePage.cpp
     pages/TextPage.cpp
     pages/CompositePage.cpp
+    resources.qrc
 )
 
 target_link_libraries(widgets_demo

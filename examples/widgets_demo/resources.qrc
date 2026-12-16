@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/login">
+        <file alias="login-banner.png">assets/login-banner.png</file>
+    </qresource>
+</RCC>

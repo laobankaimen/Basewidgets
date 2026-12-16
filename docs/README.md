@@ -19,7 +19,7 @@
 | 文档 | 内容 |
 |---|---|
 | [基础控件](components/basic-widgets.md) | 按钮、输入、日期、视图、布局和对话框 |
-| [常用交互与反馈](components/common-widgets.md) | 搜索、复制、筛选、消息反馈、登录和状态栏 |
+| [常用交互与反馈](components/common-widgets.md) | 搜索、复制、筛选、消息反馈、登录弹框和状态栏 |
 | [消息中心与关于页](components/notifications-and-about.md) | 共享读状态、铃铛/弹窗与产品信息配置 |
 | [标题栏](components/title-bar.md) | 窗口角色、图标/标题、搜索、用户与动作扩展 |
 | [多屏工作区](components/multi-screen.md) | 主控/子屏、共享模型、位置保存与恢复 |

@@ -15,14 +15,15 @@
 | `Containers/MessageBanner.h` | 页面内导入结果、离线提醒、校验告警 | `actionRequested()`、`dismissed()` |
 | `Containers/Toast.h` | 保存成功、导出失败等短暂浮层提示 | `Toast::show()`、`dismissed()` |
 | `Containers/EmptyState.h` | 暂无数据、无搜索结果、未连接 | `actionRequested()`、`secondaryActionRequested()` |
-| `Containers/LoginWidget.h` | 登录表单、校验与等待反馈 | `authenticationRequested()`、`setBusy()`、`setError()` |
+| `Containers/LoginWidget.h` | 可嵌入页面的登录表单、校验与等待反馈 | `authenticationRequested()`、`setBusy()`、`setError()` |
+| `Dialogs/LoginDialog.h` | 可复用登录弹框（离线内网） | `loginRequested()`、`passwordChangeRequested()`、`setBusy()`、`setError()` |
 | `Containers/StatusBar.h` | 状态灯、版本和本机时间 | `addIndicator()`、`setVersionText()`、`setClockVisible()` |
 
 所有 API 均在 GUI 线程调用，父对象管理所有权。提示、动作与移除操作不会直接访问数据源。
 
 ## 常用组件页布局
 
-“常用组件”按任务分组，包括：复制、状态徽标、参数收纳、浮层提示、视图与筛选、消息反馈、空状态；另有消息中心与可配置关于窗口示例。搜索、导航、列表、基础表格和树形汇总移到同级“数据视图”页签，两个页面各自只保留一个页面级滚动区。宽窗口三列，宽度不足时自动减少为两列或单列。视图内仍可滚动浏览更多记录，保留模型所有权、导航业务 ID 和分组求和示例。
+“常用组件”按任务分组，包括：登录弹框、复制、状态徽标、参数收纳、浮层提示、视图与筛选、消息反馈、空状态；另有消息中心与可配置关于窗口示例。搜索、导航、列表、基础表格和树形汇总移到同级“数据视图”页签，两个页面各自只保留一个页面级滚动区。宽窗口三列，宽度不足时自动减少为两列或单列。视图内仍可滚动浏览更多记录，保留模型所有权、导航业务 ID 和分组求和示例。
 
 减少页边距、标题留白与控件间距，不缩小正文；所有分组默认不增加鼠标悬停效果。
 
@@ -196,12 +197,10 @@ QObject::connect(empty, &basewidgets::EmptyState::actionRequested,
 
 ## 登录与状态栏
 
-`LoginWidget` 是可嵌入页面或对话框的 Qt Widgets 控件，最低 Qt 5.11。必填校验后发出 `authenticationRequested(account, password)`，同时进入 busy 状态；账号去除两端空白，密码原样传递。等待期间防止再次提交并恢复密码隐藏。空账号或密码的本地错误关联对应字段；有效提交及清空错误时同步清除可见错误和辅助描述。`setError` 保留将业务错误关联密码并聚焦该框的兼容行为。
+`LoginWidget` 是可嵌入页面或对话框的 Qt Widgets 控件，最低 Qt 5.11；需要独立弹窗时使用下节的 `LoginDialog`。必填校验后发出 `authenticationRequested(account, password)`，同时进入 busy 状态；账号去除两端空白，密码原样传递。等待期间防止再次提交并恢复密码隐藏。空账号或密码的本地错误关联对应字段；有效提交及清空错误时同步清除可见错误和辅助描述。`setError` 保留将业务错误关联密码并聚焦该框的兼容行为。
 
 ```cpp
 #include <basewidgets/Containers/LoginWidget.h>
-#include <basewidgets/Containers/StatusBar.h>
-#include <basewidgets/Inputs/StatusBadge.h>
 
 // 外层拥有控件及认证服务；不要打印、持久化或无意捕获密码。
 auto* login = new basewidgets::LoginWidget(parent);
@@ -210,6 +209,59 @@ connect(login, &basewidgets::LoginWidget::authenticationRequested,
 // 在业务结果槽中调用：
 // login->setError(tr("账号或密码错误")); // 结束 busy 并保留输入供修正
 // login->setBusy(false); login->clearPassword(); // 成功后清空密码并导航
+```
+
+### 登录弹框 LoginDialog
+
+`LoginDialog` 把同一套登录表单做成可复用浮层，继承 `FramelessDialog`，不访问网络。左侧品牌区默认使用主题渐变和产品名首字，可通过 `setLogo()` / `setBannerPixmap()` 传入本地图片；右侧只做必填校验，认证请求通过 `loginRequested(Credentials)` 交给应用。
+
+Qt 中的对应关系：配置 setter 相当于 props；`loginRequested` / `passwordChangeRequested` / `captchaRefreshRequested` 相当于事件；`setBusy()` / `setError()` / `loginSucceeded()` 是业务完成后的回调。显隐直接使用 QDialog 的 `show()` / `hide()` / `open()` / `exec()` / `setVisible()`，控件不另设可见属性。
+
+```cpp
+#include <basewidgets/Dialogs/LoginDialog.h>
+
+auto* dialog = new basewidgets::LoginDialog(parent);
+dialog->setProductName("水声数据管理中心");
+dialog->setLogo(QPixmap(":/brand/logo.png"));        // 本地资源，可为空
+dialog->setBannerPixmap(QPixmap(":/brand/login.png")); // 可选，缺省用主题渐变
+dialog->setCaptchaVisible(true);                      // 可选的本地验证码
+
+QObject::connect(dialog, &basewidgets::LoginDialog::captchaRefreshRequested,
+                 auth, [dialog] { dialog->setCaptchaPixmap(makeLocalCaptcha()); });
+QObject::connect(dialog, &basewidgets::LoginDialog::loginRequested,
+                 auth, [](const basewidgets::LoginDialog::Credentials& c) {
+    // 交给应用自己的离线认证服务；控件内不发请求。
+    // service.login(c.account, c.password, c.captcha);
+});
+QObject::connect(dialog, &basewidgets::LoginDialog::passwordChangeRequested,
+                 auth, [] { /* 打开应用自己的修改密码流程 */ });
+// 认证结果：
+// dialog->setError("账号或密码错误");                          // 失败：结束 busy、聚焦密码
+// dialog->setError("验证码不正确", basewidgets::LoginDialog::Field::Captcha);
+// dialog->loginSucceeded();                                     // 成功：清空密码并 accept()
+
+dialog->showWithModality(basewidgets::FramelessDialog::Modality::ApplicationModal);
+```
+
+- 显隐由外部控制：`show()` / `open()` / `exec()` 打开，`hide()` 隐藏；`open()` 默认窗口模态且不阻塞调用栈。控件不会自行关闭。模态与非模态沿用 `FramelessDialog` 的 `Modality` 枚举。
+- 账号只在提交时去除两端空白，密码和验证码原样传递；`Credentials::remember` 只是“记住账号”的标志，是否持久化由应用决定。控件不保存、不记录、不打印密码。
+- `setBusy(true)` 禁用输入并显示“正在登录…”，仍允许 Esc/关闭取消；失败时 `setError()` 自动结束 busy 并把错误关联到指定字段，成功时 `loginSucceeded()` 清除密码后 `accept()`。
+- 宽窗口按约 46:54 显示品牌区与表单；对话框窄于 700 逻辑像素时自动隐藏品牌区，但保留 `setBannerVisible()` 的设置。品牌区未设置图片时绘制深色渐变、声呐环与波纹，设置图片后只叠加对比度蒙版，不做整块主题色覆盖。示例横幅 `examples/widgets_demo/assets/login-banner.png` 通过 qrc 本地加载。
+- `setCaptchaVisible(true)` 只显示验证码行并发出 `captchaRefreshRequested()`，图片和校验值都由应用生成。标题栏 ×、Escape 和 `close()` 都会正常结束对话框。
+- `reset()` 清空账号、密码、验证码、错误与 busy，并把“记住账号”恢复为未勾选。
+
+离线内网与在线版的差异：
+
+| 在线版常见做法 | 本控件处理 |
+|---|---|
+| OAuth/第三方账号、社交登录入口 | 不提供；账号体系与认证地址由应用配置 |
+| 在线人机校验、短信验证码 | 不请求在线服务；可选验证码图片由应用本地生成后 `setCaptchaPixmap()` 传入 |
+| 网络字体、CDN 图片、远程头像 | 不使用；品牌图来自本地文件，缺省用主题渐变和产品名首字绘制 |
+| 前端直接请求登录接口 | 控件只发 `loginRequested`；接口地址、超时、重试和令牌都由应用持有 |
+
+```cpp
+#include <basewidgets/Containers/StatusBar.h>
+#include <basewidgets/Inputs/StatusBadge.h>
 
 auto* status = new basewidgets::StatusBar(parent);
 auto* connection = status->addIndicator(QObject::tr("未连接设备"));
@@ -222,4 +274,4 @@ status->setClockVisible(true);
 
 `StatusBar::addIndicator` 返回由状态栏拥有的 `StatusBadge`，业务负责更新文字和语义状态。版本号为空时隐藏，时钟关闭时停止计时器；时钟显示本机时间，不能表示数据新鲜度。数据采集业务应另设“最后接收时间/连接状态”，未知状态不要用绿色“在线”掩盖。
 
-示例接入位于常用组件页；登录按钮会明确返回“尚未连接认证服务”。主状态栏使用“演示·未连接设备”，不把本机时间或示例数据当作设备在线状态。
+示例接入位于常用组件页：登录弹框使用本地验证码和 admin/123456 的模拟校验，不访问网络或真实认证服务。主状态栏使用“演示·未连接设备”，不把本机时间或示例数据当作设备在线状态。

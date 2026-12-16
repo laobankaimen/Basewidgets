@@ -6,6 +6,7 @@
 #include <basewidgets/Inputs/SpinBox.h>
 #include <QApplication>
 #include <QEvent>
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QPalette>
 #include <QResizeEvent>
@@ -27,7 +28,7 @@ void Pagination::init()
 
     // 宽窗口单行；窄窗口摘要/每页/跳转在上，页码导航在下，避免分页控件撑大表格最小宽度。
     m_root = new QVBoxLayout(this);
-    m_root->setContentsMargins(6, 6, 6, 6);
+    m_root->setContentsMargins(6, 4, 6, 4);
     m_root->setSpacing(4);
     m_row1 = new QHBoxLayout;
     m_row1->setContentsMargins(0, 0, 0, 0);
@@ -77,17 +78,18 @@ void Pagination::init()
         button->setAccessibleName(button->toolTip());
         button->setAppearance(ButtonAppearance::Subtle);
         button->setProperty("page", true);
+        button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     }
     m_row1->addWidget(m_first);
     m_row1->addWidget(m_prev);
 
     m_pageNumbers = new QWidget(this);
     m_pageNumbers->setObjectName("PaginationPages");
-    // 页码组按内容宽度靠右排列；不再吃掉整条空白，避免页码漂到控件中间。
-    m_pageNumbers->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    // 页码区按最大槽位数预留固定宽度：页数、总条数或摘要文字变化时，其余控件不位移。
+    m_pageNumbers->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     m_pageLayout = new QHBoxLayout(m_pageNumbers);
     m_pageLayout->setContentsMargins(0, 0, 0, 0);
-    m_pageLayout->setSpacing(6);
+    m_pageLayout->setSpacing(3);
     m_pageLayout->setAlignment(Qt::AlignCenter);
     m_row1->addWidget(m_pageNumbers, 1);
     m_row1->addWidget(m_next);
@@ -101,6 +103,7 @@ void Pagination::init()
     m_jump->setMinimum(1);
     m_jump->setKeyboardTracking(false);
     m_jump->setFixedWidth(72);
+    m_jump->setAlignment(Qt::AlignCenter);
     m_pageSizeLabel->setBuddy(m_pageSizeCombo);
     m_jumpLabel->setBuddy(m_jump);
     m_row1->addWidget(m_jumpLabel);
@@ -128,7 +131,10 @@ void Pagination::init()
             widget->setPalette(palette);
         }
     };
-    connect(ThemeTokens::instance(), &ThemeTokens::tokensChanged, this, applyMutedText);
+    connect(ThemeTokens::instance(), &ThemeTokens::tokensChanged, this, [applyMutedText, this] {
+        applyMutedText();
+        updateEllipsisColors();
+    });
     applyMutedText();
 
     updateState();
@@ -138,7 +144,8 @@ void Pagination::init()
 
 void Pagination::reflow()
 {
-    const bool twoRows = width() < 640;
+    // 页码区按最大窗口预留宽度后，单行需要约 900 逻辑像素；不足时改为两行，避免挤压摘要。
+    const bool twoRows = width() < 920;
     if (m_twoRows == twoRows) return;
     m_twoRows = twoRows;
     // 取出条目但保留控件本身；间距项随布局条目一起删除。
@@ -146,7 +153,7 @@ void Pagination::reflow()
         while (auto* item = row->takeAt(0)) delete item;
     }
     auto add = [](QHBoxLayout* row, QWidget* widget, int stretch = 0) {
-        row->addWidget(widget, stretch);
+        row->addWidget(widget, stretch, Qt::AlignVCenter);
     };
     if (!twoRows) {
         // 摘要靠左，所有操作控件作为一组靠右，中间留白。
@@ -381,6 +388,7 @@ void Pagination::rebuild()
 {
     if (!m_pageLayout || m_rebuilding) return;
     m_rebuilding = true;
+    updatePageMetrics();
     const bool pageHadFocus = m_pageNumbers->isAncestorOf(QApplication::focusWidget());
     for (auto* button : m_pageButtons) {
         button->hide();
@@ -398,13 +406,14 @@ void Pagination::rebuild()
     const int pageCount = qMax(1, m_pageCount);
     const int current = qBound(1, m_currentPage + 1, pageCount);
     const int window = qMax(3, m_config.windowSize);
-    const int side = width() < 700 ? 1 : qMax(1, m_config.sideCount);
 
     auto addButton = [this, current](int page, bool active) {
         auto* button = takePageButton();
         button->setText(QString::number(page));
-        button->setFixedWidth(qMax(32, button->fontMetrics().horizontalAdvance(button->text()) + 16));
+        // 固定宽度按三位数预留：5 页变 50 页时按钮和相邻控件都不再位移。
+        button->setFixedWidth(m_pageButtonWidth);
         button->setAccessibleName(active ? tr("第 %1 页，当前页").arg(page) : tr("第 %1 页").arg(page));
+        button->setToolTip(active ? tr("第 %1 页，当前页").arg(page) : tr("第 %1 页").arg(page));
         button->setAppearance(active ? ButtonAppearance::Primary : ButtonAppearance::Subtle);
         button->setEnabled(m_pageCount > 0);
         button->setProperty("pageNumber", page);
@@ -422,20 +431,44 @@ void Pagination::rebuild()
     };
 
     if (width() < 580) {
+        // 极窄宽度只保留当前页，页码区同时收敛为一个槽位。
         addButton(current, true);
     } else if (pageCount <= window) {
         for (int page = 1; page <= pageCount; ++page) addButton(page, page == current);
-    } else {
+    } else if (current <= window - 1) {
+        // 1 2 3 4 5 6 … N
+        for (int page = 1; page <= window - 1; ++page) addButton(page, page == current);
+        addEllipsis();
+        addButton(pageCount, current == pageCount);
+    } else if (current >= pageCount - window + 2) {
+        // 1 … N-5 N-4 N-3 N-2 N-1 N
         addButton(1, current == 1);
-        if (current > side + 2) addEllipsis();
-        const int start = qMax(2, current - side);
-        const int end = qMin(pageCount - 1, current + side);
+        addEllipsis();
+        for (int page = pageCount - window + 2; page <= pageCount; ++page)
+            addButton(page, page == current);
+    } else {
+        // 1 … 当前页附近 … N；中段数量固定为 window-2，窗口不随页数拉伸。
+        addButton(1, current == 1);
+        addEllipsis();
+        const int middle = qMax(1, window - 2);
+        const int side = qBound(0, m_config.sideCount, middle / 2);
+        int start = current - side;
+        int end = start + middle - 1;
+        if (end > pageCount - 2) {
+            end = pageCount - 2;
+            start = end - middle + 1;
+        }
+        if (start < 2) {
+            start = 2;
+            end = start + middle - 1;
+        }
         for (int page = start; page <= end; ++page) addButton(page, page == current);
-        if (current < pageCount - (side + 1)) addEllipsis();
+        addEllipsis();
         addButton(pageCount, current == pageCount);
     }
 
     m_pageLayout->activate();
+    updateEllipsisColors();
     if (pageHadFocus) {
         for (auto* button : m_pageButtons) {
             if (button->isChecked()) {
@@ -445,6 +478,37 @@ void Pagination::rebuild()
         }
     }
     m_rebuilding = false;
+}
+
+int Pagination::visiblePageSlots() const
+{
+    if (width() < 580) return 1;
+    // 中段最多 window 个页码 + 两个省略号。
+    return qMax(3, m_config.windowSize) + 2;
+}
+
+void Pagination::updatePageMetrics()
+{
+    m_pageButtonWidth = qMax(34, QFontMetrics(font()).horizontalAdvance(QStringLiteral("000")) + 14);
+    m_pageSlotCount = visiblePageSlots();
+    const int spacing = m_pageLayout->spacing();
+    const int area = m_pageSlotCount * m_pageButtonWidth
+                     + qMax(0, m_pageSlotCount - 1) * spacing;
+    m_pageNumbers->setFixedWidth(area);
+}
+
+void Pagination::updateEllipsisColors()
+{
+    if (!m_pageNumbers) return;
+    const QColor color = ThemeTokens::instance()->textSecondary();
+    const QColor disabled = ThemeTokens::instance()->textDisabled();
+    for (auto* label : m_pageNumbers->findChildren<Label*>()) {
+        QPalette palette = label->palette();
+        palette.setColor(QPalette::Active, QPalette::WindowText, color);
+        palette.setColor(QPalette::Inactive, QPalette::WindowText, color);
+        palette.setColor(QPalette::Disabled, QPalette::WindowText, disabled);
+        label->setPalette(palette);
+    }
 }
 
 PushButton* Pagination::takePageButton()
@@ -458,6 +522,8 @@ PushButton* Pagination::takePageButton()
     if (!button) {
         button = new PushButton(QString(), m_pageNumbers);
         button->setProperty("page", true);
+        button->setProperty("pageNumber", 0);
+        button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
         connect(button, &PushButton::clicked, this, [this, button] {
             const int page = button->property("pageNumber").toInt();
             if (page <= 0) return;
@@ -476,7 +542,14 @@ Label* Pagination::takeEllipsis()
         if (!label) continue;
         if (label->parentWidget() != m_pageNumbers) label->setParent(m_pageNumbers);
     }
-    if (!label) label = new Label(QStringLiteral("..."), m_pageNumbers);
+    if (!label) {
+        label = new Label(QStringLiteral("..."), m_pageNumbers);
+        label->setObjectName("PaginationEllipsis");
+        label->setFixedWidth(16);
+        label->setAlignment(Qt::AlignCenter);
+        label->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        label->setTextInteractionFlags(Qt::NoTextInteraction);
+    }
     label->setText(QStringLiteral("..."));
     return label;
 }
