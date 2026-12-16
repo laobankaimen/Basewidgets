@@ -2,6 +2,7 @@
 #include <basewidgets/Inputs/LineEdit.h>
 #include <basewidgets/Views/ListView.h>
 #include <QAbstractItemView>
+#include <QApplication>
 #include <QCompleter>
 #include <QEvent>
 #include <QKeyEvent>
@@ -23,10 +24,16 @@ void SearchableComboBox::ensureCompleter()
     auto* edit = qobject_cast<QLineEdit*>(lineEdit());
     if (!edit) return;
     if (m_edit != edit) {
+        // setEditable(false→true) 会重建编辑框：旧连接随对象销毁，重新挂接。
         m_edit = edit;
+        m_editingConnected = false;
         m_edit->installEventFilter(this);
         m_edit->setClearButtonEnabled(true);
         if (!m_placeholder.isEmpty()) m_edit->setPlaceholderText(m_placeholder);
+        if (m_completer) {
+            m_completer->setWidget(m_edit);
+            m_edit->setCompleter(m_completer);
+        }
     }
     if (!m_completer) {
         m_completer = new QCompleter(this);
@@ -48,9 +55,22 @@ void SearchableComboBox::ensureCompleter()
     }
     syncCompleterModel();
     if (!m_editingConnected && m_edit) {
-        connect(m_edit, &QLineEdit::editingFinished, this, &SearchableComboBox::commitTypedText);
+        connect(m_edit, &QLineEdit::editingFinished, this, [this] { commitTypedText(false); });
         m_editingConnected = true;
     }
+}
+
+void SearchableComboBox::setEditable(bool editable)
+{
+    // 覆盖 QComboBox 的重建路径：关闭时解绑候选弹层，重新打开时立即恢复过滤。
+    ComboBox::setEditable(editable);
+    if (!editable) {
+        m_edit = nullptr;
+        m_editingConnected = false;
+        if (m_completer) m_completer->setWidget(nullptr);
+        return;
+    }
+    ensureCompleter();
 }
 
 void SearchableComboBox::syncCompleterModel()
@@ -115,9 +135,16 @@ bool SearchableComboBox::inputMatchesSelection() const
                             m_caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0;
 }
 
-void SearchableComboBox::commitTypedText()
+void SearchableComboBox::commitTypedText(bool force)
 {
     if (!m_edit || !m_completer) return;
+    if (!force) {
+        // 失焦可能只是切换到候选弹层、下拉箭头或编辑框自身：
+        // 此时不要抢先恢复文字，等用户完成选择。
+        QWidget* focus = QApplication::focusWidget();
+        if (QApplication::activePopupWidget()) return;
+        if (focus == this || (focus && isAncestorOf(focus))) return;
+    }
     const QString typed = m_edit->text();
     const Qt::MatchFlags flags = Qt::MatchExactly | Qt::MatchFixedString
         | (m_caseSensitive ? Qt::MatchCaseSensitive : Qt::MatchFlags());
@@ -165,7 +192,7 @@ bool SearchableComboBox::eventFilter(QObject* watched, QEvent* event)
                 return true;
             }
             if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
-                commitTypedText();
+                commitTypedText(true);
                 return true;
             }
             break;

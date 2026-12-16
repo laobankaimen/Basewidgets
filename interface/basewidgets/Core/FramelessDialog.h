@@ -13,6 +13,7 @@
 #include <QWidget>
 #include <QVBoxLayout>
 class QShowEvent;
+class QHideEvent;
 
 namespace basewidgets {
 class CustomTitleBar;
@@ -49,8 +50,10 @@ public:
     void setTitle(const QString& title) override;
     /** 接管内容，替换时延迟删除旧内容；nullptr 清空，不重复创建布局。 */
     void setContentWidget(QWidget* w) override;
-    /** 控制标题栏最小化/最大化按钮、双击和右下角 size grip。 */
+    /** 控制标题栏最小化/最大化按钮、双击、右下角 size grip，以及四边/四角缩放。
+     * 缩放命中与主窗口一致：边缘 5 逻辑像素，鼠标移入显示缩放光标。 */
     void setResizeable(bool canResize = true);
+    bool isResizeable() const { return m_resizeable; }
     /** 配置已有页脚；不带页脚的对话框忽略此设置，okHighLight 表示主操作强调。 */
     void setCustomDialogBtn(bool showOK = true,bool showCancel = true,bool okHighLight = true);
     QWidget* contentWidget() const { return m_contentWidget; }
@@ -63,11 +66,24 @@ protected:
     bool nativeEvent(const QByteArray &eventType, void *message, NativeEventResult *result) override;
 #endif
     void showEvent(QShowEvent* e) override;
+    void hideEvent(QHideEvent* e) override;
     void paintEvent(QPaintEvent* e) override;
     void changeEvent(QEvent* e) override;
+    bool eventFilter(QObject* watched, QEvent* event) override;
 private:
+    enum ResizeEdge {
+        EdgeNone = 0,
+        EdgeLeft = 1,
+        EdgeRight = 2,
+        EdgeTop = 4,
+        EdgeBottom = 8,
+    };
     void initUI() override;
     void updateSurfacePalette();
+    void installResizeFilter(bool active);
+    ResizeEdge resizeEdgeAt(const QPoint& position) const;
+    void updateResizeCursor(ResizeEdge edge);
+    bool handleResizePress(const QPoint& globalPos);
 signals:
     /** OK 按钮被触发；由业务决定验证后 accept()，不会自动关闭。 */
     void okButtonClicked();
@@ -82,6 +98,13 @@ private:
     QDialogButtonBox* btnBox = nullptr;
     bool isPopDialog = false;
     bool m_centeredOnce = false;
+    bool m_resizeable = false;
+    bool m_resizing = false;
+    bool m_resizeFilterInstalled = false;
+    ResizeEdge m_resizeEdge = EdgeNone;
+    QPoint m_resizeStartPos;
+    QRect m_resizeStartGeometry;
+    int m_borderWidth = 5;
 };
 
 } // namespace basewidgets

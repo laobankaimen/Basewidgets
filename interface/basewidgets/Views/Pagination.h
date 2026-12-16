@@ -49,6 +49,9 @@ public:
     /** 摘要悬停说明；只作用于摘要文字，不影响页码按钮的提示。 */
     void setSummaryToolTip(const QString& tooltip);
     QString summaryToolTip() const { return m_summaryToolTip; }
+    /** 窄宽度下的短摘要，例如“200 条”；空字符串表示沿用完整摘要。 */
+    void setCompactSummaryText(const QString& text);
+    QString compactSummaryText() const { return m_compactSummaryText; }
     void setSummaryVisible(bool visible);
     bool isSummaryVisible() const;
 
@@ -81,6 +84,7 @@ private:
     void reflow();
     void rebuild();
     void updateState();
+    void updateSummary();
     PushButton* takePageButton();
     Label* takeEllipsis();
 
@@ -91,6 +95,7 @@ private:
     int m_pageSize = 20;
     QString m_summaryText;
     QString m_summaryToolTip;
+    QString m_compactSummaryText;
     bool m_summaryVisible = true;
     bool m_pageSizeVisible = true;
     bool m_jumpVisible = true;

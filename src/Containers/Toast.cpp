@@ -56,6 +56,11 @@ void Toast::init()
     m_message->setFocusPolicy(Qt::NoFocus);
 
     m_symbol = new feedbackPainting::ToneSymbol(this);
+    m_action = new PushButton(this);
+    m_action->setObjectName("ToastAction");
+    m_action->setAppearance(ButtonAppearance::Subtle);
+    m_action->setFocusPolicy(Qt::NoFocus);
+    m_action->hide();
     m_close = new feedbackPainting::CloseButton(this);
     m_close->setObjectName("ToastClose");
     m_close->setAccessibleName(tr("关闭提示"));
@@ -67,6 +72,7 @@ void Toast::init()
     row->setSpacing(10);
     row->addWidget(m_symbol, 0, Qt::AlignTop);
     row->addWidget(m_message, 1, Qt::AlignVCenter);
+    row->addWidget(m_action, 0, Qt::AlignVCenter);
     row->addWidget(m_close, 0, Qt::AlignTop);
 
     // 用“已显示时长”累计倒计时；暂停时不清零，也不重启整个计时。
@@ -75,6 +81,10 @@ void Toast::init()
     connect(m_timer, &QTimer::timeout, this, &Toast::tick);
 
     connect(static_cast<QAbstractButton*>(m_close), &QAbstractButton::clicked, this, &Toast::dismiss);
+    connect(m_action, &PushButton::clicked, this, [this] {
+        emit actionTriggered();
+        if (m_dismissOnAction) dismiss();
+    });
     connect(ThemeTokens::instance(), &ThemeTokens::tokensChanged, this, &Toast::updateColors);
     if (m_host) m_host->installEventFilter(this);
     updateColors();
@@ -115,6 +125,25 @@ void Toast::setDismissible(bool dismissible)
     m_close->setVisible(dismissible);
     updateGeometry();
     if (isVisible()) place();
+}
+
+void Toast::setActionText(const QString& text)
+{
+    m_action->setText(text);
+    m_action->setVisible(!text.isEmpty());
+    m_action->setAccessibleName(text);
+    updateGeometry();
+    if (isVisible()) place();
+}
+
+QString Toast::actionText() const
+{
+    return m_action->isHidden() ? QString() : m_action->text();
+}
+
+void Toast::setDismissOnAction(bool enabled)
+{
+    m_dismissOnAction = enabled;
 }
 
 void Toast::showMessage(const QString& text, FeedbackTone tone, int durationMs)
@@ -228,7 +257,9 @@ void Toast::place()
 {
     if (!m_host) return;
     const int maxWidth = qMax(200, qMin(520, m_host->width() - kMargin * 2));
-    const int chrome = 14 + 10 + 10 + 10 + (m_dismissible ? m_close->width() : 0);
+    const int closeWidth = m_dismissible ? qMax(m_close->width(), m_close->sizeHint().width()) : 0;
+    const int actionWidth = m_action->isVisible() ? m_action->sizeHint().width() + 10 : 0;
+    const int chrome = 14 + 10 + 10 + 10 + actionWidth + closeWidth;
     const int textWidth = qMax(80, maxWidth - chrome - m_symbol->width());
     if (m_message->width() != textWidth) {
         m_message->setFixedWidth(textWidth);

@@ -50,6 +50,32 @@ inline bool handleCaptionDoubleClick(MSG* msg, CustomTitleBar* titleBar, NativeE
     return false;
 }
 
+/** 对话框四边/四角缩放命中；返回 true 表示已设置 HTLEFT/HTBOTTOMRIGHT 等结果。 */
+inline bool handleDialogResizeHitTest(MSG* msg, HWND hwnd, QWidget* window,
+                                      bool resizeable, int borderWidth, NativeEventResult* result)
+{
+    if (!resizeable || IsZoomed(hwnd) || IsIconic(hwnd)) return false;
+    POINT clientPoint{GET_X_LPARAM(msg->lParam), GET_Y_LPARAM(msg->lParam)};
+    ScreenToClient(hwnd, &clientPoint);
+    RECT client = {};
+    if (!GetClientRect(hwnd, &client)) return false;
+    const int border = qMax(1, qRound(borderWidth * window->devicePixelRatioF()));
+    const bool left = clientPoint.x < border;
+    const bool right = clientPoint.x >= client.right - border;
+    const bool top = clientPoint.y < border;
+    const bool bottom = clientPoint.y >= client.bottom - border;
+    if (top && left) *result = HTTOPLEFT;
+    else if (top && right) *result = HTTOPRIGHT;
+    else if (bottom && left) *result = HTBOTTOMLEFT;
+    else if (bottom && right) *result = HTBOTTOMRIGHT;
+    else if (left) *result = HTLEFT;
+    else if (right) *result = HTRIGHT;
+    else if (top) *result = HTTOP;
+    else if (bottom) *result = HTBOTTOM;
+    else return false;
+    return true;
+}
+
 /** Map the title bar area to HTCAPTION. clientWhenMiss keeps dialogs fully client-only. */
 inline bool handleTitleBarHitTest(MSG* msg, HWND hwnd, QWidget* window, CustomTitleBar* titleBar,
                                   bool clientWhenMiss, NativeEventResult* result)

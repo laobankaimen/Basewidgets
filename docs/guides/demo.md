@@ -11,7 +11,8 @@
 | 总览 | `pages/DashboardPage.cpp` | [指标卡、容量环与监控面板](../components/monitoring.md#数据管理首页与面板) |
 | 基础控件 | `pages/InputsPage.cpp`、`pages/TextPage.cpp` | [按钮、输入、日期、表单字段与布局](../components/basic-widgets.md)；文本编辑、容器和长标题 |
 | 窗口与对话框 | `pages/DialogsPage.cpp` | [文件、颜色、字体和消息窗口](../components/basic-widgets.md#标准对话框入口) |
-| 常用组件 | `pages/CommonWidgetsPage.cpp` | [搜索、复制、筛选、浮层提示、反馈、登录和状态](../components/common-widgets.md)；[消息与关于](../components/notifications-and-about.md) |
+| 常用组件 | `pages/CommonWidgetsPage.cpp` | [复制、筛选、浮层提示、反馈、登录和状态](../components/common-widgets.md)；[消息与关于](../components/notifications-and-about.md) |
+| 常用组件 / 数据视图 | `pages/CommonViewsPage.cpp` | 搜索、导航、列表、基础表格与树形汇总 |
 | 常用组件 / 高级表格 | `pages/PagedTablePage.cpp` | [排序、分页、固定记录、勾选与 CSV](../components/advanced-table.md) |
 | 仪表与监控 | `pages/GaugesPage.cpp`、`pages/DataManagementPage.cpp` | [数值、航向、姿态与阈值](../components/gauges.md)；[容量、速率、任务和核验质量](../components/monitoring.md) |
 | 图表与领域 | `pages/AcousticPage.cpp`、`pages/DirectionAnalysisPage.cpp` | [水声分析](../components/acoustic-analysis.md)；[测向/解调](../components/direction-and-demon.md) |

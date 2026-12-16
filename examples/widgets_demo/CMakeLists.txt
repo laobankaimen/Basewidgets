@@ -13,6 +13,7 @@ add_executable(widgets_demo
     pages/InputsPage.cpp
     pages/DashboardPage.cpp
     pages/CommonWidgetsPage.cpp
+    pages/CommonViewsPage.cpp
     pages/GaugesPage.cpp
     pages/AcousticPage.cpp
     pages/DirectionAnalysisPage.cpp

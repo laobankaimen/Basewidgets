@@ -9,10 +9,13 @@
 #include <basewidgets/Core/StyleManagerAdapter.h>
 #include <basewidgets/Core/ThemeTokens.h>
 
+#include <QCursor>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
+#include <QHoverEvent>
 #include <QMouseEvent>
 #include <QApplication>
+#include <QHideEvent>
 #include <QDialogButtonBox>
 #include <QStyle>
 #include <QPainter>
@@ -64,7 +67,10 @@ FramelessDialog::FramelessDialog(QWidget* parent)
 {
 }
 
-FramelessDialog::~FramelessDialog() = default;
+FramelessDialog::~FramelessDialog()
+{
+    installResizeFilter(false);
+}
 
 void FramelessDialog::updateSurfacePalette()
 {
@@ -105,7 +111,14 @@ void FramelessDialog::showEvent(QShowEvent* event)
         if(layout())layout()->activate();
         WindowPlacement::centerOnParent(this);
     }
+    installResizeFilter(m_resizeable);
     QDialog::showEvent(event);
+}
+
+void FramelessDialog::hideEvent(QHideEvent* event)
+{
+    installResizeFilter(false);
+    QDialog::hideEvent(event);
 }
 
 void FramelessDialog::initUI()
@@ -211,11 +224,152 @@ void FramelessDialog::setContentWidget(QWidget* widget)
 }
 
 void FramelessDialog::setResizeable(bool canResize) {
+    m_resizeable = canResize;
     if (auto* customTitleBar = qobject_cast<CustomTitleBar*>(m_titleBar)) {
         customTitleBar->setButtonsVisible(canResize, canResize, true);
         customTitleBar->setDoubleClickToToggleEnabled(canResize);
     }
     setSizeGripEnabled(canResize);
+#ifdef Q_OS_WIN
+    // 需要 WS_THICKFRAME，系统才会在 HTLEFT/HTBOTTOMRIGHT 后执行缩放。
+    HWND hwnd = reinterpret_cast<HWND>(winId());
+    LONG style = GetWindowLong(hwnd, GWL_STYLE);
+    style = canResize ? (style | WS_THICKFRAME) : (style & ~WS_THICKFRAME);
+    SetWindowLong(hwnd, GWL_STYLE, style);
+    SetWindowPos(hwnd, nullptr, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+#endif
+    installResizeFilter(canResize && isVisible());
+    if (!canResize) updateResizeCursor(EdgeNone);
+}
+
+void FramelessDialog::installResizeFilter(bool active)
+{
+#ifdef Q_OS_WIN
+    // Windows 由 WM_NCHITTEST 返回 HTLEFT/HTBOTTOMRIGHT 等交给系统缩放。
+    Q_UNUSED(active);
+#else
+    if (active == m_resizeFilterInstalled) return;
+    m_resizeFilterInstalled = active;
+    if (active) {
+        // 子控件需要 WA_Hover 才能收到 HoverMove；新建控件在 Polish 时补上。
+        setMouseTracking(true);
+        for (auto* child : findChildren<QWidget*>()) child->setAttribute(Qt::WA_Hover);
+        if (qApp) qApp->installEventFilter(this);
+    } else {
+        if (qApp) qApp->removeEventFilter(this);
+        if (m_resizing && QWidget::mouseGrabber() == this) releaseMouse();
+        m_resizing = false;
+    }
+#endif
+}
+
+FramelessDialog::ResizeEdge FramelessDialog::resizeEdgeAt(const QPoint& position) const
+{
+    if (!rect().contains(position) || !m_resizeable || isMaximized() || isFullScreen()) return EdgeNone;
+    const bool horizontal = minimumWidth() < maximumWidth();
+    const bool vertical = minimumHeight() < maximumHeight();
+    int edge = EdgeNone;
+    if (horizontal && position.x() < m_borderWidth) edge |= EdgeLeft;
+    if (horizontal && position.x() >= width() - m_borderWidth) edge |= EdgeRight;
+    if (vertical && position.y() < m_borderWidth) edge |= EdgeTop;
+    if (vertical && position.y() >= height() - m_borderWidth) edge |= EdgeBottom;
+    return ResizeEdge(edge);
+}
+
+void FramelessDialog::updateResizeCursor(ResizeEdge edge)
+{
+    const bool left = edge & EdgeLeft, right = edge & EdgeRight;
+    const bool top = edge & EdgeTop, bottom = edge & EdgeBottom;
+    if ((top && left) || (bottom && right)) setCursor(Qt::SizeFDiagCursor);
+    else if ((top && right) || (bottom && left)) setCursor(Qt::SizeBDiagCursor);
+    else if (left || right) setCursor(Qt::SizeHorCursor);
+    else if (top || bottom) setCursor(Qt::SizeVerCursor);
+    else unsetCursor();
+}
+
+bool FramelessDialog::handleResizePress(const QPoint& globalPos)
+{
+    const ResizeEdge edge = resizeEdgeAt(mapFromGlobal(globalPos));
+    if (edge == EdgeNone) return false;
+    m_resizeEdge = edge;
+#if QT_VERSION >= QT_VERSION_CHECK(5, 15, 0)
+    if (windowHandle()) {
+        Qt::Edges edges;
+        if (edge & EdgeLeft) edges |= Qt::LeftEdge;
+        if (edge & EdgeRight) edges |= Qt::RightEdge;
+        if (edge & EdgeTop) edges |= Qt::TopEdge;
+        if (edge & EdgeBottom) edges |= Qt::BottomEdge;
+        if (windowHandle()->startSystemResize(edges)) return true;
+    }
+#endif
+    if (QGuiApplication::platformName().startsWith("wayland")) return false;
+    // 不支持系统缩放的 X11 环境：自行记录起点，拖动时改几何。
+    m_resizing = true;
+    m_resizeStartPos = globalPos;
+    m_resizeStartGeometry = geometry();
+    grabMouse();
+    return true;
+}
+
+bool FramelessDialog::eventFilter(QObject* watched, QEvent* event)
+{
+    auto* widget = qobject_cast<QWidget*>(watched);
+    if (widget && event->type() == QEvent::Polish) widget->setAttribute(Qt::WA_Hover);
+    if (!widget || widget->window() != this || !m_resizeable || isMaximized() || isFullScreen())
+        return QDialog::eventFilter(watched, event);
+
+    switch (event->type()) {
+    case QEvent::HoverMove: {
+        if (m_resizing) break;
+        const auto* hover = static_cast<QHoverEvent*>(event);
+        // Qt5 的 QHoverEvent 没有 globalPos，用控件局部坐标换算。
+        updateResizeCursor(resizeEdgeAt(mapFromGlobal(widget->mapToGlobal(hover->pos()))));
+        break;
+    }
+    case QEvent::Leave:
+        if (!m_resizing && widget == this) {
+            const QPoint global = QCursor::pos();
+            if (!rect().contains(mapFromGlobal(global))) updateResizeCursor(EdgeNone);
+        }
+        break;
+    case QEvent::MouseButtonPress: {
+        auto* mouse = static_cast<QMouseEvent*>(event);
+        if (mouse->button() == Qt::LeftButton && handleResizePress(mouse->globalPos())) return true;
+        break;
+    }
+    case QEvent::MouseMove: {
+        auto* mouse = static_cast<QMouseEvent*>(event);
+        if (m_resizing) {
+            const QPoint delta = mouse->globalPos() - m_resizeStartPos;
+            QRect geometry = m_resizeStartGeometry;
+            const QSize min = minimumSize().expandedTo(minimumSizeHint());
+            if (m_resizeEdge & EdgeLeft)
+                geometry.setLeft(m_resizeStartGeometry.right() - qBound(min.width(), m_resizeStartGeometry.width()-delta.x(), maximumWidth()) + 1);
+            if (m_resizeEdge & EdgeRight)
+                geometry.setWidth(qBound(min.width(), m_resizeStartGeometry.width()+delta.x(), maximumWidth()));
+            if (m_resizeEdge & EdgeTop)
+                geometry.setTop(m_resizeStartGeometry.bottom() - qBound(min.height(), m_resizeStartGeometry.height()-delta.y(), maximumHeight()) + 1);
+            if (m_resizeEdge & EdgeBottom)
+                geometry.setHeight(qBound(min.height(), m_resizeStartGeometry.height()+delta.y(), maximumHeight()));
+            setGeometry(geometry);
+            return true;
+        }
+        updateResizeCursor(resizeEdgeAt(mapFromGlobal(mouse->globalPos())));
+        break;
+    }
+    case QEvent::MouseButtonRelease:
+        if (m_resizing) {
+            m_resizing = false;
+            m_resizeEdge = EdgeNone;
+            if (QWidget::mouseGrabber() == this) releaseMouse();
+            return true;
+        }
+        break;
+    default:
+        break;
+    }
+    return QDialog::eventFilter(watched, event);
 }
 
 void FramelessDialog::setCustomDialogBtn(bool showOK, bool showCancel, bool okHighLight) {
@@ -255,6 +409,8 @@ bool FramelessDialog::nativeEvent(const QByteArray &eventType, void *message, Na
         if (framelessChrome::handleCaptionDoubleClick(msg, titleBar(), result)) return true;
         return QDialog::nativeEvent(eventType,message,result);
     case WM_NCHITTEST:
+        if (framelessChrome::handleDialogResizeHitTest(msg, msg->hwnd, this, m_resizeable, m_borderWidth, result))
+            return true;
         return framelessChrome::handleTitleBarHitTest(msg, msg->hwnd, this, titleBar(), true, result);
     default:
         return QDialog::nativeEvent(eventType, message, result);

@@ -74,7 +74,9 @@ connect(station, &basewidgets::SearchableComboBox::inputRejected,
 
 - 默认“包含”过滤、不区分大小写；`setFilterMode(StartsWith)` 和 `setCaseSensitive(true)` 可调整。只影响候选弹层，不改变项目顺序或数据。
 - Enter 先取精确匹配，再取第一个前缀匹配并提交 `currentIndex`；Esc 恢复到最后一次提交的选项。
+- 只有真正离开控件时才处理失焦：点击下拉箭头、候选弹层或切回编辑框不会把正在输入的文字提前恢复。焦点进入弹层时沿用用户随后点选的结果。
 - 严格模式（默认）下，仍无匹配或失焦时恢复原选项并发 `inputRejected`；`setRestoreOnInvalidInput(false)` 保留输入，此时 `inputMatchesSelection()` 为 `false`，由业务自行处理。
+- `setEditable(false→true)` 会重建编辑框；组件会重新挂接事件过滤和候选模型，不需要重新创建控件。
 - 组件始终以可编辑形式使用；`setClearButtonVisible()` 控制编辑框清除按钮，`setPlaceholderText()` 在 Qt 5.11 上同样可用。
 - 弹出候选使用 `ListView`，随主题更新；模型由调用方持有，直接调用 `setModel()` 后会在下次打开候选时重新绑定。
 
@@ -180,6 +182,8 @@ dialog->exec();
 ```
 
 `setDialogModality()` 与 `showWithModality()` 对应 Qt 的 `setWindowModality()` + `show()`，不阻塞事件循环；`exec()` 始终是阻塞的应用模态。非模态对话框允许用户继续操作主窗口，但拖动对话框本身仍只移动对话框。模态对话框关闭前，父窗口（WindowModal）或整个应用（ApplicationModal）不接受输入。
+
+`setResizeable(true)` 同时启用四边/四角缩放：边缘 5 逻辑像素内鼠标显示缩放光标，拖过边缘调整大小；Windows 通过 `WM_NCHITTEST` 交给系统处理，X11 在系统缩放不可用时自行调整几何，Wayland 交给合成器。对话框最小尺寸仍为构造时的默认值，业务可用 `setMinimumSize()` 覆盖。
 
 ```cpp
 #include <basewidgets/Core/FramelessDialog.h>

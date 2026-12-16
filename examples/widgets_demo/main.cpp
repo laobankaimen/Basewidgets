@@ -71,6 +71,7 @@
 #include <QtMath>
 #include "pages/InputsPage.h"
 #include "pages/CommonWidgetsPage.h"
+#include "pages/CommonViewsPage.h"
 #include "pages/DashboardPage.h"
 #include "pages/GaugesPage.h"
 #include "pages/AcousticPage.h"
@@ -333,6 +334,7 @@ int main(int argc, char *argv[])
     // 常用组件与高级表格共用数据视图入口。
     auto* common = new CompositePage(mainTabWidget);
     common->addPage(new CommonWidgetsPage(common), "常用组件");
+    common->addPage(new CommonViewsPage(common), "数据视图");
     common->addPage(new PagedTablePage(common), "高级表格");
     mainTabWidget->addTab(common, "常用组件");
 

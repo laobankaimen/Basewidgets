@@ -223,6 +223,22 @@ void Pagination::setSummaryToolTip(const QString& tooltip)
     m_summary->setToolTip(tooltip);
 }
 
+void Pagination::setCompactSummaryText(const QString& text)
+{
+    if (m_compactSummaryText == text) return;
+    m_compactSummaryText = text;
+    updateSummary();
+}
+
+void Pagination::updateSummary()
+{
+    // 窄宽度使用短摘要，避免“200 条 · 固定 0”在行尾被拆开；完整信息仍在 tooltip。
+    const bool compact = width() < 560 && !m_compactSummaryText.isEmpty();
+    m_summary->setText(compact ? m_compactSummaryText : m_summaryText);
+    m_summary->setWordWrap(!compact);
+    m_summary->setVisible(m_summaryVisible && !m_summary->text().isEmpty());
+}
+
 void Pagination::setSummaryVisible(bool visible)
 {
     if (m_summaryVisible == visible) return;
@@ -324,6 +340,7 @@ void Pagination::resizeEvent(QResizeEvent* event)
 {
     StyledWidget::resizeEvent(event);
     reflow();
+    updateSummary();
     rebuild();
 }
 
@@ -335,8 +352,7 @@ void Pagination::changeEvent(QEvent* event)
 
 void Pagination::updateState()
 {
-    m_summary->setText(m_summaryText);
-    m_summary->setVisible(m_summaryVisible && !m_summaryText.isEmpty());
+    updateSummary();
     m_pageSizeLabel->setVisible(m_pageSizeVisible);
     m_pageSizeCombo->setVisible(m_pageSizeVisible);
     // 只有一页或没有数据时不显示翻页与跳页，避免一排全部禁用的按钮。

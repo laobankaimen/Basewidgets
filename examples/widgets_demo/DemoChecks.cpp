@@ -112,6 +112,7 @@
 #include <basewidgets/Views/Pagination.h>
 #include <QCompleter>
 #include "pages/CommonWidgetsPage.h"
+#include "pages/CommonViewsPage.h"
 #include "pages/CompositePage.h"
 #include <basewidgets/Inputs/StatusBadge.h>
 #include <basewidgets/Inputs/NotificationBell.h>
@@ -1003,19 +1004,22 @@ private slots:
         QVERIFY(summary->text().contains("0 项"));
         empty->findChild<PushButton*>("EmptyStateSecondaryAction")->click(); QCOMPARE(banner->tone(),FeedbackTone::Warning);
         chips.first()->findChild<QAbstractButton*>("FilterChipRemove")->click(); QVERIFY(chips.first()->isHidden());
-        auto* nav=page.findChild<NavigationList*>("CommonDemoNavigation");
-        auto* list=page.findChild<ListView*>("CommonDemoList");
-        auto* table=page.findChild<TableView*>("CommonDemoTable");
-        auto* tree=page.findChild<TreeTable*>("CommonDemoTree");
+        // 数据视图位于独立二级页签，与“常用组件”各自只有一个滚动区。
+        CommonViewsPage views; views.resize(900,700); views.show(); QTest::qWait(20);
+        auto* nav=views.findChild<NavigationList*>("CommonDemoNavigation");
+        auto* list=views.findChild<ListView*>("CommonDemoList");
+        auto* table=views.findChild<TableView*>("CommonDemoTable");
+        auto* tree=views.findChild<TreeTable*>("CommonDemoTree");
         QVERIFY(nav&&list&&table&&tree); QCOMPARE(nav->count(),6);
-        nav->setCurrentButton(10); QVERIFY(page.findChild<QLabel*>("CommonDemoNavigationSelection")->text().contains("ID 10"));
+        nav->setCurrentButton(10); QVERIFY(views.findChild<QLabel*>("CommonDemoNavigationSelection")->text().contains("ID 10"));
         QCOMPARE(list->model()->rowCount(),3); QCOMPARE(table->model()->rowCount(),3);
         QCOMPARE(list->model()->parent(),static_cast<QObject*>(list)); QCOMPARE(table->model()->parent(),static_cast<QObject*>(table));
         QCOMPARE(tree->columnAggregation(2),TreeTable::Sum); QCOMPARE(tree->model()->rowCount(),2);
-        auto* search=page.findChild<SearchEdit*>("CommonDemoSearch"); QVERIFY(search);
+        auto* search=views.findChild<SearchEdit*>("CommonDemoSearch"); QVERIFY(search);
         search->setText("任务 B"); search->requestSearch(); QCOMPARE(list->model()->rowCount(),1);
         QCOMPARE(list->model()->index(0,0).data().toString(),QString("任务 B"));
         search->clear(); search->requestSearch(); QCOMPARE(list->model()->rowCount(),3);
+        QCOMPARE(views.findChildren<QScrollArea*>().size(),1);
         auto* status=page.findChild<QComboBox*>("CommonDemoConnectionChoice"); auto* badge=page.findChild<StatusBadge*>("CommonDemoConnectionStatus"); QVERIFY(status&&badge);
         status->setCurrentIndex(1); QCOMPARE(badge->tone(),FeedbackTone::Warning); QCOMPARE(badge->text(),QString("连接中"));
         badge->setDotVisible(false); QVERIFY(!badge->isDotVisible()); badge->setDotVisible(true);

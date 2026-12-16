@@ -38,6 +38,13 @@ public:
     void setDismissible(bool dismissible);
     bool isDismissible() const { return m_dismissible; }
 
+    /** 可选的单行动作，例如“撤销”“查看”；空字符串隐藏。点击后发出 actionTriggered。 */
+    void setActionText(const QString& text);
+    QString actionText() const;
+    /** 动作点击后是否自动关闭，默认 true；需要继续显示结果时可关闭。 */
+    void setDismissOnAction(bool enabled);
+    bool dismissesOnAction() const { return m_dismissOnAction; }
+
     /** 显示在宿主底部并开始计时；重复调用只刷新文字与计时。 */
     void showMessage(const QString& text, FeedbackTone tone = FeedbackTone::Info, int durationMs = 3000);
 
@@ -47,6 +54,8 @@ public slots:
 
 signals:
     void dismissed();
+    /** 动作按钮被点击；控件不执行业务动作，只通知调用方。 */
+    void actionTriggered();
 
 protected:
     void paintEvent(QPaintEvent*) override;
@@ -68,6 +77,7 @@ private:
     QWidget* m_host = nullptr;
     QLabel* m_message = nullptr;
     QWidget* m_symbol = nullptr;
+    class PushButton* m_action = nullptr;
     QWidget* m_close = nullptr;
     QTimer* m_timer = nullptr;
     QElapsedTimer m_clock;
@@ -76,6 +86,7 @@ private:
     FeedbackTone m_tone = FeedbackTone::Info;
     int m_durationMs = 3000;
     bool m_dismissible = true;
+    bool m_dismissOnAction = true;
     static int s_order;
 };
 

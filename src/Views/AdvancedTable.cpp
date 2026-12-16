@@ -341,6 +341,8 @@ void AdvancedTable::updatePageInfo()
     m_pagination->setCurrentPage(m_paged->currentPage());
     m_pagination->setPageSize(m_paged->pageSize());
     m_pagination->setSummaryText(summary);
+    // 窄表格只保留总条数，完整信息仍在摘要 tooltip 中。
+    m_pagination->setCompactSummaryText(tr("%1 条").arg(m_paged->totalRows()));
     m_pagination->setSummaryToolTip(tooltip);
 }
 

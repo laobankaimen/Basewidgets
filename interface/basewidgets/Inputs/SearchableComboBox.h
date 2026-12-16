@@ -25,6 +25,9 @@ public:
     explicit SearchableComboBox(QWidget* parent = nullptr);
     ~SearchableComboBox() override;
 
+    /** 组件始终以可编辑形式使用；关闭再打开编辑时会重建候选过滤。 */
+    void setEditable(bool editable);
+
     void setFilterMode(FilterMode mode);
     FilterMode filterMode() const { return m_filterMode; }
     void setCaseSensitive(bool sensitive);
@@ -58,7 +61,8 @@ protected:
 private:
     void ensureCompleter();
     void syncCompleterModel();
-    void commitTypedText();
+    /** force=true 用于显式 Enter；失焦时若焦点仍在弹层/本控件内则交给后续选择。 */
+    void commitTypedText(bool force);
     void restoreSelection();
 
 private:

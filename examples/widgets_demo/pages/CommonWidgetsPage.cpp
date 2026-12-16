@@ -12,8 +12,8 @@
 #include <basewidgets/Inputs/PushButton.h>
 #include <basewidgets/Inputs/Label.h>
 #include <basewidgets/Inputs/StatusBadge.h>
-#include <basewidgets/Inputs/SearchEdit.h>
 #include <basewidgets/Inputs/CopyField.h>
+#include <basewidgets/Inputs/LineEdit.h>
 #include <basewidgets/Inputs/ComboBox.h>
 #include <basewidgets/Inputs/SpinBox.h>
 #include <basewidgets/Containers/CollapsibleSection.h>
@@ -26,14 +26,7 @@
 #include <basewidgets/Containers/ResponsiveGridLayout.h>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
-#include <QHeaderView>
-#include <QStandardItemModel>
-#include <QSortFilterProxyModel>
 #include <QFormLayout>
-#include <basewidgets/Views/NavigationList.h>
-#include <basewidgets/Views/ListView.h>
-#include <basewidgets/Views/TableView.h>
-#include <basewidgets/Views/TreeTable.h>
 
 using namespace basewidgets;
 namespace {
@@ -49,24 +42,12 @@ void addUtilityExamples(ResponsiveGridLayout* cards,QWidget* content)
     QObject::connect(login,&LoginWidget::authenticationRequested,login,[login](const QString&,const QString&) {
         login->clearPassword(); login->setError("此处为界面演示，尚未连接认证服务。");
     });
-    auto* lookup=card("搜索与复制");
-    auto* search=new SearchEdit(content); search->setObjectName("CommonDemoSearch"); search->setPlaceholderText("筛选下方任务列表，如 A");
-    search->setDebounceInterval(300); lookup->addWidget(search);
-    auto* result=new Label("输入后自动筛选；Enter 立即提交。",content); result->setObjectName("CommonDemoSearchResult"); result->setWordWrap(true); lookup->addWidget(result);
+    auto* lookup=card("复制与示例数据");
     auto* copy=new CopyField("REC-2026-1028-001",content); copy->setObjectName("CommonDemoCopy"); copy->textEdit()->setAccessibleName("示例录音编号"); lookup->addWidget(copy);
-    auto* copied=new Label("录音编号可选择，也可一键复制。",content); copied->setObjectName("CommonDemoCopyResult"); copied->setWordWrap(true); lookup->addWidget(copied); lookup->addStretch();
+    auto* copied=new Label("录音编号可选择，也可一键复制。",content); copied->setObjectName("CommonDemoCopyResult"); copied->setWordWrap(true); lookup->addWidget(copied);
+    auto* lookupHint=new Label("搜索与列表筛选已移到“数据视图”页签，两个页面各自保持单一滚动区。",content);
+    lookupHint->setWordWrap(true); lookup->addWidget(lookupHint); lookup->addStretch();
     QObject::connect(copy,&CopyField::copied,copied,[copied](const QString&) { copied->setText("录音编号已复制到剪贴板。"); });
-    // 列表在下面的分组创建，按 QObject 名称定位接线，模型归视图持有。
-    QObject::connect(search,&SearchEdit::searchRequested,content,[content,result](const QString& text) {
-        auto* view=content->findChild<ListView*>("CommonDemoList"); if(!view)return;
-        auto* proxy=qobject_cast<QSortFilterProxyModel*>(view->model());
-        if(!proxy) {
-            proxy=new QSortFilterProxyModel(view); proxy->setSourceModel(view->model());
-            proxy->setFilterCaseSensitivity(Qt::CaseInsensitive); proxy->setFilterKeyColumn(0); view->setModel(proxy);
-        }
-        proxy->setFilterFixedString(text);
-        result->setText(text.isEmpty()?QString("已显示全部 %1 项任务").arg(proxy->rowCount()):QString("匹配 %1 项任务").arg(proxy->rowCount()));
-    });
 
     auto* states=card("状态徽标");
     auto* host=new QWidget(content); auto* grid=new ResponsiveGridLayout(host,110,2); grid->setContentsMargins(0,0,0,0); grid->setSpacing(6);
@@ -94,8 +75,9 @@ void addUtilityExamples(ResponsiveGridLayout* cards,QWidget* content)
     auto* toastSuccess=new PushButton("保存成功",content); toastSuccess->setObjectName("CommonDemoToastSuccess");
     auto* toastWarning=new PushButton("长文本提醒",content); toastWarning->setObjectName("CommonDemoToastWarning");
     auto* toastDanger=new PushButton("失败提示",content); toastDanger->setObjectName("CommonDemoToastDanger");
-    for(auto* button:{toastSuccess,toastWarning,toastDanger})button->setAppearance(ButtonAppearance::Subtle);
-    toasts->addWidget(toastSuccess); toasts->addWidget(toastWarning); toasts->addWidget(toastDanger);
+    auto* toastAction=new PushButton("带操作提示",content); toastAction->setObjectName("CommonDemoToastAction");
+    for(auto* button:{toastSuccess,toastWarning,toastDanger,toastAction})button->setAppearance(ButtonAppearance::Subtle);
+    toasts->addWidget(toastSuccess); toasts->addWidget(toastWarning); toasts->addWidget(toastDanger); toasts->addWidget(toastAction);
     auto* toastHint=new Label("提示浮在窗口底部，悬停暂停计时，可等待自动消失或点 × 关闭。",content);
     toastHint->setWordWrap(true); toasts->addWidget(toastHint); toasts->addStretch();
     // 浮层挂在宿主窗口上；业务重置状态时可直接调用 Toast::show，无需页面持有实例。
@@ -107,6 +89,14 @@ void addUtilityExamples(ResponsiveGridLayout* cards,QWidget* content)
     });
     QObject::connect(toastDanger,&QPushButton::clicked,content,[content] {
         Toast::show(content->window(),"导出失败：目标目录不可写。",FeedbackTone::Danger,0);
+    });
+    // 动作由业务处理：控件只发 actionTriggered，默认点击后关闭提示。
+    QObject::connect(toastAction,&QPushButton::clicked,content,[content,toastHint] {
+        auto* toast=Toast::show(content->window(),"录音已移到回收站。",FeedbackTone::Info,6000);
+        toast->setActionText("撤销");
+        QObject::connect(toast,&Toast::actionTriggered,toastHint,[toastHint] {
+            toastHint->setText("已撤销删除（示例动作，未访问真实数据）。");
+        });
     });
 }
 void addMessageAndAboutExamples(ResponsiveGridLayout* cards,QWidget* content)
@@ -144,56 +134,6 @@ void addMessageAndAboutExamples(ResponsiveGridLayout* cards,QWidget* content)
         }); dialog->open();
     }); cards->addWidget(about);
 }
-// 视图示例与其他常用组件共用页面布局，不再建立独立的整页滚动区。
-// 各模型以视图为 QObject 父对象，页面销毁时自动释放；选择/排序沿用 Qt API。
-void addViewExamples(ResponsiveGridLayout* cards,QWidget* content)
-{
-    auto* navigation=new GroupBox("导航与列表",content); navigation->setObjectName("CommonNavigationCard");
-    auto* navLayout=new QVBoxLayout(navigation); navLayout->setContentsMargins(8,6,8,8); navLayout->setSpacing(6);
-    auto* row=new QHBoxLayout; row->setSpacing(8);
-    auto* nav=new NavigationList(navigation); nav->setObjectName("CommonDemoNavigation");
-    nav->addButton("首页"); nav->addButton("设置"); nav->addButton("关于");
-    nav->insertButton("个人中心",1); nav->insertButton("消息",2,10); nav->addButton("帮助",11); nav->setCurrentButton(0);
-    nav->setMinimumWidth(100); nav->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Expanding);
-    auto* list=new ListView(navigation); list->setObjectName("CommonDemoList"); list->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Expanding);
-    auto* listModel=new QStandardItemModel(list);
-    for(const auto& text:{"任务 A","任务 B","任务 C"})listModel->appendRow(new QStandardItem(text));
-    list->setModel(listModel); row->addWidget(nav,1); row->addWidget(list,1); navLayout->addLayout(row,1);
-    auto* current=new Label("首页 · ID 0",navigation); current->setObjectName("CommonDemoNavigationSelection"); current->setWordWrap(true); navLayout->addWidget(current);
-    QObject::connect(nav,&QListWidget::currentItemChanged,current,[nav,current](QListWidgetItem* item,QListWidgetItem*) {
-        current->setText(item?QString("%1 · ID %2").arg(item->text()).arg(nav->getCurrentButton()):QString("未选择导航"));
-    });
-    cards->addWidget(navigation);
-
-    auto* tableCard=new GroupBox("基础表格",content); tableCard->setObjectName("CommonTableCard");
-    auto* tableLayout=new QVBoxLayout(tableCard); tableLayout->setContentsMargins(8,6,8,8);
-    auto* table=new TableView(tableCard); table->setObjectName("CommonDemoTable"); table->setMinimumWidth(0);
-    auto* tableModel=new QStandardItemModel(table); tableModel->setHorizontalHeaderLabels({"产品","区域","销量"});
-    tableModel->appendRow({new QStandardItem("A"),new QStandardItem("华北"),new QStandardItem("120")});
-    tableModel->appendRow({new QStandardItem("B"),new QStandardItem("华东"),new QStandardItem("98")});
-    tableModel->appendRow({new QStandardItem("C"),new QStandardItem("华南"),new QStandardItem("150")});
-    table->setModel(tableModel); table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    table->verticalHeader()->setDefaultSectionSize(qMax(26,table->fontMetrics().height()+8));
-    tableLayout->addWidget(table,0,Qt::AlignTop); tableLayout->addStretch(); cards->addWidget(tableCard);
-
-    auto* treeCard=new GroupBox("树形表格 · 分组汇总",content); treeCard->setObjectName("CommonTreeCard");
-    auto* treeLayout=new QVBoxLayout(treeCard); treeLayout->setContentsMargins(8,6,8,8);
-    auto* tree=new TreeTable(treeCard); tree->setObjectName("CommonDemoTree"); tree->setMinimumWidth(0);
-    auto* treeModel=new QStandardItemModel(tree); treeModel->setHorizontalHeaderLabels({"类别","项目","数值"});
-    auto* sales=new QStandardItem("销售"); auto* research=new QStandardItem("研发");
-    treeModel->appendRow({sales,new QStandardItem,new QStandardItem}); treeModel->appendRow({research,new QStandardItem,new QStandardItem});
-    const QStringList quarters{"Q1","Q2","Q3","Q4"},values{"120.5","98.0","150.3","110.0"};
-    for(int i=0;i<quarters.size();++i)sales->appendRow({new QStandardItem(quarters[i]),new QStandardItem,new QStandardItem(values[i])});
-    const QStringList projects{"平台","算法","客户端"},costs{"80.0","132.7","64.2"};
-    for(int i=0;i<projects.size();++i)research->appendRow({new QStandardItem(projects[i]),new QStandardItem,new QStandardItem(costs[i])});
-    tree->setModel(treeModel); tree->clearColumnAggregations(); tree->setColumnAggregation(2,TreeTable::Sum);
-    tree->expandAll(); tree->header()->setSectionResizeMode(QHeaderView::Stretch); treeLayout->addWidget(tree,0,Qt::AlignTop); treeLayout->addStretch(); cards->addWidget(treeCard);
-    // 保留可读字号，限制示例视口的初始高度；更多项目在视图内部滚动。
-    for(auto* view:QList<QAbstractItemView*>{nav,list,table,tree}) {
-        view->setMinimumHeight(140); view->setMaximumHeight(qMax(156,view->fontMetrics().height()*7+12)); view->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Expanding);
-    }
-    for(auto* card:{navigation,tableCard,treeCard})card->setMinimumHeight(220);
-}
 }
 CommonWidgetsPage::CommonWidgetsPage(QWidget* parent) : StyledWidget(parent)
 {
@@ -202,7 +142,6 @@ CommonWidgetsPage::CommonWidgetsPage(QWidget* parent) : StyledWidget(parent)
     auto* content=new StyledWidget; auto* layout=new QVBoxLayout(content); layout->setContentsMargins(10,10,10,10); layout->setSpacing(8);
     auto* cards=new ResponsiveGridLayout(nullptr,300,3); cards->setContentsMargins(0,0,0,0); cards->setSpacing(8); layout->addLayout(cards);
     addUtilityExamples(cards,content);
-    addViewExamples(cards,content);
     auto* feedback=new GroupBox("消息与反馈",content); auto* feedbackLayout=new QVBoxLayout(feedback);
     feedbackLayout->setContentsMargins(8,6,8,8); feedbackLayout->setSpacing(8);
 
