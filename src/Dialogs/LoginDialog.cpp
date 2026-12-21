@@ -168,6 +168,7 @@ void LoginDialog::initUI()
     m_bannerLogo->setFixedSize(52, 52);
     bannerLayout->addWidget(m_bannerLogo, 0, Qt::AlignLeft);
     m_bannerTitle = new QLabel(m_banner);
+    m_bannerTitle->setTextFormat(Qt::PlainText);
     m_bannerTitle->setObjectName("LoginDialogProduct");
     m_bannerTitle->setWordWrap(true);
     m_bannerTitle->setFont(enlargedFont(m_bannerTitle->font(), 8));
@@ -176,6 +177,7 @@ void LoginDialog::initUI()
     m_bannerTitle->setFont(bannerTitleFont);
     bannerLayout->addWidget(m_bannerTitle);
     m_bannerTagline = new QLabel(m_banner);
+    m_bannerTagline->setTextFormat(Qt::PlainText);
     m_bannerTagline->setObjectName("LoginDialogTagline");
     m_bannerTagline->setWordWrap(true);
     bannerLayout->addWidget(m_bannerTagline);
@@ -277,6 +279,7 @@ void LoginDialog::initUI()
     m_formLayout->addWidget(m_changePassword, 0, Qt::AlignHCenter);
 
     m_footer = new QLabel(tr("离线内网环境 · 认证由本地服务处理"), m_formPanel);
+    m_footer->setTextFormat(Qt::PlainText);
     m_footer->setObjectName("LoginDialogFooter");
     m_footer->setWordWrap(true);
     m_footer->setAlignment(Qt::AlignHCenter);
@@ -296,7 +299,7 @@ void LoginDialog::initUI()
         m_password->setEchoMode(visible ? QLineEdit::Normal : QLineEdit::Password);
     });
     connect(m_changePassword, &QPushButton::clicked, this, &LoginDialog::passwordChangeRequested);
-    connect(m_captchaImage, &QPushButton::clicked, this, &LoginDialog::captchaRefreshRequested);
+    connect(m_captchaImage, &QPushButton::clicked, this, &LoginDialog::refreshCaptcha);
 
     setTabOrder(m_account, m_password);
     setTabOrder(m_password, m_remember);
@@ -432,7 +435,6 @@ void LoginDialog::setRememberVisible(bool visible)
 {
     if (!m_remember) return;
     m_remember->setVisible(visible);
-    if (!visible) m_remember->setChecked(false);
 }
 
 bool LoginDialog::isRememberVisible() const
@@ -462,12 +464,17 @@ bool LoginDialog::isChangePasswordVisible() const
 
 void LoginDialog::setCaptchaVisible(bool visible)
 {
-    if (!m_captchaHost) return;
+    if (!m_captchaHost || isCaptchaVisible() == visible) return;
     m_captchaHost->setVisible(visible);
-    if (visible) {
-        if (m_captcha) m_captcha->clear();
-        emit captchaRefreshRequested();
-    }
+    // 仅首次启用请求图片；后续显隐保留图片和输入。显式刷新使用 refreshCaptcha。
+    if (visible && !m_captchaHost->property("captchaRequested").toBool()) refreshCaptcha();
+}
+
+void LoginDialog::refreshCaptcha()
+{
+    m_captchaHost->setProperty("captchaRequested", true);
+    m_captcha->clear();
+    emit captchaRefreshRequested();
 }
 
 bool LoginDialog::isCaptchaVisible() const
@@ -522,8 +529,8 @@ void LoginDialog::setError(const QString& message, Field field)
     for (LineEdit* edit : {m_account, m_password, m_captcha}) {
         if (edit) edit->setAccessibleDescription(QString());
     }
-    setBusy(false);
     if (message.isEmpty()) return;
+    setBusy(false);
     if (auto* edit = fieldWidget(field)) {
         edit->setAccessibleDescription(message);
         edit->setFocus(Qt::OtherFocusReason);
@@ -556,7 +563,7 @@ void LoginDialog::submit()
     if (m_busy) return;
     const QString account = this->account();
     const QString password = m_password ? m_password->text() : QString();
-    const QString captcha = isCaptchaVisible() && m_captcha ? m_captcha->text().trimmed() : QString();
+    const QString captcha = isCaptchaVisible() && m_captcha ? m_captcha->text() : QString();
     if (account.isEmpty()) {
         setError(tr("请输入账号。"), Field::Account);
         return;

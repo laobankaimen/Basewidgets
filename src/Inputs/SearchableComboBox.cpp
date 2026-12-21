@@ -2,6 +2,7 @@
 #include <basewidgets/Inputs/LineEdit.h>
 #include <basewidgets/Views/ListView.h>
 #include <QAbstractItemView>
+#include <QAbstractProxyModel>
 #include <QApplication>
 #include <QCompleter>
 #include <QEvent>
@@ -14,6 +15,7 @@ SearchableComboBox::SearchableComboBox(QWidget* parent) : ComboBox(parent)
 {
     setObjectName("SearchableComboBox");
     setEditable(true);
+    setInsertPolicy(QComboBox::NoInsert);
     ensureCompleter();
 }
 
@@ -46,11 +48,10 @@ void SearchableComboBox::ensureCompleter()
         popup->setEditTriggers(QAbstractItemView::NoEditTriggers);
         popup->setUniformItemSizes(true);
         m_completer->setPopup(popup);
-        // activated 的索引属于 completer 模型；本控件始终把同一模型交给 completer。
+        // 候选索引属于补全代理，必须映射到 combo 的模型，不能按文字查找重名项。
         connect(m_completer, QOverload<const QModelIndex&>::of(&QCompleter::activated), this,
                 [this](const QModelIndex& index) {
-                    if (index.isValid() && index.model() == model())
-                        setCurrentIndex(index.row());
+                    activateIndex(completionSourceIndex(index));
                 });
     }
     syncCompleterModel();
@@ -77,8 +78,27 @@ void SearchableComboBox::syncCompleterModel()
 {
     if (!m_completer) return;
     if (m_completer->model() != model()) m_completer->setModel(model());
+    m_completer->setCompletionColumn(modelColumn());
     m_completer->setCaseSensitivity(m_caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive);
     m_completer->setFilterMode(m_filterMode == FilterMode::Contains ? Qt::MatchContains : Qt::MatchStartsWith);
+}
+
+void SearchableComboBox::setModel(QAbstractItemModel* source)
+{
+    ComboBox::setModel(source);
+    ensureCompleter();
+}
+
+void SearchableComboBox::setModelColumn(int column)
+{
+    ComboBox::setModelColumn(column);
+    syncCompleterModel();
+}
+
+void SearchableComboBox::focusInEvent(QFocusEvent* event)
+{
+    ensureCompleter();
+    ComboBox::focusInEvent(event);
 }
 
 void SearchableComboBox::showPopup()
@@ -135,6 +155,39 @@ bool SearchableComboBox::inputMatchesSelection() const
                             m_caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive) == 0;
 }
 
+QModelIndex SearchableComboBox::completionSourceIndex(const QModelIndex& completion) const
+{
+    QModelIndex index = completion;
+    while (index.isValid() && index.model() != model()) {
+        const auto* proxy = qobject_cast<const QAbstractProxyModel*>(index.model());
+        if (!proxy) return {};
+        index = proxy->mapToSource(index);
+    }
+    return index;
+}
+
+bool SearchableComboBox::isSelectable(const QModelIndex& index) const
+{
+    return index.isValid() && index.model() == model() && index.parent() == rootModelIndex()
+        && (index.flags() & Qt::ItemIsEnabled) && (index.flags() & Qt::ItemIsSelectable);
+}
+
+void SearchableComboBox::activateIndex(const QModelIndex& index)
+{
+    if (!isSelectable(index)) return;
+    const int row = index.row();
+    const QString text = itemText(row);
+    const QPointer<SearchableComboBox> guard(this);
+    if (m_completer->popup()) m_completer->popup()->hide();
+    setCurrentIndex(row);
+    if (!guard) return;
+    emit activated(row);
+    if (guard) emit activated(text);
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+    if (guard) emit textActivated(text);
+#endif
+}
+
 void SearchableComboBox::commitTypedText(bool force)
 {
     if (!m_edit || !m_completer) return;
@@ -146,28 +199,33 @@ void SearchableComboBox::commitTypedText(bool force)
         if (focus == this || (focus && isAncestorOf(focus))) return;
     }
     const QString typed = m_edit->text();
-    const Qt::MatchFlags flags = Qt::MatchExactly | Qt::MatchFixedString
-        | (m_caseSensitive ? Qt::MatchCaseSensitive : Qt::MatchFlags());
-    int index = findText(typed, flags);
-    if (index < 0 && m_completer->popup() && m_completer->popup()->isVisible()) {
-        // Enter 接受高亮的候选；按文本重新定位，避免依赖 completer 的私有完成模型。
-        const QString completion = m_completer->currentCompletion();
-        if (!completion.isEmpty()) index = findText(completion, flags);
+    const auto sensitivity = m_caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive;
+    QModelIndex selected;
+    if (force && m_completer->popup() && m_completer->popup()->isVisible()) {
+        selected = completionSourceIndex(m_completer->popup()->currentIndex());
+        if (!isSelectable(selected)) selected = {};
     }
-    if (index < 0 && !typed.isEmpty()) {
-        // 没有精确匹配时接受第一个前缀匹配，符合“输入即过滤”的预期。
-        const Qt::MatchFlags prefixFlags = Qt::MatchStartsWith | Qt::MatchFixedString
-            | (m_caseSensitive ? Qt::MatchCaseSensitive : Qt::MatchFlags());
-        index = findText(typed, prefixFlags);
-    }
-    if (index >= 0) {
-        setCurrentIndex(index);
-    } else if (m_restoreOnInvalid) {
-        const QString rejected = typed;
-        restoreSelection();
-        if (!rejected.isEmpty() && rejected != currentText()) emit inputRejected(rejected);
+    // 未明确点选候选时保留同名的当前记录，再搜索其他可选项目。
+    const auto current = model()->index(currentIndex(), modelColumn(), rootModelIndex());
+    if (!selected.isValid() && isSelectable(current)
+        && QString::compare(typed, itemText(currentIndex()), sensitivity) == 0) selected = current;
+    for (int pass = 0; pass < 2 && !selected.isValid(); ++pass) {
+        for (int row = 0; row < count(); ++row) {
+            const auto candidate = model()->index(row, modelColumn(), rootModelIndex());
+            const bool matches = pass == 0 ? QString::compare(itemText(row), typed, sensitivity) == 0
+                : !typed.isEmpty() && itemText(row).startsWith(typed, sensitivity);
+            if (matches && isSelectable(candidate)) { selected = candidate; break; }
+        }
     }
     if (m_completer->popup()) m_completer->popup()->hide();
+    if (selected.isValid()) {
+        if (!force && selected == current && typed == itemText(currentIndex())) return;
+        activateIndex(selected);
+    } else if (m_restoreOnInvalid) {
+        const QPointer<SearchableComboBox> guard(this);
+        restoreSelection();
+        if (guard && !typed.isEmpty() && typed != currentText()) emit inputRejected(typed);
+    }
 }
 
 void SearchableComboBox::restoreSelection()

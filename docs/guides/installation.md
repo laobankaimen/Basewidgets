@@ -61,7 +61,7 @@ cmake -S examples/package_consumer -B build/package_consumer \
 cmake --build build/package_consumer --parallel 4
 ```
 
-使用导出包，不单独 `add_subdirectory(basewidgets/src)`；src 依赖根工程配置。Qt DLL、平台插件和应用其他依赖由部署方提供。组件安装可用 `--component Runtime/Development/Assets` 或 `package_runtime_dir/package_development_dir/package_assets_dir` 目标；外部开发推荐完整安装树，因为 Config 同时检查头文件和 assets 路径。
+使用导出包，不单独 `add_subdirectory(basewidgets/src)`；src 依赖根工程配置。Qt DLL、平台插件和应用其他依赖由部署方提供。组件安装可用 `--component Runtime/Development/Assets` 或 `package_runtime_dir/package_development_dir/package_assets_dir` 目标；外部开发安装 Runtime + Development 即可，主题已内嵌在库中。Assets 为可选的外部资源包：安装后 `BaseWidgets_ASSETS_DIR` 指向该目录，未安装时为空，不影响 `find_package`、链接或内嵌主题。
 
 ## Linux 桌面入口
 
@@ -86,4 +86,4 @@ ctest --test-dir build --output-on-failure
 QT_QPA_PLATFORM=offscreen ./build/bin/widgets_demo --smoke-test
 ```
 
-`--verify` 检查控件行为，`--smoke-test` 遍历主题和页面；设置 `BW_NATIVE_CAPTURE_DIR=/path/to/captures` 可导出截图。Windows 多配置路径使用 `bin/<Config>/`，CTest 加 `-C <Config>`。offscreen 不证明系统拖动、任务栏、真实多屏和显示驱动行为已通过目标平台验收。
+`--verify` 检查控件行为，`--smoke-test` 遍历主题和页面；设置 `BW_NATIVE_CAPTURE_DIR=/path/to/captures` 可导出截图。CTest 还会安装 Runtime + Development，再补装 Assets，分别编译、链接并运行安装消费示例，检查公开 API 和内嵌主题（非交叉编译、非 legacy 发布模式）。Windows 多配置路径使用 `bin/<Config>/`，CTest 加 `-C <Config>`。offscreen 不证明系统拖动、任务栏、真实多屏和显示驱动行为已通过目标平台验收。

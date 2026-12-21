@@ -167,12 +167,12 @@ basewidgets::Toast::show(window(), "录音索引已保存。",
 // durationMs <= 0 表示不自动关闭，需要用户点关闭或业务调用 dismiss()。
 ```
 
-- 不激活窗口、不抢键盘焦点；提示本身、动作和关闭按钮均为 `NoFocus`，适合连续操作后的非阻塞反馈。
+- 不激活窗口、不抢键盘焦点；提示本身为 `NoFocus`，动作和关闭按钮可通过 Tab 访问、空格触发，适合连续操作后的非阻塞反馈。
 - 倒计时按“已显示时长”累计：鼠标位于任意一条提示上，或提示内部有键盘焦点时，整组提示暂停；离开后从剩余时间继续。这样在瞄准或点击关闭按钮时，上一条不会突然消失导致提示位移而误点。关闭或宿主窗口隐藏时停止计时，`dismissed()` 只发一次。
-- 提示按创建顺序堆叠，最新一条在最底部，间距 10 逻辑像素；宿主 resize 时一次性重排，避免逐条互相触发。最多同时显示 6 条，超出时先关闭最早的一条。
-- 宽度上限 520 逻辑像素，长文本自动换行；只在宽度变化时重新布局，纯位置变化不重复计算尺寸。
+- 提示按创建顺序堆叠，最新一条在最底部，间距 10 逻辑像素；宿主 resize 时统一重排。最多同时显示 6 条；数量或可用高度不足时先关闭旧提示，避免重叠。嵌套宿主分别管理自己的提示。
+- 宽度不超过宿主可用宽度及 520 逻辑像素，长文本自动换行；超过宿主可用高度的正文截断显示，tooltip 和可访问名称保留全文。宿主连单条提示的按钮高度也无法容纳时关闭提示。
 - 颜色、语义符号和边框跟随主题；浮层不做透明度/缩放动画，避免自绘页面掉帧。
-- 可选单行动作：`setActionText("撤销")` 后点击发出 `actionTriggered()`，默认点击后关闭（`setDismissOnAction(false)` 可保留）。控件不执行业务动作，撤销/跳转由调用方接线。
+- 可选单行动作：`setActionText("撤销")` 后点击发出 `actionTriggered()`，默认点击后关闭（`setDismissOnAction(false)` 可保留）；窄窗口中动作移到正文下方。控件不执行业务动作，撤销/跳转由调用方接线。
 - 只显示纯文本，不解释 HTML；业务不要用它承载需要确认的告警，需确认时改用 MessageBanner 或对话框。
 
 ## 空状态
@@ -224,10 +224,9 @@ auto* dialog = new basewidgets::LoginDialog(parent);
 dialog->setProductName("水声数据管理中心");
 dialog->setLogo(QPixmap(":/brand/logo.png"));        // 本地资源，可为空
 dialog->setBannerPixmap(QPixmap(":/brand/login.png")); // 可选，缺省用主题渐变
-dialog->setCaptchaVisible(true);                      // 可选的本地验证码
-
 QObject::connect(dialog, &basewidgets::LoginDialog::captchaRefreshRequested,
                  auth, [dialog] { dialog->setCaptchaPixmap(makeLocalCaptcha()); });
+dialog->setCaptchaVisible(true);                      // 先连接，再触发首次图片请求
 QObject::connect(dialog, &basewidgets::LoginDialog::loginRequested,
                  auth, [](const basewidgets::LoginDialog::Credentials& c) {
     // 交给应用自己的离线认证服务；控件内不发请求。
@@ -245,9 +244,10 @@ dialog->showWithModality(basewidgets::FramelessDialog::Modality::ApplicationModa
 
 - 显隐由外部控制：`show()` / `open()` / `exec()` 打开，`hide()` 隐藏；`open()` 默认窗口模态且不阻塞调用栈。控件不会自行关闭。模态与非模态沿用 `FramelessDialog` 的 `Modality` 枚举。
 - 账号只在提交时去除两端空白，密码和验证码原样传递；`Credentials::remember` 只是“记住账号”的标志，是否持久化由应用决定。控件不保存、不记录、不打印密码。
-- `setBusy(true)` 禁用输入并显示“正在登录…”，仍允许 Esc/关闭取消；失败时 `setError()` 自动结束 busy 并把错误关联到指定字段，成功时 `loginSucceeded()` 清除密码后 `accept()`。
+- `setBusy(true)` 禁用输入并显示“正在登录…”，仍允许 Esc/关闭取消；非空 `setError()` 结束 busy 并把错误关联到指定字段，`setError("")` 只清除错误、保留 busy；成功时 `loginSucceeded()` 清除密码后 `accept()`。
 - 宽窗口按约 46:54 显示品牌区与表单；对话框窄于 700 逻辑像素时自动隐藏品牌区，但保留 `setBannerVisible()` 的设置。品牌区未设置图片时绘制深色渐变、声呐环与波纹，设置图片后只叠加对比度蒙版，不做整块主题色覆盖。示例横幅 `examples/widgets_demo/assets/login-banner.png` 通过 qrc 本地加载。
-- `setCaptchaVisible(true)` 只显示验证码行并发出 `captchaRefreshRequested()`，图片和校验值都由应用生成。标题栏 ×、Escape 和 `close()` 都会正常结束对话框。
+- 首次 `setCaptchaVisible(true)` 请求验证码图片；重复设置及隐藏/重显保留图片和输入。点击验证码图片或调用 `refreshCaptcha()` 才清空输入并发 `captchaRefreshRequested()`，图片和校验值由应用生成。`setRememberVisible()` 同样保留勾选状态。
+- 标题栏 ×、Escape 和 `close()` 都会正常结束对话框。
 - `reset()` 清空账号、密码、验证码、错误与 busy，并把“记住账号”恢复为未勾选。
 
 离线内网与在线版的差异：

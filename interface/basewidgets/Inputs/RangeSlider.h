@@ -7,7 +7,8 @@ namespace basewidgets {
 /** 双端范围滑块：一个控件同时给出下限和上限，适合时间窗、频段、阈值区间。
  * 数值语义与 QSlider 一致：整数、含边界、步进可配置；下限不允许超过上限。
  * 鼠标拖动最近的一端，点击轨道时最近端跳到点击位置；键盘方向键移动最近操作的一端，
- * Home/End 到两端，PageUp/PageDown 按页面步进。焦点只在键盘操作时绘制。
+ * Tab/Shift+Tab 依次访问两端后移出控件，空格切换活动端；Home/End 到两端，
+ * PageUp/PageDown 按页面步进。焦点只在键盘操作时绘制。
  * 不访问业务数据，也不自动触发查询；所有 API 在 GUI 线程调用。
  */
 class ACSS_UI_EXPORT RangeSlider : public QWidget {
@@ -63,6 +64,8 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void keyReleaseEvent(QKeyEvent* event) override;
+    void focusInEvent(QFocusEvent* event) override;
+    bool focusNextPrevChild(bool next) override;
     void enterEvent(QEvent* event) override;
     void leaveEvent(QEvent* event) override;
     void changeEvent(QEvent* event) override;

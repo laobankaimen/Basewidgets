@@ -4,6 +4,10 @@
 #include <basewidgets/Core/StyleManagerAdapter.h>
 #include <basewidgets/Inputs/Label.h>
 #include <basewidgets/Inputs/PushButton.h>
+#include <basewidgets/Inputs/RangeSlider.h>
+#include <basewidgets/Inputs/SearchableComboBox.h>
+#include <basewidgets/Dialogs/LoginDialog.h>
+#include <basewidgets/Containers/Toast.h>
 
 int main(int argc, char* argv[])
 {
@@ -11,6 +15,28 @@ int main(int argc, char* argv[])
 
     QApplication app(argc, argv);
     basewidgets::StyleManagerAdapter::initialize();
+
+    if (app.arguments().contains(QStringLiteral("--verify"))) {
+        auto* manager = basewidgets::StyleManagerAdapter::instance();
+        for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark"), QStringLiteral("sg-blue")})
+            if (!manager->setCurrentTheme(theme) || !manager->updateTheme()) return 1;
+        basewidgets::RangeSlider range;
+        range.setRange(10, 50); range.setMaximum(5);
+        if (range.minimum() != 5 || range.maximum() != 5) return 2;
+        basewidgets::SearchableComboBox combo;
+        combo.addItem(QStringLiteral("Station"), 42);
+        if (combo.currentData().toInt() != 42) return 3;
+        basewidgets::LoginDialog login;
+        int refreshes = 0;
+        QObject::connect(&login, &basewidgets::LoginDialog::captchaRefreshRequested, &login, [&] { ++refreshes; });
+        login.setCaptchaVisible(true); login.refreshCaptcha();
+        if (refreshes != 2) return 4;
+        QWidget host; host.resize(400, 240); host.show();
+        auto* toast = basewidgets::Toast::show(&host, QStringLiteral("Installed API"));
+        if (!toast || !toast->isVisible()) return 5;
+        toast->dismiss();
+        return 0;
+    }
 
     QWidget window;
     window.setWindowTitle("BaseWidgets Package Consumer");

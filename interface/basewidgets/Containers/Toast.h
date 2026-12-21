@@ -16,7 +16,8 @@ namespace basewidgets {
  *
  * 倒计时用“已显示时长”而不是一次性定时器：鼠标位于任一提示上、或提示内部
  * 有键盘焦点时整体暂停，离开后从剩余时间继续；避免点击关闭按钮瞬间被定时器
- * 抢先而误点到下一条。最多同时显示 6 条，超出时先关闭最早的一条。
+ * 抢先而误点到下一条。最多同时显示 6 条；数量或宿主高度不足时关闭最早的提示。
+ * 动作和关闭按钮可通过 Tab 访问，但显示提示不会自动夺取焦点。
  */
 class ACSS_UI_EXPORT Toast : public StyledWidget {
     Q_OBJECT
@@ -69,6 +70,8 @@ private:
     void tick();
     bool interactionPaused() const;
     void place();
+    void updateSize();
+    static void restack(QWidget* host);
     void updateColors();
     /** 同一事件循环内合并所有提示的重排，避免新增/关闭时逐条互相触发。 */
     static void scheduleRestack(QWidget* host);

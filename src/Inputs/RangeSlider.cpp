@@ -2,10 +2,12 @@
 #include <basewidgets/Core/ThemeTokens.h>
 #include <QCursor>
 #include <QEvent>
+#include <QFocusEvent>
 #include <QKeyEvent>
 #include <QLineF>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPointer>
 #include <QStyle>
 #include <QStyleOption>
 #include <QWheelEvent>
@@ -29,6 +31,7 @@ RangeSlider::RangeSlider(Qt::Orientation orientation, QWidget* parent)
                   m_orientation == Qt::Horizontal ? QSizePolicy::Fixed : QSizePolicy::Expanding);
     setCursor(m_orientation == Qt::Horizontal ? Qt::SizeHorCursor : Qt::SizeVerCursor);
     updateAccessibleText();
+    connect(ThemeTokens::instance(), &ThemeTokens::tokensChanged, this, QOverload<>::of(&RangeSlider::update));
 }
 
 QSize RangeSlider::sizeHint() const
@@ -61,8 +64,8 @@ qreal RangeSlider::trackLength() const
 
 qreal RangeSlider::valueToPosition(int value) const
 {
-    const int span = m_maximum - m_minimum;
-    const qreal ratio = span > 0 ? qreal(value - m_minimum) / span : 0.0;
+    const qint64 span = qint64(m_maximum) - m_minimum;
+    const qreal ratio = span > 0 ? qreal(qint64(value) - m_minimum) / span : 0.0;
     qreal position = trackStart() + ratio * trackLength();
     if (m_orientation == Qt::Horizontal && layoutDirection() == Qt::RightToLeft)
         position = width() - position;
@@ -74,7 +77,7 @@ int RangeSlider::positionToValue(qreal position) const
     if (m_orientation == Qt::Horizontal && layoutDirection() == Qt::RightToLeft)
         position = width() - position;
     const qreal ratio = qBound(0.0, (position - trackStart()) / trackLength(), 1.0);
-    return qRound(m_minimum + ratio * (m_maximum - m_minimum));
+    return int(qRound64(m_minimum + ratio * (qint64(m_maximum) - m_minimum)));
 }
 
 QPointF RangeSlider::handleCenter(Handle handle) const
@@ -91,6 +94,11 @@ RangeSlider::Handle RangeSlider::nearestHandle(const QPoint& position) const
     const QPointF upper = handleCenter(Handle::Upper);
     const qreal dLower = QLineF(lower, position).length();
     const qreal dUpper = QLineF(upper, position).length();
+    if (m_lower == m_upper) {
+        const int value = positionToValue(m_orientation == Qt::Horizontal ? position.x() : position.y());
+        if (value != m_lower) return value > m_lower ? Handle::Upper : Handle::Lower;
+        return m_active;
+    }
     return dLower <= dUpper ? Handle::Lower : Handle::Upper;
 }
 
@@ -117,28 +125,20 @@ void RangeSlider::setValues(int lower, int upper)
     m_upper = upper;
     update();
     updateAccessibleText();
+    QPointer<RangeSlider> guard(this);
     if (lowerChanged) emit lowerValueChanged(m_lower);
+    if (!guard) return;
     if (upperChanged) emit upperValueChanged(m_upper);
-    emit rangeChanged(m_lower, m_upper);
+    if (guard) emit rangeChanged(m_lower, m_upper);
 }
 
 void RangeSlider::moveHandle(Handle handle, int value)
 {
-    const int previous = handle == Handle::Lower ? m_lower : m_upper;
     const int target = handle == Handle::Lower
         ? qBound(m_minimum, value, m_upper)
         : qBound(m_lower, value, m_maximum);
-    if (target == previous) return;
-    if (handle == Handle::Lower) {
-        m_lower = target;
-        emit lowerValueChanged(m_lower);
-    } else {
-        m_upper = target;
-        emit upperValueChanged(m_upper);
-    }
-    update();
-    updateAccessibleText();
-    emit rangeChanged(m_lower, m_upper);
+    setValues(handle == Handle::Lower ? target : m_lower,
+              handle == Handle::Upper ? target : m_upper);
 }
 
 void RangeSlider::setMinimum(int value)
@@ -148,7 +148,7 @@ void RangeSlider::setMinimum(int value)
 
 void RangeSlider::setMaximum(int value)
 {
-    setRange(m_minimum, value);
+    setRange(qMin(m_minimum, value), value);
 }
 
 void RangeSlider::setRange(int minimum, int maximum)
@@ -157,17 +157,8 @@ void RangeSlider::setRange(int minimum, int maximum)
     if (minimum == m_minimum && maximum == m_maximum) return;
     m_minimum = minimum;
     m_maximum = maximum;
-    const int lower = qBound(m_minimum, m_lower, m_maximum);
-    const int upper = qBound(qMax(m_minimum, lower), m_upper, m_maximum);
-    const bool lowerChanged = lower != m_lower;
-    const bool upperChanged = upper != m_upper;
-    m_lower = lower;
-    m_upper = qMax(lower, upper);
     update();
-    updateAccessibleText();
-    if (lowerChanged) emit lowerValueChanged(m_lower);
-    if (upperChanged) emit upperValueChanged(m_upper);
-    if (lowerChanged || upperChanged) emit rangeChanged(m_lower, m_upper);
+    setValues(m_lower, m_upper);
 }
 
 void RangeSlider::setSingleStep(int step)
@@ -246,6 +237,7 @@ void RangeSlider::paintEvent(QPaintEvent*)
         p.setBrush(Qt::NoBrush);
         p.setPen(QPen(tokens->primary(), 1));
         p.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), 5, 5);
+        p.drawEllipse(handleCenter(m_active), kHandleRadius + 1, kHandleRadius + 1);
     }
 }
 
@@ -260,18 +252,20 @@ void RangeSlider::mousePressEvent(QMouseEvent* event)
     const QPointF center = handleCenter(m_dragging);
     const qreal distance = QLineF(center, position).length();
     m_pressed = true;
-    if (distance > handleRadius() * 1.5)
-        moveHandle(m_dragging, positionToValue(m_orientation == Qt::Horizontal ? position.x() : position.y()));
+    updateAccessibleText();
     update();
     event->accept();
+    if (distance > handleRadius() * 1.5)
+        moveHandle(m_dragging, positionToValue(m_orientation == Qt::Horizontal ? position.x() : position.y()));
 }
 
 void RangeSlider::mouseMoveEvent(QMouseEvent* event)
 {
-    if (m_pressed) {
+    if (m_pressed && isEnabled()) {
+        if (m_lower == m_upper) m_active = m_dragging = nearestHandle(event->pos());
+        event->accept();
         moveHandle(m_dragging, positionToValue(m_orientation == Qt::Horizontal ? event->pos().x()
                                                                               : event->pos().y()));
-        event->accept();
         return;
     }
     update();
@@ -283,8 +277,8 @@ void RangeSlider::mouseReleaseEvent(QMouseEvent* event)
     if (event->button() == Qt::LeftButton && m_pressed) {
         m_pressed = false;
         update();
-        emit sliderReleased();
         event->accept();
+        emit sliderReleased();
         return;
     }
     QWidget::mouseReleaseEvent(event);
@@ -302,8 +296,9 @@ void RangeSlider::wheelEvent(QWheelEvent* event)
         event->ignore();
         return;
     }
-    moveHandle(m_active, (m_active == Handle::Lower ? m_lower : m_upper) + steps * m_singleStep);
     event->accept();
+    const qint64 target = (m_active == Handle::Lower ? m_lower : m_upper) + qint64(steps) * m_singleStep;
+    moveHandle(m_active, int(qBound<qint64>(m_minimum, target, m_maximum)));
 }
 
 void RangeSlider::keyPressEvent(QKeyEvent* event)
@@ -315,6 +310,15 @@ void RangeSlider::keyPressEvent(QKeyEvent* event)
     int delta = 0;
     const bool rtl = layoutDirection() == Qt::RightToLeft;
     switch (event->key()) {
+    case Qt::Key_Space:
+        if (!event->isAutoRepeat()) {
+            m_active = m_active == Handle::Lower ? Handle::Upper : Handle::Lower;
+            window()->setAttribute(Qt::WA_KeyboardFocusChange);
+            updateAccessibleText();
+            update();
+        }
+        event->accept();
+        return;
     case Qt::Key_Left:
         delta = m_orientation == Qt::Horizontal ? (rtl ? m_singleStep : -m_singleStep) : 0;
         break;
@@ -334,23 +338,28 @@ void RangeSlider::keyPressEvent(QKeyEvent* event)
         delta = -m_pageStep;
         break;
     case Qt::Key_Home:
-        moveHandle(m_active, m_minimum);
         event->accept();
+        moveHandle(m_active, m_minimum);
         return;
     case Qt::Key_End:
-        moveHandle(m_active, m_maximum);
         event->accept();
+        moveHandle(m_active, m_maximum);
         return;
     default:
         QWidget::keyPressEvent(event);
         return;
     }
-    if (delta != 0) moveHandle(m_active, (m_active == Handle::Lower ? m_lower : m_upper) + delta);
     event->accept();
+    const qint64 target = qint64(m_active == Handle::Lower ? m_lower : m_upper) + delta;
+    if (delta != 0) moveHandle(m_active, int(qBound<qint64>(m_minimum, target, m_maximum)));
 }
 
 void RangeSlider::keyReleaseEvent(QKeyEvent* event)
 {
+    if (!isEnabled() || event->isAutoRepeat()) {
+        QWidget::keyReleaseEvent(event);
+        return;
+    }
     switch (event->key()) {
     case Qt::Key_Left:
     case Qt::Key_Right:
@@ -360,12 +369,33 @@ void RangeSlider::keyReleaseEvent(QKeyEvent* event)
     case Qt::Key_PageDown:
     case Qt::Key_Home:
     case Qt::Key_End:
-        emit sliderReleased();
         event->accept();
+        emit sliderReleased();
         return;
     default:
         QWidget::keyReleaseEvent(event);
     }
+}
+
+void RangeSlider::focusInEvent(QFocusEvent* event)
+{
+    QWidget::focusInEvent(event);
+    if (event->reason() == Qt::TabFocusReason) m_active = Handle::Lower;
+    if (event->reason() == Qt::BacktabFocusReason) m_active = Handle::Upper;
+    updateAccessibleText();
+    update();
+}
+
+bool RangeSlider::focusNextPrevChild(bool next)
+{
+    if (hasFocus() && ((next && m_active == Handle::Lower) || (!next && m_active == Handle::Upper))) {
+        m_active = next ? Handle::Upper : Handle::Lower;
+        window()->setAttribute(Qt::WA_KeyboardFocusChange);
+        updateAccessibleText();
+        update();
+        return true;
+    }
+    return QWidget::focusNextPrevChild(next);
 }
 
 void RangeSlider::enterEvent(QEvent* event)
@@ -385,11 +415,13 @@ void RangeSlider::leaveEvent(QEvent* event)
 void RangeSlider::changeEvent(QEvent* event)
 {
     QWidget::changeEvent(event);
+    if (event->type() == QEvent::EnabledChange && !isEnabled()) m_pressed = false;
     if (event->type() == QEvent::EnabledChange || event->type() == QEvent::FontChange) update();
 }
 
 void RangeSlider::updateAccessibleText()
 {
-    setAccessibleDescription(tr("%1 至 %2").arg(m_lower).arg(m_upper));
+    setAccessibleDescription(tr("%1 至 %2；正在调整%3").arg(m_lower).arg(m_upper)
+                             .arg(m_active == Handle::Lower ? tr("下限") : tr("上限")));
 }
 } // namespace basewidgets

@@ -73,12 +73,12 @@ connect(station, &basewidgets::SearchableComboBox::inputRejected,
 ```
 
 - 默认“包含”过滤、不区分大小写；`setFilterMode(StartsWith)` 和 `setCaseSensitive(true)` 可调整。只影响候选弹层，不改变项目顺序或数据。
-- Enter 先取精确匹配，再取第一个前缀匹配并提交 `currentIndex`；Esc 恢复到最后一次提交的选项。
+- 点击候选或 Enter 确认高亮候选时按模型索引提交，重名项的 `currentData` 不混淆；没有高亮候选时，Enter 先保留精确匹配的当前项，再找精确/前缀匹配。用户提交跳过禁用或不可选项，默认不向模型插入新文字；Esc 恢复最后一次提交的选项。
 - 只有真正离开控件时才处理失焦：点击下拉箭头、候选弹层或切回编辑框不会把正在输入的文字提前恢复。焦点进入弹层时沿用用户随后点选的结果。
 - 严格模式（默认）下，仍无匹配或失焦时恢复原选项并发 `inputRejected`；`setRestoreOnInvalidInput(false)` 保留输入，此时 `inputMatchesSelection()` 为 `false`，由业务自行处理。
 - `setEditable(false→true)` 会重建编辑框；组件会重新挂接事件过滤和候选模型，不需要重新创建控件。
 - 组件始终以可编辑形式使用；`setClearButtonVisible()` 控制编辑框清除按钮，`setPlaceholderText()` 在 Qt 5.11 上同样可用。
-- 弹出候选使用 `ListView`，随主题更新；模型由调用方持有，直接调用 `setModel()` 后会在下次打开候选时重新绑定。
+- 弹出候选使用 `ListView`，随主题更新；模型由调用方持有，`setModel()` / `setModelColumn()` 同步候选绑定，进入焦点或打开列表时也会重新检查绑定。
 
 ## 双端范围滑块 RangeSlider
 
@@ -98,10 +98,10 @@ connect(window, &basewidgets::RangeSlider::sliderReleased, parent,
         [window] { /* 拖动结束后提交一次查询。 */ });
 ```
 
-- 鼠标拖动最近的一端；点击轨道时最近端跳到点击位置。两端不会交叉，超出范围的值夹取到边界。
-- 键盘方向键移动最近操作的一端，Home/End 到两端，PageUp/PageDown 按页面步进；`sliderReleased` 在拖动结束或按键松开时发送。
+- 鼠标拖动最近的一端；点击轨道时最近端跳到点击位置。两端重合时按拖动方向展开区间；两端不会交叉，超出范围的值夹取到边界。
+- Tab 从下限进入，再访问上限，随后移出控件；Shift+Tab 顺序相反，空格切换活动端。方向键移动活动端，Home/End 到两端，PageUp/PageDown 按页面步进；焦点环标记活动端，`sliderReleased` 在拖动结束或调整数值的按键松开时发送。
 - 滚轮只在控件有焦点时改变区间，未获得焦点时交给外层滚动区域，避免页面滚动时误改数值。
-- 运行时范围变化会夹取现有值；`minimum>maximum` 时另一端拉齐到同一值。方向、RTL、禁用和键盘焦点均由控件绘制，跟随主题。
+- 运行时范围变化会夹取现有值；`setMaximum(v)` 低于最小值时把最小值拉到 `v`，`setMinimum(v)` 高于最大值时把最大值拉到 `v`；`setRange(min,max)` 反序时按 `min` 拉齐。方向、RTL、禁用和键盘焦点均由控件绘制，跟随主题。
 - 上下限各自变化时发 `lowerValueChanged`/`upperValueChanged`；`rangeChanged` 每次变化只发一次。
 
 ## 多选下拉框

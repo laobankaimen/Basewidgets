@@ -73,7 +73,7 @@ public:
     /** “修改密码”入口，默认显示；点击只发 passwordChangeRequested()。 */
     void setChangePasswordVisible(bool visible);
     bool isChangePasswordVisible() const;
-    /** 本地验证码行，默认关闭。开启时发出 captchaRefreshRequested()，由业务提供图片。 */
+    /** 本地验证码行，默认关闭。首次开启请求图片；重复配置及隐藏保留输入与图片。 */
     void setCaptchaVisible(bool visible);
     bool isCaptchaVisible() const;
     /** 设置本地生成的验证码图片；空图片显示占位文字并保持可点击刷新。 */
@@ -93,6 +93,8 @@ public:
     void reject() override;
 
 public slots:
+    /** 显式清空验证码输入并发出 captchaRefreshRequested()；不改变 busy。 */
+    void refreshCaptcha();
     /** 认证成功：清除错误与敏感输入、结束 busy 并 accept()。 */
     void loginSucceeded();
 

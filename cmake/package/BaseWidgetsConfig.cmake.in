@@ -22,5 +22,9 @@ find_dependency(Qt5 @BASEWIDGETS_QT_VERSION@ REQUIRED COMPONENTS Core Gui Widget
 
 include("${CMAKE_CURRENT_LIST_DIR}/BaseWidgetsTargets.cmake")
 
-set_and_check(BaseWidgets_ASSETS_DIR "${PACKAGE_PREFIX_DIR}/assets")
+# The external RCC is optional; Runtime already embeds all built-in themes.
+set(BaseWidgets_ASSETS_DIR "")
+if(IS_DIRECTORY "${PACKAGE_PREFIX_DIR}/assets")
+    set(BaseWidgets_ASSETS_DIR "${PACKAGE_PREFIX_DIR}/assets")
+endif()
 set_and_check(BaseWidgets_INCLUDE_DIR "${PACKAGE_PREFIX_DIR}/interface")

@@ -10,8 +10,8 @@ namespace basewidgets {
 /** 可搜索单选下拉：编辑框输入时过滤候选项，选中后仍是一个 QComboBox。
  * 继承 ComboBox/QComboBox 的模型、currentIndex、currentData 和弹出列表接口；
  * 默认按“包含”不区分大小写过滤，只影响候选弹层，不改变模型内容。
- * 默认严格模式：Enter 先取精确匹配，再取第一个前缀匹配；仍不符或失焦时恢复为
- * 当前选项，并发 inputRejected。
+ * 默认严格模式：Enter 优先提交高亮候选，否则按精确/前缀匹配；禁用项不可提交。
+ * 不符时恢复当前选项并发 inputRejected，重名候选按模型索引区分。
  * 所有 API 在 GUI 线程调用；候选过滤使用 QCompleter，弹出列表归 completer 持有。
  */
 class ACSS_UI_EXPORT SearchableComboBox : public ComboBox {
@@ -27,6 +27,9 @@ public:
 
     /** 组件始终以可编辑形式使用；关闭再打开编辑时会重建候选过滤。 */
     void setEditable(bool editable);
+    /** 沿用 QComboBox 的模型接口，同时更新候选模型/显示列。 */
+    void setModel(QAbstractItemModel* model);
+    void setModelColumn(int column);
 
     void setFilterMode(FilterMode mode);
     FilterMode filterMode() const { return m_filterMode; }
@@ -56,11 +59,15 @@ signals:
     void inputRejected(const QString& text);
 
 protected:
+    void focusInEvent(QFocusEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
     void ensureCompleter();
     void syncCompleterModel();
+    QModelIndex completionSourceIndex(const QModelIndex& index) const;
+    bool isSelectable(const QModelIndex& index) const;
+    void activateIndex(const QModelIndex& index);
     /** force=true 用于显式 Enter；失焦时若焦点仍在弹层/本控件内则交给后续选择。 */
     void commitTypedText(bool force);
     void restoreSelection();

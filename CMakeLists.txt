@@ -69,4 +69,14 @@ if(UI_BUILD_EXAMPLES AND UI_DEMO_CHECKS)
     enable_testing()
     add_test(NAME widgets_behavior COMMAND widgets_demo --verify)
     set_tests_properties(widgets_behavior PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    if(NOT UI_ENABLE_PLUGIN_RELEASE AND NOT CMAKE_CROSSCOMPILING)
+        add_test(NAME package_consumer
+            COMMAND ${CMAKE_COMMAND}
+                "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}" "-DBUILD_DIR=${CMAKE_BINARY_DIR}"
+                "-DCONFIG=$<CONFIG>" "-DQT_DIR=${Qt5_DIR}"
+                "-DPACKAGE_DIR=${BASEWIDGETS_CMAKE_CONFIG_DIR}"
+                "-DGENERATOR=${CMAKE_GENERATOR}" "-DPLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+                "-DTOOLSET=${CMAKE_GENERATOR_TOOLSET}" "-DCOMPILER=${CMAKE_CXX_COMPILER}"
+                -P ${PROJECT_SOURCE_DIR}/cmake/package/check_consumer.cmake)
+    endif()
 endif()

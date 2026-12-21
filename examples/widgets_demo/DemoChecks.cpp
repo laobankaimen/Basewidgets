@@ -3,6 +3,7 @@
 #include <QListView>
 #include <QDoubleSpinBox>
 #include <basewidgets/Containers/LoginWidget.h>
+#include <basewidgets/Dialogs/LoginDialog.h>
 // 可选的 demo 验证入口（-DUI_DEMO_CHECKS=ON，运行 widgets_demo --verify）。
 // 检查渲染/交互/生命周期，不作为独立测试工程或应用安装依赖。
 #include <QtTest>
@@ -565,6 +566,57 @@ private slots:
         combo.setClearButtonVisible(false);
         QVERIFY(!combo.isClearButtonVisible());
     }
+    void searchableComboBoxCommitsCandidateIdentityAndSkipsDisabled()
+    {
+        QStandardItemModel source;
+        for (const QString& text : {QString("Alpha"), QString("Station"), QString("Station"), QString("Disabled")}) {
+            auto* item = new QStandardItem(text);
+            item->setData(source.rowCount(), Qt::UserRole);
+            source.appendRow(item);
+        }
+        source.item(3)->setEnabled(false);
+        QSortFilterProxyModel proxy;
+        proxy.setSourceModel(&source);
+        SearchableComboBox combo;
+        combo.setModel(&proxy);
+        combo.resize(280, 36);
+        combo.show(); combo.activateWindow(); combo.lineEdit()->setFocus();
+        QApplication::processEvents();
+        QSignalSpy activated(&combo, QOverload<int>::of(&QComboBox::activated));
+        combo.setEditText("Sta");
+        auto* completer = combo.completer();
+        completer->setCompletionPrefix("Sta"); completer->complete();
+        QApplication::processEvents();
+        auto* popup = completer->popup();
+        QCOMPARE(completer->completionCount(), 2);
+        const QModelIndex second = popup->model()->index(1, 0);
+        QTest::mouseClick(popup->viewport(), Qt::LeftButton, Qt::NoModifier, popup->visualRect(second).center());
+        QCOMPARE(combo.currentIndex(), 2);
+        QCOMPARE(combo.currentData().toInt(), 2);
+        QCOMPARE(combo.currentText(), QString("Station"));
+        QCOMPARE(activated.count(), 1);
+
+        // 重名项在失焦提交时保留身份；键盘明确选择第一项时仍可切换。
+        QTest::keyClick(combo.lineEdit(), Qt::Key_Return);
+        QCOMPARE(combo.currentData().toInt(), 2);
+        combo.setEditText("Sta"); completer->setCompletionPrefix("Sta"); completer->complete();
+        popup->setCurrentIndex(popup->model()->index(0, 0));
+        QTest::keyClick(popup, Qt::Key_Return);
+        QCOMPARE(combo.currentData().toInt(), 1);
+        QVERIFY(!popup->isVisible());
+
+        QSignalSpy rejected(&combo, &SearchableComboBox::inputRejected);
+        combo.setEditText("Disabled");
+        QTest::keyClick(combo.lineEdit(), Qt::Key_Return);
+        QCOMPARE(combo.currentData().toInt(), 1);
+        QCOMPARE(combo.currentText(), QString("Station"));
+        QCOMPARE(rejected.count(), 1);
+        // 重建编辑框后继续使用相同的选择规则。
+        combo.setEditable(false); combo.setEditable(true);
+        combo.setEditText("Alpha"); QTest::keyClick(combo.lineEdit(), Qt::Key_Return);
+        QCOMPARE(combo.currentData().toInt(), 0);
+        QCOMPARE(combo.count(), 4);
+    }
     void rangeSliderClampsValuesAndSupportsInput()
     {
         RangeSlider slider;
@@ -627,6 +679,115 @@ private slots:
         RangeSlider vertical(Qt::Vertical);
         QVERIFY(vertical.sizeHint().height() > vertical.sizeHint().width());
     }
+    void rangeSliderCollapsedHandlesKeyboardTraversalAndExtremeBounds()
+    {
+        QWidget host;
+        auto* layout = new QVBoxLayout(&host);
+        auto* before = new QLineEdit;
+        auto* slider = new RangeSlider;
+        auto* after = new QLineEdit;
+        layout->addWidget(before); layout->addWidget(slider); layout->addWidget(after);
+        host.resize(280, 160); host.show(); host.activateWindow();
+        before->setFocus(); QApplication::processEvents();
+        slider->setValues(20, 80);
+        QTest::keyClick(before, Qt::Key_Tab); QVERIFY(slider->hasFocus());
+        QTest::keyClick(slider, Qt::Key_Right); QCOMPARE(slider->lowerValue(), 21);
+        QTest::keyClick(slider, Qt::Key_Tab); QVERIFY(slider->hasFocus());
+        QTest::keyClick(slider, Qt::Key_Right); QCOMPARE(slider->upperValue(), 81);
+        QTest::keyClick(slider, Qt::Key_Tab); QVERIFY(after->hasFocus());
+        QTest::keyClick(after, Qt::Key_Backtab); QVERIFY(slider->hasFocus());
+        QTest::keyClick(slider, Qt::Key_Left); QCOMPARE(slider->upperValue(), 80);
+        QTest::keyClick(slider, Qt::Key_Backtab); QVERIFY(slider->hasFocus());
+        QTest::keyClick(slider, Qt::Key_Left); QCOMPARE(slider->lowerValue(), 20);
+        QTest::keyClick(slider, Qt::Key_Backtab); QVERIFY(before->hasFocus());
+        slider->setFocus(Qt::TabFocusReason);
+        const QImage lowerFocused = render(*slider);
+        QTest::keyClick(slider, Qt::Key_Space);
+        QVERIFY(lowerFocused != render(*slider)); // 焦点环必须跟随活动端。
+        QTest::keyClick(slider, Qt::Key_Left); QCOMPARE(slider->upperValue(), 79);
+
+        for (Qt::Orientation orientation : {Qt::Horizontal, Qt::Vertical}) {
+            for (Qt::LayoutDirection direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+                RangeSlider collapsed(orientation);
+                collapsed.setLayoutDirection(direction);
+                collapsed.resize(orientation == Qt::Horizontal ? QSize(240, 30) : QSize(30, 240));
+                collapsed.show();
+                for (int value : {0, 50, 100}) {
+                    collapsed.setValues(value, value);
+                    int start = 9 + qRound(222.0 * value / 100);
+                    int end = value == 100 ? 60 : 180;
+                    if (orientation == Qt::Horizontal && direction == Qt::RightToLeft) {
+                        start = 240 - start; end = 240 - end;
+                    }
+                    const QPoint from = orientation == Qt::Horizontal ? QPoint(start, 15) : QPoint(15, start);
+                    const QPoint to = orientation == Qt::Horizontal ? QPoint(end, 15) : QPoint(15, end);
+                    QTest::mousePress(&collapsed, Qt::LeftButton, Qt::NoModifier, from);
+                    QMouseEvent move(QEvent::MouseMove, to, Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+                    QApplication::sendEvent(&collapsed, &move);
+                    QTest::mouseRelease(&collapsed, Qt::LeftButton, Qt::NoModifier, to);
+                    QVERIFY(collapsed.lowerValue() < collapsed.upperValue());
+                    QCOMPARE(value == 100 ? collapsed.upperValue() : collapsed.lowerValue(), value);
+                }
+            }
+        }
+        slider->setRange(10, 50); slider->setMaximum(5);
+        QCOMPARE(slider->minimum(), 5); QCOMPARE(slider->maximum(), 5);
+        slider->setMinimum(20);
+        QCOMPARE(slider->minimum(), 20); QCOMPARE(slider->maximum(), 20);
+        slider->setRange(std::numeric_limits<int>::min(), std::numeric_limits<int>::max());
+        slider->setValues(0, std::numeric_limits<int>::max());
+        host.activateWindow(); before->setFocus(); QApplication::processEvents();
+        slider->setFocus(Qt::TabFocusReason);
+        slider->setSingleStep(std::numeric_limits<int>::max());
+        QTest::keyClick(slider, Qt::Key_Right); QTest::keyClick(slider, Qt::Key_Right);
+        QCOMPARE(slider->lowerValue(), std::numeric_limits<int>::max());
+    }
+    void loginDialogVisibilityPreservesStateAndBusyContract()
+    {
+        LoginDialog dialog;
+        auto* captcha = dialog.findChild<QLineEdit*>("LoginDialogCaptcha");
+        auto* password = dialog.findChild<QLineEdit*>("LoginDialogPassword");
+        auto* submit = dialog.findChild<QPushButton*>("LoginDialogSubmit");
+        auto* refreshButton = dialog.findChild<QPushButton*>("LoginDialogCaptchaImage");
+        QVERIFY(captcha && password && submit && refreshButton);
+        QSignalSpy refresh(&dialog, &LoginDialog::captchaRefreshRequested);
+        dialog.setCaptchaVisible(true); QCOMPARE(refresh.count(), 1);
+        captcha->setText(" 1234 ");
+        QPixmap picture(88, 28); picture.fill(Qt::blue);
+        dialog.setCaptchaPixmap(picture);
+        const qint64 iconKey = refreshButton->icon().cacheKey();
+        dialog.setCaptchaVisible(true);
+        dialog.setCaptchaVisible(false); dialog.setCaptchaVisible(true);
+        QCOMPARE(captcha->text(), QString(" 1234 "));
+        QCOMPARE(refresh.count(), 1); QCOMPARE(refreshButton->icon().cacheKey(), iconKey);
+        dialog.setRemembered(true);
+        dialog.setRememberVisible(false); dialog.setRememberVisible(true);
+        QVERIFY(dialog.isRemembered());
+        dialog.setBusy(true); dialog.setError(QString());
+        QVERIFY(dialog.isBusy()); QVERIFY(!submit->isEnabled());
+        dialog.refreshCaptcha(); QCOMPARE(refresh.count(), 2); QVERIFY(captcha->text().isEmpty());
+        QVERIFY(dialog.isBusy());
+        dialog.setError("验证码不正确", LoginDialog::Field::Captcha);
+        QVERIFY(!dialog.isBusy()); QVERIFY(submit->isEnabled());
+        QCOMPARE(captcha->accessibleDescription(), dialog.error());
+        refreshButton->click(); QCOMPARE(refresh.count(), 3);
+        dialog.setAccount(" user "); password->setText(" secret "); captcha->setText(" code ");
+        QSignalSpy requested(&dialog, &LoginDialog::loginRequested);
+        submit->click(); QCOMPARE(requested.count(), 1); QVERIFY(dialog.isBusy());
+        const auto credentials = qvariant_cast<LoginDialog::Credentials>(requested.first().first());
+        QCOMPARE(credentials.account, QString("user"));
+        QCOMPARE(credentials.password, QString(" secret "));
+        QCOMPARE(credentials.captcha, QString(" code ")); QVERIFY(credentials.remember);
+        QVERIFY(captcha->accessibleDescription().isEmpty());
+        submit->click(); QCOMPARE(requested.count(), 1);
+        dialog.loginSucceeded(); QVERIFY(!dialog.isBusy());
+        QVERIFY(password->text().isEmpty()); QVERIFY(captcha->text().isEmpty());
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        dialog.reset(); QVERIFY(dialog.account().isEmpty()); QVERIFY(!dialog.isRemembered());
+        dialog.setProductName("<b>Literal</b>");
+        auto* title = dialog.findChild<QLabel*>("LoginDialogProduct"); QVERIFY(title);
+        QCOMPARE(title->textFormat(), Qt::PlainText);
+    }
     void toastStacksAndDismisses()
     {
         QWidget host; host.resize(800,600); host.show(); QApplication::processEvents();
@@ -660,6 +821,81 @@ private slots:
         permanent->dismiss();
         QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
         host.hide();
+    }
+    void toastFitsSmallHostsAndSupportsKeyboardActions()
+    {
+        QWidget host; host.resize(400, 240);
+        auto* entry = new QLineEdit(&host); entry->setGeometry(20, 0, 150, 30);
+        host.show(); host.activateWindow(); entry->setFocus(); QApplication::processEvents();
+        QList<QPointer<Toast>> notices;
+        int dismissed = 0;
+        for (int i = 0; i < 6; ++i) {
+            auto* toast = Toast::show(&host, QString("通知 Notice %1").arg(i), FeedbackTone::Info, 0);
+            QVERIFY(toast);
+            connect(toast, &Toast::dismissed, &host, [&dismissed] { ++dismissed; });
+            notices.append(toast);
+        }
+        QVERIFY(entry->hasFocus());
+        QCOMPARE(dismissed, 3);
+        QList<Toast*> visible;
+        for (const auto& toast : notices) if (toast && toast->isVisible()) visible.append(toast);
+        QCOMPARE(visible.size(), 3);
+        QCOMPARE(visible.last(), notices.last().data());
+        for (int i = 0; i < visible.size(); ++i) {
+            QVERIFY(host.rect().contains(visible[i]->geometry()));
+            for (int j = i + 1; j < visible.size(); ++j)
+                QVERIFY(!visible[i]->geometry().intersects(visible[j]->geometry()));
+        }
+        host.resize(280, 160); QApplication::processEvents();
+        int remaining = 0;
+        for (const auto& toast : notices) if (toast && toast->isVisible()) {
+            ++remaining; QVERIFY(host.rect().contains(toast->geometry()));
+        }
+        QCOMPARE(remaining, 2);
+        auto* last = notices.last().data(); QVERIFY(last);
+        last->setActionText("撤销 Undo"); last->setDismissOnAction(false);
+        auto* action = last->findChild<QPushButton*>("ToastAction");
+        auto* close = last->findChild<QAbstractButton*>("ToastClose");
+        QVERIFY(action && close);
+        auto* message = last->findChild<QLabel*>("ToastMessage"); QVERIFY(message);
+        QVERIFY(message->geometry().bottom() < action->geometry().top());
+        QVERIFY(last->rect().contains(action->geometry()));
+        QVERIFY(last->rect().contains(close->geometry()));
+        QSignalSpy actions(last, &Toast::actionTriggered);
+        for (int step = 0; step < 4 && !action->hasFocus(); ++step)
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Tab);
+        QVERIFY(action->hasFocus());
+        QCursor::setPos(host.mapToGlobal(QPoint(0, 0)));
+        last->setDuration(1);
+        QTest::qWait(180); QVERIFY(last->isVisible()); // 焦点停留时倒计时暂停。
+        QTest::keyClick(action, Qt::Key_Space); QCOMPARE(actions.count(), 1);
+        QVERIFY(last->isVisible());
+        QTest::keyClick(action, Qt::Key_Tab); QVERIFY(close->hasFocus());
+        QTest::keyClick(close, Qt::Key_Space); QVERIFY(last->isHidden());
+    }
+    void toastLongMessagesNestedHostsAndCallbackTeardown()
+    {
+        QWidget host; host.resize(400, 240); host.show();
+        QWidget nested(&host); nested.setGeometry(0, 0, 200, 160); nested.show();
+        Toast* inner = Toast::show(&nested, "嵌套宿主", FeedbackTone::Info, 0);
+        const QRect innerRect = inner->geometry();
+        QPointer<Toast> outer = Toast::show(&host, QString("很长的通知 Long message ").repeated(50), FeedbackTone::Warning, 0);
+        QVERIFY(outer && outer->isVisible());
+        QVERIFY(host.rect().contains(outer->geometry()));
+        QCOMPARE(inner->geometry(), innerRect);
+        auto* label = outer->findChild<QLabel*>("ToastMessage"); QVERIFY(label);
+        QCOMPARE(label->toolTip(), outer->message());
+        outer->setMessage("短通知"); QVERIFY(label->toolTip().isEmpty());
+        outer->setActionText("关闭宿主");
+        auto* button = outer->findChild<QPushButton*>("ToastAction"); QVERIFY(button);
+        connect(outer, &Toast::actionTriggered, outer, [outer] { delete outer.data(); });
+        button->click(); QVERIFY(outer.isNull());
+
+        QPointer<QWidget> transient = new QWidget;
+        transient->resize(400, 240); transient->show();
+        auto* toast = Toast::show(transient, "关闭时销毁宿主", FeedbackTone::Info, 0);
+        connect(toast, &Toast::dismissed, transient, [transient] { delete transient.data(); });
+        toast->dismiss(); QVERIFY(transient.isNull());
     }
     void standalonePaginationPagesAndSizes()
     {
