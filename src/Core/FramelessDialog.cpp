@@ -112,7 +112,20 @@ void FramelessDialog::showEvent(QShowEvent* event)
         WindowPlacement::centerOnParent(this);
     }
     installResizeFilter(m_resizeable);
+    if (isTitleBarOverlay()) {
+        m_titleBar->setGeometry(0, 0, width(), m_titleBar->height());
+        m_titleBar->raise();
+    }
     QDialog::showEvent(event);
+}
+
+void FramelessDialog::resizeEvent(QResizeEvent* event)
+{
+    QDialog::resizeEvent(event);
+    if (isTitleBarOverlay() && m_titleBar) {
+        m_titleBar->setGeometry(0, 0, width(), m_titleBar->height());
+        m_titleBar->raise();
+    }
 }
 
 void FramelessDialog::hideEvent(QHideEvent* event)
@@ -175,6 +188,29 @@ void FramelessDialog::initUI()
 
 CustomTitleBar* FramelessDialog::titleBar() const { return qobject_cast<CustomTitleBar*>(m_titleBar); }
 
+void FramelessDialog::setTitleBarOverlay(bool enabled)
+{
+    if (!mainLayout || !m_titleBar || !m_contentHost || isTitleBarOverlay() == enabled) return;
+    setProperty("titleBarOverlay", enabled);
+    if (enabled) {
+        mainLayout->removeWidget(m_titleBar);
+        if (auto* contentLayout = m_contentHost->layout()) contentLayout->setContentsMargins(0, 0, 0, 0);
+        m_titleBar->setGeometry(0, 0, width(), m_titleBar->height());
+        m_titleBar->show();
+        m_titleBar->raise();
+    } else {
+        mainLayout->insertWidget(0, m_titleBar);
+        if (auto* contentLayout = m_contentHost->layout()) contentLayout->setContentsMargins(12, 12, 12, 0);
+        m_titleBar->show();
+    }
+    if (layout()) layout()->activate();
+}
+
+bool FramelessDialog::isTitleBarOverlay() const
+{
+    return property("titleBarOverlay").toBool();
+}
+
 void FramelessDialog::setTitle(const QString& title)
 {
     setWindowTitle(title);
@@ -209,7 +245,9 @@ void FramelessDialog::setContentWidget(QWidget* widget)
     auto* layout = m_contentHost->layout();
     if (!layout) {
         layout = new QVBoxLayout(m_contentHost);
-        layout->setContentsMargins(12, 12, 12, 0);
+        layout->setContentsMargins(isTitleBarOverlay() ? 0 : 12,
+                                   isTitleBarOverlay() ? 0 : 12,
+                                   isTitleBarOverlay() ? 0 : 12, 0);
     }
     if (m_contentWidget) {
         layout->removeWidget(m_contentWidget);

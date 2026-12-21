@@ -78,7 +78,6 @@ void addUtilityExamples(ResponsiveGridLayout* cards,QWidget* content)
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->setProductName("水声数据管理中心");
         dialog->setTagline("本地认证服务 · 离线内网部署");
-        dialog->setBannerPixmap(QPixmap(":/login/login-banner.png"));
         dialog->setFooterText("示例不访问网络；账号 admin，密码 123456。");
         const bool useCaptcha=captchaToggle->isChecked();
         auto refresh=[dialog,makeCaptcha] { dialog->setCaptchaPixmap(makeCaptcha()); };

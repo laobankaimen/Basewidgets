@@ -4,6 +4,7 @@
 #include <QDoubleSpinBox>
 #include <basewidgets/Containers/LoginWidget.h>
 #include <basewidgets/Dialogs/LoginDialog.h>
+#include <basewidgets/Core/CustomTitleBar.h>
 // 可选的 demo 验证入口（-DUI_DEMO_CHECKS=ON，运行 widgets_demo --verify）。
 // 检查渲染/交互/生命周期，不作为独立测试工程或应用安装依赖。
 #include <QtTest>
@@ -787,6 +788,70 @@ private slots:
         dialog.setProductName("<b>Literal</b>");
         auto* title = dialog.findChild<QLabel*>("LoginDialogProduct"); QVERIFY(title);
         QCOMPARE(title->textFormat(), Qt::PlainText);
+    }
+    void loginDialogUsesBundledArtworkAndOverlayChrome()
+    {
+        const QPixmap artwork(QStringLiteral(":/basewidgets/login-background.png"));
+        QVERIFY(!artwork.isNull());
+        QCOMPARE(artwork.size(), QSize(846, 499));
+
+        LoginDialog dialog;
+        dialog.resize(846, 499);
+        QVERIFY(dialog.isTitleBarOverlay());
+        auto* titleBar = dialog.titleBar();
+        QVERIFY(titleBar);
+        auto* close = titleBar->findChild<QToolButton*>("TitleBarCloseButton");
+        auto* title = titleBar->findChild<QLabel*>("TitleLabel");
+        QVERIFY(close && title);
+        auto* form = dialog.findChild<QWidget*>("LoginDialogForm");
+        auto* banner = dialog.findChild<QWidget*>("LoginDialogBanner");
+        auto* accountLabel = dialog.findChild<QLabel*>("LoginDialogAccountLabel");
+        auto* account = dialog.findChild<QLineEdit*>("LoginDialogAccount");
+        QVERIFY(form && banner && accountLabel && account);
+        QVERIFY(!form->autoFillBackground());
+        QVERIFY(accountLabel->isHidden());
+        QCOMPARE(accountLabel->buddy(), account);
+
+        dialog.show();
+        QApplication::processEvents();
+        QVERIFY(close->isVisible());
+        QVERIFY(!title->isVisible());
+        QCOMPARE(close->palette().color(QPalette::ButtonText), QColor(242, 246, 252));
+        QCOMPARE(banner->geometry(), dialog.contentWidget()->rect());
+        QVERIFY(form->x() > banner->width() / 2 - 30);
+        QVERIFY(form->y() >= titleBar->height() + 8);
+        QVERIFY(form->width() >= 340 && form->width() <= 360);
+        const int formAreaLeft = qRound(banner->width() * (450.0 / 846.0));
+        const int formAreaCenter = formAreaLeft + (banner->width() - formAreaLeft) / 2;
+        QVERIFY(qAbs(form->geometry().center().x() - formAreaCenter) <= 1);
+        QVERIFY(titleBar->isDraggableAt(QPoint(titleBar->width() / 2, titleBar->height() / 2)));
+        const QPoint closeCenter = close->mapTo(titleBar, close->rect().center());
+        QVERIFY(!titleBar->isDraggableAt(closeCenter));
+#ifdef Q_OS_LINUX
+        const QPoint dragStart = titleBar->mapToGlobal(QPoint(titleBar->width() / 2, titleBar->height() / 2));
+        const QPoint originalPosition = dialog.pos();
+        auto sendDrag = [&](QEvent::Type type, const QPoint& global, Qt::MouseButton button, Qt::MouseButtons buttons) {
+            QMouseEvent event(type, titleBar->mapFromGlobal(global), global, button, buttons, Qt::NoModifier);
+            QApplication::sendEvent(titleBar, &event);
+        };
+        sendDrag(QEvent::MouseButtonPress, dragStart, Qt::LeftButton, Qt::LeftButton);
+        sendDrag(QEvent::MouseMove, dragStart + QPoint(24, 18), Qt::NoButton, Qt::LeftButton);
+        QCOMPARE(dialog.pos(), originalPosition + QPoint(24, 18));
+        sendDrag(QEvent::MouseButtonRelease, dragStart + QPoint(24, 18), Qt::LeftButton, Qt::NoButton);
+#endif
+
+        const QString capture = qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
+        if (!capture.isEmpty()) {
+            QDir().mkpath(capture);
+            QVERIFY(dialog.grab().save(capture + "/login-dialog.png"));
+        }
+
+        dialog.setBannerVisible(false);
+        QVERIFY(!dialog.isBannerVisible());
+        QVERIFY(banner->isVisible()); // the surface stays in place and paints its fallback.
+        QTest::mouseClick(close, Qt::LeftButton);
+        QTRY_VERIFY(dialog.isHidden());
+        QCOMPARE(dialog.result(), int(QDialog::Rejected));
     }
     void toastStacksAndDismisses()
     {

@@ -14,6 +14,7 @@
 #include <QVBoxLayout>
 class QShowEvent;
 class QHideEvent;
+class QResizeEvent;
 
 namespace basewidgets {
 class CustomTitleBar;
@@ -45,6 +46,9 @@ public:
     void showWithModality(Modality modality);
     /** 借用标题栏，可独立配置展示标题、图标、对齐方式与扩展操作。 */
     CustomTitleBar* titleBar() const;
+    /** 将标题栏覆盖在内容区上方；保留标题栏拖动及窗口控制行为。 */
+    void setTitleBarOverlay(bool enabled);
+    bool isTitleBarOverlay() const;
 
     /** 同步系统窗口标题和自定义标题栏文字。 */
     void setTitle(const QString& title) override;
@@ -69,6 +73,7 @@ protected:
     void hideEvent(QHideEvent* e) override;
     void paintEvent(QPaintEvent* e) override;
     void changeEvent(QEvent* e) override;
+    void resizeEvent(QResizeEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 private:
     enum ResizeEdge {

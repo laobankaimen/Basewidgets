@@ -417,6 +417,8 @@ bool CustomTitleBar::isDraggableAt(const QPoint& position) const
 void CustomTitleBar::resizeEvent(QResizeEvent* event) { QWidget::resizeEvent(event); layoutChildren(); }
 void CustomTitleBar::paintEvent(QPaintEvent*)
 {
+    if (property("titleBarBackgroundVisible").isValid()
+        && !property("titleBarBackgroundVisible").toBool()) return;
     auto* t=ThemeTokens::instance(); QPainter painter(this);
     QLinearGradient gradient(0,0,width(),0); gradient.setColorAt(0,t->titleBarBackground()); gradient.setColorAt(1,t->titleBarGradientEnd());
     painter.fillRect(rect(),gradient);
@@ -621,6 +623,14 @@ void CustomTitleBar::setButtonsVisible(bool showMinimize, bool showMaximize, boo
 void CustomTitleBar::setDoubleClickToToggleEnabled(bool enabled)
 {
     m_doubleClickToggleEnabled = enabled;
+}
+
+void CustomTitleBar::setBackgroundVisible(bool visible)
+{
+    setProperty("titleBarBackgroundVisible", visible);
+    setAutoFillBackground(visible);
+    setAttribute(Qt::WA_TranslucentBackground, !visible);
+    update();
 }
 
 } // namespace basewidgets

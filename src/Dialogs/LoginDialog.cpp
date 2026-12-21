@@ -1,4 +1,5 @@
 #include <basewidgets/Dialogs/LoginDialog.h>
+#include <basewidgets/Core/CustomTitleBar.h>
 #include <basewidgets/Core/ThemeTokens.h>
 #include <basewidgets/Inputs/LineEdit.h>
 #include <basewidgets/Inputs/PushButton.h>
@@ -6,6 +7,7 @@
 
 #include <QCheckBox>
 #include <QFontMetrics>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
@@ -13,10 +15,12 @@
 #include <QLineEdit>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPalette>
 #include <QPixmap>
 #include <QRadialGradient>
 #include <QResizeEvent>
 #include <QShowEvent>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 namespace basewidgets {
@@ -26,6 +30,13 @@ namespace {
 class LoginBanner final : public QWidget {
 public:
     explicit LoginBanner(QWidget* parent = nullptr) : QWidget(parent) {}
+
+    void setArtworkVisible(bool visible)
+    {
+        if (m_artworkVisible == visible) return;
+        m_artworkVisible = visible;
+        update();
+    }
 
     void setBannerPixmap(const QPixmap& pixmap)
     {
@@ -46,17 +57,13 @@ protected:
         gradient.setColorAt(1.0, base.darker(200));
         painter.fillRect(rect(), gradient);
 
-        if (!m_pixmap.isNull()) {
-            const QPixmap scaled = m_pixmap.scaled(size(), Qt::KeepAspectRatioByExpanding,
+        const QPixmap source = !m_artworkVisible ? QPixmap()
+            : (m_pixmap.isNull() ? QPixmap(QStringLiteral(":/basewidgets/login-background.png")) : m_pixmap);
+        if (!source.isNull()) {
+            const QPixmap scaled = source.scaled(size(), Qt::KeepAspectRatioByExpanding,
                                                     Qt::SmoothTransformation);
             painter.drawPixmap((width() - scaled.width()) / 2,
                                (height() - scaled.height()) / 2, scaled);
-            // 只压暗对比度，不做整块主题色蒙版，保留本地图片本身的层次。
-            QLinearGradient veil(rect().topLeft(), rect().bottomRight());
-            veil.setColorAt(0.0, QColor(3, 10, 22, 130));
-            veil.setColorAt(0.55, QColor(8, 24, 46, 55));
-            veil.setColorAt(1.0, QColor(2, 8, 18, 155));
-            painter.fillRect(rect(), veil);
             return;
         }
 
@@ -85,6 +92,7 @@ protected:
 
 private:
     QPixmap m_pixmap;
+    bool m_artworkVisible = true;
 };
 
 QFont enlargedFont(const QFont& base, int deltaPoints)
@@ -102,7 +110,20 @@ void applyTextColor(QWidget* widget, const QColor& color)
 {
     QPalette palette = widget->palette();
     palette.setColor(QPalette::WindowText, color);
+    palette.setColor(QPalette::ButtonText, color);
     widget->setPalette(palette);
+}
+
+void applyCheckBoxColors(QCheckBox* checkbox)
+{
+    if (!checkbox) return;
+    QPalette palette = checkbox->palette();
+    const QColor text(220, 230, 244);
+    palette.setColor(QPalette::WindowText, text);
+    palette.setColor(QPalette::ButtonText, text);
+    palette.setColor(QPalette::Text, text);
+    palette.setColor(QPalette::Base, QColor(12, 24, 40));
+    checkbox->setPalette(palette);
 }
 
 /** 无自定义 Logo 时用产品名首字画一个圆角标记，完全离线。 */
@@ -133,9 +154,22 @@ LoginDialog::LoginDialog(QWidget* parent)
     qRegisterMetaType<LoginDialog::Credentials>("basewidgets::LoginDialog::Credentials");
     setObjectName("LoginDialog");
     setTitle(tr("登录"));
-    setMinimumSize(440, 500);
+    setMinimumSize(800, 472);
     initUI();
-    resize(880, 560);
+    resize(846, 499);
+    setTitleBarOverlay(true);
+    if (auto* bar = titleBar()) {
+        bar->setTitleVisible(false);
+        bar->setIconVisible(false);
+        bar->setBackgroundVisible(false);
+        bar->setButtonsVisible(false, false, true);
+        if (auto* closeButton = bar->findChild<QToolButton*>(QStringLiteral("TitleBarCloseButton"))) {
+            QPalette palette = closeButton->palette();
+            palette.setColor(QPalette::ButtonText, QColor(242, 246, 252));
+            palette.setColor(QPalette::BrightText, Qt::white);
+            closeButton->setPalette(palette);
+        }
+    }
     connect(ThemeTokens::instance(), &ThemeTokens::tokensChanged, this, [this] {
         updateColors();
         if (m_banner) m_banner->update();
@@ -149,51 +183,43 @@ LoginDialog::~LoginDialog() = default;
 void LoginDialog::initUI()
 {
     auto* content = new QWidget;
-    auto* root = new QHBoxLayout(content);
+    auto* root = new QGridLayout(content);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
 
-    // 左侧品牌区：默认主题渐变 + 本地 Logo/图片，窄窗口整体隐藏。
-    auto* banner = new LoginBanner;
+    // The bundled artwork contains both the illustration and the dark form surface.
+    auto* banner = new LoginBanner(content);
     m_banner = banner;
     m_banner->setObjectName("LoginDialogBanner");
-    m_banner->setMinimumWidth(300);
-    m_banner->setMaximumWidth(560);
+    m_banner->setMinimumWidth(0);
+    m_banner->setMaximumWidth(QWIDGETSIZE_MAX);
     m_banner->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-    auto* bannerLayout = new QVBoxLayout(m_banner);
-    bannerLayout->setContentsMargins(34, 38, 34, 30);
-    bannerLayout->setSpacing(10);
-    m_bannerLogo = new QLabel(m_banner);
-    m_bannerLogo->setObjectName("LoginDialogLogo");
-    m_bannerLogo->setFixedSize(52, 52);
-    bannerLayout->addWidget(m_bannerLogo, 0, Qt::AlignLeft);
-    m_bannerTitle = new QLabel(m_banner);
-    m_bannerTitle->setTextFormat(Qt::PlainText);
-    m_bannerTitle->setObjectName("LoginDialogProduct");
-    m_bannerTitle->setWordWrap(true);
-    m_bannerTitle->setFont(enlargedFont(m_bannerTitle->font(), 8));
-    QFont bannerTitleFont = m_bannerTitle->font();
-    bannerTitleFont.setBold(true);
-    m_bannerTitle->setFont(bannerTitleFont);
-    bannerLayout->addWidget(m_bannerTitle);
-    m_bannerTagline = new QLabel(m_banner);
-    m_bannerTagline->setTextFormat(Qt::PlainText);
-    m_bannerTagline->setObjectName("LoginDialogTagline");
-    m_bannerTagline->setWordWrap(true);
-    bannerLayout->addWidget(m_bannerTagline);
-    bannerLayout->addStretch(1);
-    m_bannerFooter = new QLabel(tr("本地资源 · 无外部依赖"), m_banner);
-    m_bannerFooter->setObjectName("LoginDialogBannerFooter");
-    m_bannerFooter->setWordWrap(true);
-    bannerLayout->addWidget(m_bannerFooter);
 
     // 右侧表单：只做本地必填校验，认证请求通过 loginRequested 交给业务。
     m_formPanel = new QWidget(content);
     m_formPanel->setObjectName("LoginDialogForm");
+    m_formPanel->setAutoFillBackground(false);
     m_formLayout = new QVBoxLayout(m_formPanel);
-    m_formLayout->setContentsMargins(48, 30, 48, 24);
-    m_formLayout->setSpacing(12);
+    m_formLayout->setContentsMargins(20, 17, 20, 15);
+    m_formLayout->setSpacing(5);
     m_formLayout->addStretch(1);
+
+    auto* brandRow = new QHBoxLayout;
+    brandRow->setContentsMargins(0, 0, 0, 2);
+    brandRow->setSpacing(10);
+    m_bannerLogo = new QLabel(m_formPanel);
+    m_bannerLogo->setObjectName("LoginDialogLogo");
+    m_bannerLogo->setFixedSize(40, 40);
+    brandRow->addWidget(m_bannerLogo, 0, Qt::AlignVCenter);
+    m_bannerTitle = new QLabel(m_formPanel);
+    m_bannerTitle->setTextFormat(Qt::PlainText);
+    m_bannerTitle->setObjectName("LoginDialogProduct");
+    m_bannerTitle->setWordWrap(true);
+    QFont brandFont = m_bannerTitle->font();
+    brandFont.setBold(true);
+    m_bannerTitle->setFont(brandFont);
+    brandRow->addWidget(m_bannerTitle, 1);
+    m_formLayout->addLayout(brandRow);
 
     m_formTitle = new QLabel(tr("欢迎登录"), m_formPanel);
     m_formTitle->setObjectName("LoginDialogTitle");
@@ -205,7 +231,12 @@ void LoginDialog::initUI()
     m_formSubtitle->setObjectName("LoginDialogSubtitle");
     m_formSubtitle->setWordWrap(true);
     m_formLayout->addWidget(m_formSubtitle);
-    m_formLayout->addSpacing(8);
+    m_formLayout->addSpacing(3);
+
+    m_accountLabel = new QLabel(tr("账号"), m_formPanel);
+    m_accountLabel->setObjectName("LoginDialogAccountLabel");
+    m_accountLabel->hide();
+    m_formLayout->addWidget(m_accountLabel);
 
     m_account = new LineEdit(m_formPanel);
     m_account->setObjectName("LoginDialogAccount");
@@ -213,7 +244,13 @@ void LoginDialog::initUI()
     m_account->setPlaceholderText(tr("账号"));
     m_account->setClearButtonEnabled(true);
     m_account->setMinimumHeight(36);
+    m_accountLabel->setBuddy(m_account);
     m_formLayout->addWidget(m_account);
+
+    m_passwordLabel = new QLabel(tr("密码"), m_formPanel);
+    m_passwordLabel->setObjectName("LoginDialogPasswordLabel");
+    m_passwordLabel->hide();
+    m_formLayout->addWidget(m_passwordLabel);
 
     m_password = new LineEdit(m_formPanel);
     m_password->setObjectName("LoginDialogPassword");
@@ -221,6 +258,7 @@ void LoginDialog::initUI()
     m_password->setPlaceholderText(tr("密码"));
     m_password->setEchoMode(QLineEdit::Password);
     m_password->setMinimumHeight(36);
+    m_passwordLabel->setBuddy(m_password);
     m_formLayout->addWidget(m_password);
 
     auto* options = new QHBoxLayout;
@@ -286,9 +324,10 @@ void LoginDialog::initUI()
     m_formLayout->addWidget(m_footer);
     m_formLayout->addStretch(1);
 
-    // 品牌区与表单约 46:54，接近参考图的分栏比例，而不是让图片退化成窄条。
-    root->addWidget(m_banner, 46);
-    root->addWidget(m_formPanel, 54);
+    // Keep the source image intact as a full-window surface and place a readable,
+    // bounded form over its dark right column.
+    root->addWidget(m_banner, 0, 0);
+    m_formPanel->raise();
     setContentWidget(content);
 
     connect(m_account, &QLineEdit::returnPressed, this, [this] { m_password->setFocus(); });
@@ -310,8 +349,8 @@ void LoginDialog::initUI()
     setTabOrder(m_submit, m_changePassword);
 
     setProductName(tr("数据工作区"));
-    setTagline(tr("账号与权限由本地认证服务管理，不访问外部网络。"));
-    setFooterText(tr("离线内网环境 · 认证由本地服务处理"));
+    setTagline(QString());
+    setFooterText(QString());
     updateBannerVisibility();
 }
 
@@ -319,6 +358,7 @@ void LoginDialog::setProductName(const QString& name)
 {
     m_productName = name;
     updateBrand();
+    updateBannerVisibility();
 }
 
 QString LoginDialog::productName() const { return m_productName; }
@@ -327,6 +367,7 @@ void LoginDialog::setTagline(const QString& text)
 {
     m_tagline = text;
     updateBrand();
+    updateBannerVisibility();
 }
 
 QString LoginDialog::tagline() const { return m_tagline; }
@@ -338,6 +379,7 @@ void LoginDialog::setFooterText(const QString& text)
         m_footer->setText(text);
         m_footer->setVisible(!text.isEmpty());
     }
+    updateBannerVisibility();
 }
 
 QString LoginDialog::footerText() const { return m_footerText; }
@@ -366,18 +408,35 @@ void LoginDialog::setBannerVisible(bool visible)
 
 bool LoginDialog::isBannerVisible() const
 {
-    return m_banner && m_banner->isVisible();
+    return m_banner && m_banner->isVisible() && m_bannerRequested;
 }
 
 void LoginDialog::updateBannerVisibility()
 {
     if (!m_banner || !m_formLayout) return;
-    const bool narrow = width() < 700;
-    m_banner->setVisible(m_bannerRequested && !narrow);
-    // 表单内容保持约 400 逻辑像素宽；宽窗口通过左右留白居中，不把输入框拉得过长。
-    const int panelWidth = narrow ? qMax(0, width() - 26) : qMax(0, qRound(width() * 0.54) - 26);
-    const int horizontal = qBound(24, (panelWidth - 404) / 2, 72);
-    m_formLayout->setContentsMargins(horizontal, 32, horizontal, 26);
+    m_banner->setVisible(true);
+    if (auto* banner = static_cast<LoginBanner*>(m_banner))
+        banner->setArtworkVisible(m_bannerRequested);
+    const int surfaceWidth = m_banner->width();
+    const int surfaceHeight = m_banner->height();
+    const int panelWidth = qBound(340, qMin(360, surfaceWidth / 2 - 50), 360);
+    const int topInset = titleBar() ? titleBar()->height() + 8 : 24;
+    const int availableHeight = qMax(1, surfaceHeight - topInset - 12);
+    const int panelHeight = qMin(m_formLayout->sizeHint().height(), availableHeight);
+    m_formPanel->resize(panelWidth, panelHeight);
+    const int panelY = topInset + qMax(0, (availableHeight - panelHeight) / 2);
+    // The bundled artwork's clear form area begins at x=450 of its 846px width.
+    // Account for KeepAspectRatioByExpanding so the content stays centered in
+    // that area if the window's aspect ratio changes.
+    const QSize artworkSize = m_bannerPixmap.isNull() ? QSize(846, 499) : m_bannerPixmap.size();
+    const qreal scale = qMax(surfaceWidth / qreal(artworkSize.width()),
+                             surfaceHeight / qreal(artworkSize.height()));
+    const qreal artworkLeft = (surfaceWidth - artworkSize.width() * scale) / 2.0;
+    const int formAreaLeft = qBound(0, qRound(artworkLeft + artworkSize.width() * (450.0 / 846.0) * scale),
+                                    surfaceWidth);
+    const int panelX = formAreaLeft + (surfaceWidth - formAreaLeft - panelWidth) / 2;
+    m_formPanel->move(qMax(0, panelX), panelY);
+    m_formPanel->raise();
 }
 
 void LoginDialog::updateBrand()
@@ -386,13 +445,13 @@ void LoginDialog::updateBrand()
         m_bannerTitle->setText(m_productName);
         m_bannerTitle->setVisible(!m_productName.isEmpty());
     }
-    if (m_bannerTagline) {
-        m_bannerTagline->setText(m_tagline);
-        m_bannerTagline->setVisible(!m_tagline.isEmpty());
+    if (m_formSubtitle) {
+        m_formSubtitle->setText(m_tagline);
+        m_formSubtitle->setVisible(!m_tagline.isEmpty());
     }
     if (m_bannerLogo) {
         const qreal dpr = m_bannerLogo->devicePixelRatioF();
-        const int side = qRound(52 * dpr);
+        const int side = qRound(m_bannerLogo->width() * dpr);
         const QPixmap source = m_logo.isNull() ? defaultLogo(m_productName, side) : m_logo;
         QPixmap scaled = source.scaled(QSize(side, side), Qt::KeepAspectRatio,
                                        Qt::SmoothTransformation);
@@ -404,12 +463,15 @@ void LoginDialog::updateBrand()
 void LoginDialog::updateColors()
 {
     const ThemeTokens* tokens = ThemeTokens::instance();
-    if (m_bannerTitle) applyTextColor(m_bannerTitle, Qt::white);
-    if (m_bannerTagline) applyTextColor(m_bannerTagline, QColor(255, 255, 255, 210));
-    if (m_bannerFooter) applyTextColor(m_bannerFooter, QColor(255, 255, 255, 165));
-    if (m_formTitle) applyTextColor(m_formTitle, tokens->textPrimary());
-    if (m_formSubtitle) applyTextColor(m_formSubtitle, tokens->textSecondary());
-    if (m_footer) applyTextColor(m_footer, tokens->textSecondary());
+    if (m_bannerTitle) applyTextColor(m_bannerTitle, QColor(230, 238, 250));
+    if (m_formTitle) applyTextColor(m_formTitle, QColor(248, 250, 255));
+    if (m_formSubtitle) applyTextColor(m_formSubtitle, QColor(190, 202, 220));
+    if (m_accountLabel) applyTextColor(m_accountLabel, QColor(220, 230, 244));
+    if (m_passwordLabel) applyTextColor(m_passwordLabel, QColor(220, 230, 244));
+    applyCheckBoxColors(m_remember);
+    applyCheckBoxColors(m_reveal);
+    if (m_footer) applyTextColor(m_footer, QColor(160, 176, 198));
+    if (m_changePassword) applyTextColor(m_changePassword, QColor(190, 202, 220));
     if (m_error) applyTextColor(m_error, tokens->danger());
 }
 
@@ -454,7 +516,9 @@ bool LoginDialog::isRemembered() const
 
 void LoginDialog::setChangePasswordVisible(bool visible)
 {
-    if (m_changePassword) m_changePassword->setVisible(visible);
+    if (!m_changePassword) return;
+    m_changePassword->setVisible(visible);
+    updateBannerVisibility();
 }
 
 bool LoginDialog::isChangePasswordVisible() const
@@ -466,6 +530,7 @@ void LoginDialog::setCaptchaVisible(bool visible)
 {
     if (!m_captchaHost || isCaptchaVisible() == visible) return;
     m_captchaHost->setVisible(visible);
+    updateBannerVisibility();
     // 仅首次启用请求图片；后续显隐保留图片和输入。显式刷新使用 refreshCaptcha。
     if (visible && !m_captchaHost->property("captchaRequested").toBool()) refreshCaptcha();
 }
@@ -526,6 +591,7 @@ void LoginDialog::setError(const QString& message, Field field)
         m_error->setText(message);
         m_error->setVisible(true);
     }
+    updateBannerVisibility();
     for (LineEdit* edit : {m_account, m_password, m_captcha}) {
         if (edit) edit->setAccessibleDescription(QString());
     }
@@ -624,6 +690,7 @@ void LoginDialog::changeEvent(QEvent* event)
     if (event->type() == QEvent::FontChange) {
         updateColors();
         if (m_error) m_error->setMinimumHeight(QFontMetrics(m_error->font()).height() + 2);
+        updateBannerVisibility();
     }
 }
 

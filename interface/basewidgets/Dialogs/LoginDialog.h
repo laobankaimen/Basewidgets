@@ -16,7 +16,7 @@ namespace basewidgets {
 class LineEdit;
 class PushButton;
 
-/** 可复用登录弹框：左侧品牌区 + 右侧账号/密码表单，不包含任何网络请求。
+/** 可复用登录弹框：以本地全幅背景承载品牌和账号/密码表单，不包含任何网络请求。
  * 业务接入方式与 Qt 习惯对应：
  * - 配置项：setProductName()/setLogo()/setBannerPixmap()/setCaptchaVisible() 等 setter；
  * - 事件：loginRequested()、passwordChangeRequested()、captchaRefreshRequested()；
@@ -54,10 +54,10 @@ public:
     /** 本地 Logo；空 QPixmap 使用产品名首字绘制默认图形。 */
     void setLogo(const QPixmap& logo);
     QPixmap logo() const;
-    /** 本地横幅图片；空 QPixmap 使用主题渐变色绘制。 */
+    /** 登录背景图片；空 QPixmap 恢复随库提供的默认背景。 */
     void setBannerPixmap(const QPixmap& pixmap);
     QPixmap bannerPixmap() const;
-    /** 请求显示品牌区；窗口窄于 700 逻辑像素时自动隐藏，不改变此设置。 */
+    /** 显示登录背景图；隐藏时使用主题渐变背景，表单位置保持不变。 */
     void setBannerVisible(bool visible);
     bool isBannerVisible() const;
     bool isBannerRequested() const { return m_bannerRequested; }
@@ -124,8 +124,8 @@ private:
     QWidget* m_banner = nullptr;
     QLabel* m_bannerLogo = nullptr;
     QLabel* m_bannerTitle = nullptr;
-    QLabel* m_bannerTagline = nullptr;
-    QLabel* m_bannerFooter = nullptr;
+    QLabel* m_accountLabel = nullptr;
+    QLabel* m_passwordLabel = nullptr;
 
     QWidget* m_formPanel = nullptr;
     QVBoxLayout* m_formLayout = nullptr;

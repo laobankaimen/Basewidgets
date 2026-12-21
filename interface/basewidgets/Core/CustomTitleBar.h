@@ -61,6 +61,8 @@ public:
     /** 主窗口默认跟随窗口/应用图标，均为空使用内嵌图标；弹窗默认无图标。 */
     void resetIcon();
     void setTitleVisible(bool visible);
+    /** 显示或隐藏标题栏背景绘制；标题、按钮和拖动行为不变。 */
+    void setBackgroundVisible(bool visible);
     void setIconVisible(bool visible);
     /** 内置扩展项默认关闭，按需开启。窄窗口将搜索框折叠为搜索按钮。 */
     void setSearchVisible(bool visible);

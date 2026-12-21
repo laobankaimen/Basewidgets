@@ -169,6 +169,18 @@ dialog->open();
 
 Dialog profile 与主窗口使用同一拖动/窗口控制基础，不带复杂业务区。无需复制平台代码。拖动命中通过 `isDraggableAt` 统一判断：按钮、编辑框等交互控件不拖动，标题文字、图标和空白处都可拖动。Windows 原生 WM_NCHITTEST 和 X11 的手动拖动共用这条规则；Wayland 交给合成器，并保留关闭状态、拖动释放丢失等原有处理。弹窗拖动只移动弹窗本身，不会带动父窗口；模态/非模态见[自建弹窗](basic-widgets.md#自建弹窗)。
 
+需要把窗口控制覆盖在自绘背景上时，可启用标题栏叠加模式。它会移除标题栏占用的布局高度，但保留平台拖动与窗口按钮；`CustomTitleBar::setBackgroundVisible(false)` 可隐藏标题栏自身的底色，按钮仍可用：
+
+```cpp
+dialog->setTitleBarOverlay(true);
+dialog->titleBar()->setTitleVisible(false);
+dialog->titleBar()->setIconVisible(false);
+dialog->titleBar()->setButtonsVisible(false, false, true); // 仅保留关闭
+dialog->titleBar()->setBackgroundVisible(false);
+```
+
+叠加模式可在 `setContentWidget()` 前后启用，内容区会铺满标题栏下方的窗口表面。
+
 ## 示例
 
 `examples/widgets_demo/main.cpp` 演示左侧业务按钮、图标随标题整体居中、标题对齐、独立标题、图标/搜索显隐、主题切换、账户菜单和任务中心；搜索提交后切换到录音表格并筛选。“对话框”页提供简洁居中标题示例。
