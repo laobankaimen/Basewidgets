@@ -213,7 +213,14 @@ connect(login, &basewidgets::LoginWidget::authenticationRequested,
 
 ### 登录弹框 LoginDialog
 
-`LoginDialog` 把同一套登录表单做成可复用浮层，继承 `FramelessDialog`，不访问网络。默认使用随库提供的全幅登录背景，表单位于右侧深色区域；窗口没有可见标题栏，只保留右上角关闭按钮，顶部空白处仍可拖动。右侧默认只显示品牌、登录标题、账号密码、选项与操作；说明和页脚可由调用方按需设置。账号和密码输入框保留可访问名称及关联标签。`setBannerPixmap()` 可替换整幅背景，传入空图恢复默认图；`setBannerVisible(false)` 切换为主题渐变背景。认证请求通过 `loginRequested(Credentials)` 交给应用。
+`LoginDialog` 是无标题栏的 `QDialog`，只做必填校验，通过 `loginRequested(Credentials)` 交给应用认证。控件不访问网络。
+
+- 左侧显示 Logo、产品名和插画，右侧显示登录标题、说明、输入框和操作。使用 `setLogo()`、`setProductName()`、`setLoginTitle()`、`setTagline()` 和 `setFooterText()` 替换内容，文字传空字符串可隐藏对应标签。默认 Logo 为 BaseWidgets 程序图标。
+- 账号、密码和可选的验证码按 Tab 顺序排列。输入框内的图标不占用焦点，账号和密码保留关联标签及可访问名称。通过各 `set*Placeholder()`、`setRememberText()`、`setRevealText()`、`setCaptchaButtonText()`、`setSubmitText()`、`setBusyText()` 和 `setChangePasswordText()` 自定义提示与操作文字。
+- 默认全幅 SVG 插画随主题切换深浅色。启用验证码或显示多行提示时，窗口在可用高度内增高，空间不足时收紧间距。`setBannerPixmap()` 可替换整幅背景，建议在左上角和右侧为品牌与表单留白。传入空图恢复默认插画，`setBannerVisible(false)` 切换到主题渐变背景。
+- 按住鼠标左键拖动插画、展示文字或表单留白可移动弹窗。输入框内拖动仍用于选字。窗口边缘不提供缩放，双击不触发最大化。X11（xcb）下使用 `Qt::Window` 窗口类型，避免窗口管理器把模态弹窗固定到父窗口；`open()` 仍保留父窗口关联和窗口模态。
+
+此版本将登录弹窗的公共继承关系调整为 `QDialog`，保留登录业务信号、文本配置和状态接口；依赖旧 `FramelessDialog` 专有接口（如 `titleBar()`、`showWithModality()`）的调用方需要迁移到 Qt 对应 API 并重新编译。
 
 Qt 中的对应关系：配置 setter 相当于 props；`loginRequested` / `passwordChangeRequested` / `captchaRefreshRequested` 相当于事件；`setBusy()` / `setError()` / `loginSucceeded()` 是业务完成后的回调。显隐直接使用 QDialog 的 `show()` / `hide()` / `open()` / `exec()` / `setVisible()`，控件不另设可见属性。
 
@@ -239,15 +246,15 @@ QObject::connect(dialog, &basewidgets::LoginDialog::passwordChangeRequested,
 // dialog->setError("验证码不正确", basewidgets::LoginDialog::Field::Captcha);
 // dialog->loginSucceeded();                                     // 成功：清空密码并 accept()
 
-dialog->showWithModality(basewidgets::FramelessDialog::Modality::ApplicationModal);
+dialog->setWindowModality(Qt::ApplicationModal);
+dialog->show();
 ```
 
-- 显隐由外部控制：`show()` / `open()` / `exec()` 打开，`hide()` 隐藏；`open()` 默认窗口模态且不阻塞调用栈。控件不会自行关闭。模态与非模态沿用 `FramelessDialog` 的 `Modality` 枚举。
+- 显隐由外部控制：`show()` / `open()` / `exec()` 打开，`hide()` 隐藏；`open()` 默认窗口模态且不阻塞调用栈。需要应用模态时使用 `setWindowModality(Qt::ApplicationModal)`。控件不会自行关闭。
 - 账号只在提交时去除两端空白，密码和验证码原样传递；`Credentials::remember` 只是“记住账号”的标志，是否持久化由应用决定。控件不保存、不记录、不打印密码。
 - `setBusy(true)` 禁用输入并显示“正在登录…”，仍允许 Esc/关闭取消；非空 `setError()` 结束 busy 并把错误关联到指定字段，`setError("")` 只清除错误、保留 busy；成功时 `loginSucceeded()` 清除密码后 `accept()`。
-- 默认窗口尺寸贴合内置背景图比例；完整背景通过库资源加载，表单保持有界宽度并留在右侧原有深色区域，不额外叠加表面底色。文字和控件按深色背景保持清晰；验证码可按业务需要开启。没有可见标题栏时，透明标题栏仍处理顶部拖动和右上角关闭。
 - 首次 `setCaptchaVisible(true)` 请求验证码图片；重复设置及隐藏/重显保留图片和输入。点击验证码图片或调用 `refreshCaptcha()` 才清空输入并发 `captchaRefreshRequested()`，图片和校验值由应用生成。`setRememberVisible()` 同样保留勾选状态。
-- 标题栏 ×、Escape 和 `close()` 都会正常结束对话框。
+- 右上角 ×、Escape 和 `close()` 都会正常结束对话框。
 - `reset()` 清空账号、密码、验证码、错误与 busy，并把“记住账号”恢复为未勾选。
 
 离线内网与在线版的差异：
@@ -256,7 +263,7 @@ dialog->showWithModality(basewidgets::FramelessDialog::Modality::ApplicationModa
 |---|---|
 | OAuth/第三方账号、社交登录入口 | 不提供；账号体系与认证地址由应用配置 |
 | 在线人机校验、短信验证码 | 不请求在线服务；可选验证码图片由应用本地生成后 `setCaptchaPixmap()` 传入 |
-| 网络字体、CDN 图片、远程头像 | 不使用；品牌图来自本地文件，缺省用主题渐变和产品名首字绘制 |
+| 网络字体、CDN 图片、远程头像 | 不使用；默认插画和 Logo 随库内嵌，也可以传入本地图片 |
 | 前端直接请求登录接口 | 控件只发 `loginRequested`；接口地址、超时、重试和令牌都由应用持有 |
 
 ```cpp

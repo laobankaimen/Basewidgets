@@ -76,8 +76,6 @@ set(UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/ColorPicker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/FontPicker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/FilePicker.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/login_resources.qrc
-
     ${CMAKE_CURRENT_SOURCE_DIR}/Views/TreeWidget.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Views/NavigationList.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Views/ListView.cpp

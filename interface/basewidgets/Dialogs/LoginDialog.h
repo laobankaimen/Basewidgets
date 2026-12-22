@@ -1,14 +1,18 @@
 #pragma once
+#include <QDialog>
 #include <QMetaType>
+#include <QPoint>
 #include <QPixmap>
 #include <QString>
-#include <basewidgets/Core/FramelessDialog.h>
 #include <basewidgets/QtAdvancedUIExport.h>
 
 class QCheckBox;
 class QLabel;
+class QMouseEvent;
+class QPushButton;
 class QResizeEvent;
 class QShowEvent;
+class QToolButton;
 class QVBoxLayout;
 
 namespace basewidgets {
@@ -18,15 +22,17 @@ class PushButton;
 
 /** 可复用登录弹框：以本地全幅背景承载品牌和账号/密码表单，不包含任何网络请求。
  * 业务接入方式与 Qt 习惯对应：
- * - 配置项：setProductName()/setLogo()/setBannerPixmap()/setCaptchaVisible() 等 setter；
+ * - 配置项：setProductName()/setLogo()/setBannerPixmap() 以及各文本 setter；
+ *   可直接替换项目名、Logo、背景、输入提示和操作文字，适配其他应用；
  * - 事件：loginRequested()、passwordChangeRequested()、captchaRefreshRequested()；
  * - 回调：业务完成后调用 setBusy(false)/setError() 或 loginSucceeded()。
- * 显隐沿用 QDialog：show()/hide()/open()/exec()/setVisible()，本控件不另设可见属性。
+ * 独立无标题栏 QDialog；空白及展示区域可拖动，无边缘缩放或最大化操作。
+ * 显隐与模态沿用 QDialog：show()/hide()/open()/exec()/setWindowModality()。
  * 离线内网适配：不加载任何在线资源，不使用第三方人机校验或 OAuth；品牌图与验证码图
  * 由调用方从本地文件或本地生成后传入，接口地址与认证逻辑完全属于应用。
  * 控件只做必填校验，不验证账号、不保存密码、不记录日志；所有 API 在 GUI 线程调用。
  */
-class ACSS_UI_EXPORT LoginDialog : public FramelessDialog {
+class ACSS_UI_EXPORT LoginDialog : public QDialog {
     Q_OBJECT
 public:
     /** 一次登录请求。password/captcha 原样传递，account 去除两端空白。 */
@@ -48,10 +54,33 @@ public:
     QString productName() const;
     void setTagline(const QString& text);
     QString tagline() const;
+    /** 登录主标题；空字符串隐藏标题。 */
+    void setLoginTitle(const QString& text);
+    QString loginTitle() const;
+    /** 输入框提示文字；不改变 accessibleName 和校验逻辑。 */
+    void setAccountPlaceholder(const QString& text);
+    QString accountPlaceholder() const;
+    void setPasswordPlaceholder(const QString& text);
+    QString passwordPlaceholder() const;
+    void setCaptchaPlaceholder(const QString& text);
+    QString captchaPlaceholder() const;
+    /** 选项、验证码刷新、提交和改密入口文字。 */
+    void setRememberText(const QString& text);
+    QString rememberText() const;
+    void setRevealText(const QString& text);
+    QString revealText() const;
+    void setCaptchaButtonText(const QString& text);
+    QString captchaButtonText() const;
+    void setSubmitText(const QString& text);
+    QString submitText() const;
+    void setBusyText(const QString& text);
+    QString busyText() const;
+    void setChangePasswordText(const QString& text);
+    QString changePasswordText() const;
     /** 表单底部说明，默认提示认证由本地服务处理。 */
     void setFooterText(const QString& text);
     QString footerText() const;
-    /** 本地 Logo；空 QPixmap 使用产品名首字绘制默认图形。 */
+    /** 本地品牌 Logo；空 QPixmap 使用 BaseWidgets 程序标识，业务应用可传入自己的图标。 */
     void setLogo(const QPixmap& logo);
     QPixmap logo() const;
     /** 登录背景图片；空 QPixmap 恢复随库提供的默认背景。 */
@@ -76,7 +105,7 @@ public:
     /** 本地验证码行，默认关闭。首次开启请求图片；重复配置及隐藏保留输入与图片。 */
     void setCaptchaVisible(bool visible);
     bool isCaptchaVisible() const;
-    /** 设置本地生成的验证码图片；空图片显示占位文字并保持可点击刷新。 */
+    /** 无边框、无悬浮底色的可点击图片；空图片显示占位文字，支持 Tab/Space 刷新。 */
     void setCaptchaPixmap(const QPixmap& image);
 
     /** 等待认证结果：禁用输入并显示“正在登录…”，不关闭弹窗。 */
@@ -89,7 +118,7 @@ public:
     void reset();
 
 public:
-    /** Escape、标题栏 × 和 close() 正常结束对话框（FramelessDialog 的子类约定）。 */
+    /** Escape、右上角 × 和 close() 正常结束对话框。 */
     void reject() override;
 
 public slots:
@@ -110,6 +139,10 @@ protected:
     void showEvent(QShowEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     void changeEvent(QEvent* event) override;
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    bool event(QEvent* event) override;
 
 private:
     void initUI();
@@ -121,6 +154,7 @@ private:
     LineEdit* fieldWidget(Field field) const;
 
 private:
+    QToolButton* m_closeButton = nullptr;
     QWidget* m_banner = nullptr;
     QLabel* m_bannerLogo = nullptr;
     QLabel* m_bannerTitle = nullptr;
@@ -137,7 +171,7 @@ private:
     QCheckBox* m_reveal = nullptr;
     QWidget* m_captchaHost = nullptr;
     LineEdit* m_captcha = nullptr;
-    PushButton* m_captchaImage = nullptr;
+    QPushButton* m_captchaImage = nullptr;
     QLabel* m_error = nullptr;
     PushButton* m_submit = nullptr;
     PushButton* m_changePassword = nullptr;
@@ -145,12 +179,26 @@ private:
 
     QString m_productName;
     QString m_tagline;
+    QString m_loginTitle;
+    QString m_accountPlaceholder;
+    QString m_passwordPlaceholder;
+    QString m_captchaPlaceholder;
+    QString m_rememberText;
+    QString m_revealText;
+    QString m_captchaButtonText;
+    QString m_submitText;
+    QString m_busyText;
+    QString m_changePasswordText;
     QString m_footerText;
     QString m_errorText;
     QPixmap m_logo;
     QPixmap m_bannerPixmap;
     bool m_bannerRequested = true;
     bool m_busy = false;
+    bool m_autoSizing = false;
+    bool m_centeredOnce = false;
+    bool m_dragging = false;
+    QPoint m_dragOffset;
 };
 
 } // namespace basewidgets

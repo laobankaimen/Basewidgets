@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="846" height="499" viewBox="0 0 846 499">
+  <defs>
+    <linearGradient id="leftSurface" x1="0" y1="0" x2="0.9" y2="1">
+      <stop stop-color="#101824"/>
+      <stop offset=".58" stop-color="#141e2d"/>
+      <stop offset="1" stop-color="#1b293a"/>
+    </linearGradient>
+    <linearGradient id="rightSurface" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#242b35"/>
+      <stop offset=".58" stop-color="#202731"/>
+      <stop offset="1" stop-color="#1c252e"/>
+    </linearGradient>
+    <linearGradient id="platformSide" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#174ba8"/>
+      <stop offset=".5" stop-color="#0b2870"/>
+      <stop offset="1" stop-color="#071b4b"/>
+    </linearGradient>
+    <linearGradient id="platformTop" x1="0" y1="0" x2="0.2" y2="1">
+      <stop stop-color="#347dff"/>
+      <stop offset=".55" stop-color="#1454d2"/>
+      <stop offset="1" stop-color="#0b389f"/>
+    </linearGradient>
+    <linearGradient id="cubeTop" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#a8e2ff"/>
+      <stop offset=".48" stop-color="#55aafa"/>
+      <stop offset="1" stop-color="#3174e8"/>
+    </linearGradient>
+    <linearGradient id="cubeLeft" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#58b8f5"/>
+      <stop offset="1" stop-color="#1556bc"/>
+    </linearGradient>
+    <linearGradient id="cubeRight" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#1765dc"/>
+      <stop offset="1" stop-color="#092f83"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#d7f4ff"/>
+      <stop offset="1" stop-color="#72baf7"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#1487ef" stop-opacity=".27"/>
+      <stop offset="1" stop-color="#1487ef" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="softShadow" x="-30%" y="-30%" width="160%" height="180%">
+      <feGaussianBlur stdDeviation="10"/>
+    </filter>
+  </defs>
+
+  <rect width="846" height="499" fill="url(#rightSurface)"/>
+  <rect width="450" height="499" fill="url(#leftSurface)"/>
+  <path d="M450 0v499" stroke="#a5c5ee" stroke-opacity=".08"/>
+  <ellipse cx="222" cy="263" rx="213" ry="204" fill="url(#halo)"/>
+  <path d="M0 410 165 348l285 70v81H0Z" fill="#111b28" fill-opacity=".72"/>
+  <path d="m0 441 182-68 268 71M0 466l190-68 260 70M32 499l181-66 237 63" fill="none" stroke="#3b5368" stroke-opacity=".25" stroke-width="2"/>
+  <path d="M0 379 146 428l119-48 185 56M0 460l126-44 134 39 121-48 69 21" fill="none" stroke="#39b8e8" stroke-opacity=".28" stroke-width="3"/>
+
+  <!-- Floating data objects orbiting the central cube stack. -->
+  <path d="M112 294c-28-51 4-101 72-117 44-11 101-2 148 21 54 26 75 68 51 105-27 43-106 62-177 43" fill="none" stroke="#18a7ed" stroke-opacity=".58" stroke-width="2"/>
+  <path d="M91 333c43 34 121 45 184 22" fill="none" stroke="#5bcfff" stroke-opacity=".38" stroke-width="2"/>
+  <circle cx="119" cy="304" r="4" fill="#62d5ff"/>
+  <circle cx="382" cy="237" r="4" fill="#4bc8ff"/>
+
+  <!-- Folder. -->
+  <path d="M54 140h34l9 9h35a7 7 0 0 1 7 7v31a7 7 0 0 1-7 7H54a7 7 0 0 1-7-7v-40a7 7 0 0 1 7-7Z" fill="#163a65" stroke="#4bb8f4" stroke-width="2"/>
+  <path d="M50 160h83l-12 28H51Z" fill="#0a4e9b" stroke="#60c5ff" stroke-width="2"/>
+  <path d="m66 168 36-2" stroke="#b6edff" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="112" cy="177" r="5" fill="none" stroke="#1b2e9a" stroke-width="2"/>
+
+  <!-- Portable audio/data panel. -->
+  <g transform="translate(346 130) rotate(5)">
+    <rect width="46" height="70" rx="9" fill="#123b72" stroke="#44b9ff" stroke-width="2"/>
+    <rect x="5" y="8" width="36" height="52" rx="6" fill="#1454a0"/>
+    <circle cx="23" cy="33" r="14" fill="#153ea5" stroke="#53baff" stroke-opacity=".8" stroke-width="2"/>
+    <path d="M8 5v-5m10 5v-7m10 7v-5m10 5v-7" stroke="#49bdff" stroke-width="2" stroke-linecap="round"/>
+  </g>
+
+  <!-- Small record card. -->
+  <g transform="translate(54 250) rotate(-15)">
+    <rect width="42" height="58" rx="5" fill="#1245a1" stroke="#4fc4ff" stroke-width="2"/>
+    <rect x="7" y="9" width="28" height="8" rx="2" fill="#b3e8ff"/>
+    <path d="M8 25h24M8 32h18M8 39h24M8 46h15" stroke="#66caff" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <path d="m104 278 19-17 16 13-20 17Z" fill="#0b51b5" stroke="#39c4f2" stroke-width="2"/>
+  <path d="m123 261 7-7 16 13-7 7Z" fill="#25c4d6"/>
+
+  <!-- Trophy marker. -->
+  <g transform="translate(357 273) rotate(-8)">
+    <path d="M8 5h36v23a18 18 0 0 1-36 0Z" fill="#1255b7" stroke="#46baff" stroke-width="2"/>
+    <path d="M8 12H1v10c0 9 7 13 16 13m27-23h7v10c0 9-7 13-16 13" fill="none" stroke="#36aef4" stroke-width="4" stroke-linecap="round"/>
+    <path d="m26 13 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z" fill="#80dcff"/>
+    <path d="M26 47v8m-11 4h22" stroke="#3b9df0" stroke-width="5" stroke-linecap="round"/>
+  </g>
+
+  <!-- Soft cast shadow and layered circular dock. -->
+  <ellipse cx="224" cy="365" rx="172" ry="30" fill="#030a16" fill-opacity=".68" filter="url(#softShadow)"/>
+  <path d="M66 337c0-24 70-44 157-44s157 20 157 44v20c0 26-70 47-157 47S66 383 66 357Z" fill="url(#platformSide)" stroke="#247ef0" stroke-width="3"/>
+  <ellipse cx="223" cy="337" rx="157" ry="42" fill="#d3edff" stroke="#327dff" stroke-width="7"/>
+  <ellipse cx="223" cy="334" rx="143" ry="32" fill="#172f67" stroke="#7ebfff" stroke-width="3"/>
+  <ellipse cx="223" cy="329" rx="132" ry="26" fill="url(#platformTop)"/>
+  <path d="M101 332c34 18 207 21 244-2" fill="none" stroke="#76ceff" stroke-opacity=".68" stroke-width="3"/>
+  <path d="M85 366c55 24 229 26 279 0" fill="none" stroke="#0a1c4b" stroke-width="4"/>
+  <path d="M198 394h48" stroke="#6ce2ff" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Main isometric data blocks. -->
+  <path d="m145 190 68-37 70 38-69 39Z" fill="url(#cubeTop)" stroke="#c1ecff" stroke-opacity=".65" stroke-width="2"/>
+  <path d="m145 190 69 40v82l-69-40Z" fill="url(#cubeLeft)" stroke="#62caff" stroke-opacity=".62" stroke-width="2"/>
+  <path d="m214 230 69-39v81l-69 40Z" fill="url(#cubeRight)" stroke="#56aaff" stroke-opacity=".55" stroke-width="2"/>
+  <path d="m160 193 51-27 51 28-51 29Z" fill="#0d2c70"/>
+  <path d="m159 200 45 26v53l-45-26Z" fill="url(#glass)"/>
+  <path d="m216 230 48-27v52l-48 28Z" fill="#2468c6"/>
+  <path d="m230 210 43-24 52 29-43 25Z" fill="#24b8d4" stroke="#83e7f7" stroke-opacity=".65" stroke-width="2"/>
+  <path d="m230 210 52 30v70l-52-29Z" fill="#087cba"/>
+  <path d="m282 240 43-25v68l-43 27Z" fill="#0a438f"/>
+
+  <!-- Glowing core assembled from small cubes. -->
+  <path d="m191 246 30-17 31 18-31 18Z" fill="#e7f7ff" stroke="#8edbff" stroke-width="2"/>
+  <path d="m191 246 30 19v34l-30-19Z" fill="#8acdf5" stroke="#d4f5ff" stroke-width="2"/>
+  <path d="m221 265 31-18v34l-31 18Z" fill="#4e9be2" stroke="#b8eaff" stroke-width="2"/>
+  <path d="m204 237 17-10 17 10-17 10Z" fill="#f3fbff"/>
+  <path d="m204 237 17 10v19l-17-10Z" fill="#a3daf7"/>
+  <path d="m221 247 17-10v19l-17 10Z" fill="#559ce2"/>
+  <path d="m257 275 19-11 20 12-20 11Z" fill="#1b57bd"/>
+  <path d="m257 275 19 12v23l-19-12Z" fill="#153e9d"/>
+  <path d="m276 287 20-11v23l-20 11Z" fill="#082d78"/>
+
+  <!-- Tiny satellite cubes and sound pulse. -->
+  <path d="m302 153 12-7 13 7-13 8Z" fill="#b7e7ff" stroke="#52baff" stroke-width="2"/>
+  <path d="m302 153 12 8v14l-12-7Z" fill="#3e92dd"/>
+  <path d="m314 161 13-8v14l-13 8Z" fill="#1459b3"/>
+  <path d="m130 324 9-5 10 6-10 6Z" fill="#45d0e9"/>
+  <path d="m139 331 10-6v11l-10 6Z" fill="#0866c8"/>
+  <path d="m130 324 9 7v11l-9-6Z" fill="#197ccf"/>
+  <path d="M38 363c8-13 17-13 25 0s17 13 25 0 17-13 25 0" fill="none" stroke="#33bfe7" stroke-opacity=".62" stroke-width="3" stroke-linecap="round"/>
+</svg>
