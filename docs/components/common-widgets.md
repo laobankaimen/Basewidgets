@@ -252,6 +252,7 @@ dialog->show();
 
 - 显隐由外部控制：`show()` / `open()` / `exec()` 打开，`hide()` 隐藏；`open()` 默认窗口模态且不阻塞调用栈。需要应用模态时使用 `setWindowModality(Qt::ApplicationModal)`。控件不会自行关闭。
 - 账号只在提交时去除两端空白，密码和验证码原样传递；`Credentials::remember` 只是“记住账号”的标志，是否持久化由应用决定。控件不保存、不记录、不打印密码。
+- 错误提示预留一行高度，出现、替换、清除及重试时不推动输入框或登录按钮。长文本单行省略，悬停提示、`error()` 和关联输入框的辅助描述保留完整内容。无错误时隐藏提示并保留占位。
 - `setBusy(true)` 禁用输入并显示“正在登录…”，仍允许 Esc/关闭取消；非空 `setError()` 结束 busy 并把错误关联到指定字段，`setError("")` 只清除错误、保留 busy；成功时 `loginSucceeded()` 清除密码后 `accept()`。
 - 首次 `setCaptchaVisible(true)` 请求验证码图片；重复设置及隐藏/重显保留图片和输入。点击验证码图片或调用 `refreshCaptcha()` 才清空输入并发 `captchaRefreshRequested()`，图片和校验值由应用生成。`setRememberVisible()` 同样保留勾选状态。
 - 右上角 ×、Escape 和 `close()` 都会正常结束对话框。

@@ -217,11 +217,14 @@ void LoginDialog::initUI()
     options->addWidget(m_reveal);
     m_formLayout->addLayout(options);
 
-    m_error = new QLabel(m_formPanel);
+    m_error = new ElidedLabel(m_formPanel);
     m_error->setObjectName("LoginDialogError");
     m_error->setTextFormat(Qt::PlainText);
-    m_error->setWordWrap(true);
-    m_error->setMinimumHeight(QFontMetrics(m_error->font()).height() + 2);
+    // 隐藏时仍保留同一行高度，避免校验或异步认证结果推动输入和按钮。
+    QSizePolicy errorPolicy = m_error->sizePolicy();
+    errorPolicy.setRetainSizeWhenHidden(true);
+    m_error->setSizePolicy(errorPolicy);
+    m_error->setFixedHeight(QFontMetrics(m_error->font()).lineSpacing() + 2);
     m_error->hide();
     m_formLayout->addWidget(m_error);
 
@@ -646,6 +649,9 @@ void LoginDialog::setError(const QString& message, Field field)
     m_errorText = message;
     if (m_error) {
         m_error->setText(message);
+        // Tooltip 使用转义后的富文本容器，错误中的 HTML 形状字符串仍按原文展示。
+        m_error->setToolTip(message.isEmpty() ? QString() : QStringLiteral("<qt>%1</qt>")
+            .arg(message.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br/>"))));
         m_error->setVisible(!message.isEmpty());
     }
     updateBannerVisibility();
@@ -748,7 +754,7 @@ void LoginDialog::changeEvent(QEvent* event)
     QDialog::changeEvent(event);
     if (event->type() == QEvent::FontChange) {
         updateColors();
-        if (m_error) m_error->setMinimumHeight(QFontMetrics(m_error->font()).height() + 2);
+        if (m_error) m_error->setFixedHeight(QFontMetrics(m_error->font()).lineSpacing() + 2);
         updateBannerVisibility();
     } else if (event->type() == QEvent::ScreenChangeInternal) {
         updateBrand();

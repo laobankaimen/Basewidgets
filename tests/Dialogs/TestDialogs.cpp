@@ -1,4 +1,5 @@
 #include "../support/TestSupport.h"
+#include <QTextDocument>
 
 class DialogsTests : public QObject {
     Q_OBJECT
@@ -61,6 +62,64 @@ private slots:
             }
             if(!capture.isEmpty()) { QDir().mkpath(capture); QVERIFY(gallery.save(capture+"/button-states-"+theme+".png")); }
         }
+    }
+    void loginErrorSlotKeepsFormGeometry_data()
+    {
+        QTest::addColumn<QString>("theme"); QTest::addColumn<int>("width");
+        QTest::addColumn<bool>("captcha"); QTest::addColumn<bool>("rtl");
+        for(const QString theme:{QString("light"),QString("dark"),QString("sg-blue")})
+            for(int width:{800,846})for(bool captcha:{false,true})for(bool rtl:{false,true})
+                QTest::newRow(qPrintable(QString("%1-%2-captcha%3-rtl%4").arg(theme).arg(width).arg(captcha).arg(rtl)))
+                    <<theme<<width<<captcha<<rtl;
+    }
+    void loginErrorSlotKeepsFormGeometry()
+    {
+        QFETCH(QString,theme); QFETCH(int,width); QFETCH(bool,captcha); QFETCH(bool,rtl);
+        auto* manager=StyleManagerAdapter::instance();
+        const QString previous=manager->currentTheme();
+        QVERIFY(manager->setCurrentTheme(theme)); QVERIFY(manager->updateTheme());
+        LoginDialog dialog; dialog.setAccount("admin"); dialog.setCaptchaVisible(captcha);
+        dialog.setLayoutDirection(rtl?Qt::RightToLeft:Qt::LeftToRight);
+        dialog.resize(width,499); dialog.show(); QTest::qWait(10);
+        // 首次显示会按屏幕工作区收回窗口，随后显式设置待测布局宽度。
+        dialog.resize(width,dialog.height()); QTest::qWait(10);
+        QCOMPARE(dialog.width(),width);
+        auto* error=dialog.findChild<QLabel*>("LoginDialogError"); QVERIFY(error);
+        QVERIFY(error->sizePolicy().retainSizeWhenHidden());
+        auto snapshot=[&] {
+            QList<QRect> geometry{dialog.geometry()};
+            for(const char* name:{"LoginDialogForm","LoginDialogAccount","LoginDialogPassword","LoginDialogCaptchaRow","LoginDialogSubmit"}) {
+                auto* widget=dialog.findChild<QWidget*>(name);
+                geometry.append(QRect(widget->mapTo(&dialog,QPoint()),widget->size()));
+            }
+            return geometry;
+        };
+        for(bool enlarged:{false,true}) {
+            if(enlarged) { QFont font=dialog.font(); font.setPointSizeF(font.pointSizeF()*1.25); dialog.setFont(font); QTest::qWait(10); }
+            const auto initial=snapshot(); const int slotHeight=error->height();
+            const QString capture=qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
+            int captureIndex=0;
+            if(!capture.isEmpty() && !enlarged && !captcha && !rtl) {
+                QVERIFY(QDir().mkpath(capture));
+                QVERIFY(dialog.grab().save(QString("%1/login-error-%2-%3-initial.png").arg(capture,theme).arg(width)));
+            }
+            for(const QString message:{QString("账号或密码错误"),QString("认证服务暂时不可用，请稍后重试。 ").repeated(20),QString("Failure <b>literal</b> & retry\n第二行"),QString()}) {
+                dialog.setError(message); QTest::qWait(1);
+                QCOMPARE(snapshot(),initial); QCOMPARE(error->height(),slotHeight);
+                QCOMPARE(error->isHidden(),message.isEmpty()); QCOMPARE(error->text(),message);
+                QCOMPARE(dialog.error(),message);
+                if(!capture.isEmpty() && !enlarged && !captcha && !rtl)
+                    QVERIFY(dialog.grab().save(QString("%1/login-error-%2-%3-%4.png").arg(capture,theme).arg(width).arg(captureIndex++)));
+                QCOMPARE(dialog.findChild<QLineEdit*>("LoginDialogPassword")->accessibleDescription(),message);
+                if(message.isEmpty())QVERIFY(error->toolTip().isEmpty());
+                else {QTextDocument tooltip;tooltip.setHtml(error->toolTip());QCOMPARE(tooltip.toPlainText(),message);}
+            }
+            dialog.setBusy(true); dialog.setError(QString()); QTest::qWait(1);
+            QVERIFY(dialog.isBusy()); QCOMPARE(snapshot(),initial);
+            dialog.setError("稍后重试"); dialog.reset(); QTest::qWait(1);
+            QCOMPARE(snapshot(),initial); QVERIFY(error->isHidden());
+        }
+        QVERIFY(manager->setCurrentTheme(previous)); QVERIFY(manager->updateTheme());
     }
     void loginEnterIsHandledOnce()
     {
