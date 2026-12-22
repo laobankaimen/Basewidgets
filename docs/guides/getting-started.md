@@ -79,3 +79,5 @@ target_link_libraries(YourApp PRIVATE BaseWidgets::BaseWidgets)
 ## 接下来
 
 [Demo 导览](demo.md) 提供所有页面的源码入口；[主题与资源](themes-and-resources.md) 说明自定义颜色和 SVG；各控件的业务数据约定从[文档首页](../README.md)进入。
+
+库行为可用 `UI_BUILD_TESTS=ON` 独立验证，具体命令见[安装与测试](installation.md#独立库测试)。组件目录示例用 `widgets_demo --catalog` 启动，Ctrl+K 可按类名或中文定位。

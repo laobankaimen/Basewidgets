@@ -30,6 +30,8 @@
 #include <basewidgets/Styles/QtAdvancedStylesheet.h>
 #include <basewidgets/Styles/acss_globals.h>
 #include <iostream>
+#include "SvgIconEngine_p.h"
+#include "ThemePalette_p.h"
 
 #include <QMap>
 #include <QXmlStreamReader>
@@ -55,197 +57,6 @@
 
 namespace acss
 {
-class CSVGIconEngine;
-Q_GLOBAL_STATIC(QSet<CSVGIconEngine*>, IconEngineInstances)
-Q_GLOBAL_STATIC(QMutex, IconEngineInstancesMutex)
-
-/**
- * SvgIcon engine that supports loading from memory buffer
- */
-class CSVGIconEngine : public QIconEngine
-{
-private:
-	QByteArray m_SvgTemplate;
-	QByteArray m_SvgContent; ///< memory buffer with SVG data load from file
-	QPointer<QtAdvancedStylesheet> m_AdvancedStyleheet;
-
-public:
-	/**
-	 * Creates an icon engine with the given SVG content an assigned
-	 * AndvancedStylesheet object
-	 */
-	explicit CSVGIconEngine(const QByteArray &SvgContent, QtAdvancedStylesheet* Styleeheet)
-		: m_SvgTemplate(SvgContent),
-		  m_AdvancedStyleheet(Styleeheet)
-	{
-		update();
-		QMutexLocker Locker(IconEngineInstancesMutex());
-		IconEngineInstances->insert(this);
-	}
-
-	/**
-	 * Removes itself from the set of instances
-	 */
-	virtual ~CSVGIconEngine()
-	{
-		if (!IconEngineInstances.isDestroyed())
-		{
-			QMutexLocker Locker(IconEngineInstancesMutex());
-			IconEngineInstances->remove(this);
-		}
-	}
-
-	/**
-	 * Update the SVG content with the current theme icon colors
-	 */
-	void update()
-	{
-		m_SvgContent = m_SvgTemplate;
-		if (m_AdvancedStyleheet) m_AdvancedStyleheet->replaceSvgColors(m_SvgContent);
-	}
-
-	/**
-	 * Calls update for all Icon engine instances
-	 */
-	static void updateAllIcons()
-	{
-		if (IconEngineInstances.isDestroyed())
-		{
-			return;
-		}
-
-		QMutexLocker Locker(IconEngineInstancesMutex());
-		for (auto Engine : *IconEngineInstances)
-		{
-			Engine->update();
-		}
-	}
-
-	virtual void paint(QPainter *painter, const QRect &rect, QIcon::Mode mode,
-	    QIcon::State state) override
-	{
-		Q_UNUSED(state);
-		QSvgRenderer renderer(m_SvgContent);
-		if (!renderer.isValid() || rect.isEmpty()) return;
-		const QSizeF intrinsic = renderer.viewBoxF().size();
-		const QSizeF fitted = intrinsic.isEmpty() ? QSizeF(rect.size()) : intrinsic.scaled(rect.size(), Qt::KeepAspectRatio);
-		const QRectF target(QPointF(rect.x()+(rect.width()-fitted.width())/2., rect.y()+(rect.height()-fitted.height())/2.), fitted);
-		painter->save();
-		if (mode == QIcon::Disabled) painter->setOpacity(painter->opacity()*.45);
-		renderer.render(painter, target);
-		painter->restore();
-	}
-
-	virtual QIconEngine* clone() const override
-	{
-		return new CSVGIconEngine(m_SvgTemplate, m_AdvancedStyleheet);
-	}
-
-	virtual QPixmap pixmap(const QSize &size, QIcon::Mode mode,
-	    QIcon::State state) override
-	{
-		// This function is necessary to create an EMPTY pixmap. It's called always
-		// before paint()
-		QImage img(size, QImage::Format_ARGB32);
-		img.fill(qRgba(0, 0, 0, 0));
-		QPixmap pix = QPixmap::fromImage(img, Qt::NoFormatConversion);
-		{
-			QPainter painter(&pix);
-			QRect r(QPoint(0.0, 0.0), size);
-			this->paint(&painter, r, mode, state);
-		}
-		return pix;
-	}
-};
-
-
-/**
- * Groups the data the build a parsed palette color entry
- */
-struct PaletteColorEntry
-{
-	QPalette::ColorGroup Group;
-	QPalette::ColorRole Role;
-	QString ColorVariable;
-
-	PaletteColorEntry(QPalette::ColorGroup group = QPalette::Active,
-		QPalette::ColorRole role = QPalette::NoRole,
-		const QString& variable = QString())
-		: Group(group), Role(role), ColorVariable(variable) {}
-
-	bool isValid() const
-	{
-		return !ColorVariable.isEmpty() && Role != QPalette::NoRole;
-	}
-};
-
-/**
- * Converts a color role string into a color role enum
- */
-static QPalette::ColorRole colorRoleFromString(const QString& Text)
-{
-	static QMap<QString, QPalette::ColorRole> ColorRoleMap =
-		{{"WindowText", QPalette::WindowText},
-		 {"Button", QPalette::Button},
-		 {"Light", QPalette::Light},
-		 {"Midlight", QPalette::Midlight},
-		 {"Dark", QPalette::Dark},
-		 {"Mid", QPalette::Mid},
-		 {"Text", QPalette::Text},
-		 {"BrightText", QPalette::BrightText},
-		 {"ButtonTextd", QPalette::ButtonText},
-		 {"Base", QPalette::Base},
-		 {"Window", QPalette::Window},
-		 {"Shadow", QPalette::Shadow},
-		 {"Highlight", QPalette::Highlight},
-		 {"HighlightedText", QPalette::HighlightedText},
-		 {"Link", QPalette::Link},
-		 {"LinkVisited", QPalette::LinkVisited},
-		 {"AlternateBase", QPalette::AlternateBase},
-         {"NoRole", QPalette::NoRole},
-         {"ToolTipBase", QPalette::ToolTipBase},
-         {"ToolTipText", QPalette::ToolTipText},
-#if QT_VERSION >= 0x050C00
-         {"PlaceholderText", QPalette::PlaceholderText}
-#endif
-	};
-
-	return ColorRoleMap.value(Text, QPalette::NoRole);
-}
-
-
-template <class Key, class T>
-static void insertIntoMap(QMap<Key, T>& Map, const QMap<Key, T> &map)
-{
-#if QT_VERSION >= 0x050F00
-    Map.insert(map);
-#else
-    for (auto itc = map.constBegin(); itc != map.constEnd(); ++itc)
-    {
-        Map.insert(itc.key(), itc.value());
-    }
-#endif
-}
-
-
-/**
- * Returns the color group string for a given QPalette::ColorGroup
- */
-static QString colorGroupString(QPalette::ColorGroup ColorGroup)
-{
-	switch (ColorGroup)
-	{
-	case QPalette::Active: return "active";
-	case QPalette::Disabled: return "disabled";
-	case QPalette::Inactive: return "inactive";
-	default:
-		return QString();
-	}
-
-	return QString();
-}
-
-
 /**
  * Private data class of CAdvancedStylesheet class (pimpl)
  */
@@ -664,7 +475,7 @@ QIcon QtAdvancedStylesheet::loadThemeAwareSvgIcon(const QString& filename)
     }
     QFile file(resolved);
     if (!file.open(QIODevice::ReadOnly)) return QIcon();
-    return QIcon(new CSVGIconEngine(file.readAll(), this));
+    return createSvgIcon(file.readAll(), this);
 }
 
 
@@ -837,7 +648,7 @@ bool QtAdvancedStylesheet::updateTheme()
     // application directories or regenerate the same SVGs on every theme switch.
     const bool resourcesReady = d->StylesDir.startsWith(":/") || generateResources();
     d->IconColorReplaceList.clear();
-    CSVGIconEngine::updateAllIcons();
+    updateSvgIcons();
     emit themeChanged();
     emit stylesheetChanged(); // legacy notification, no stylesheet processing
     return resourcesReady;

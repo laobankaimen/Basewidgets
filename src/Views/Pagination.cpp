@@ -9,6 +9,7 @@
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QPalette>
+#include <QPointer>
 #include <QResizeEvent>
 #include <QSignalBlocker>
 
@@ -316,8 +317,10 @@ void Pagination::setPageCount(int count)
     m_currentPage = target;
     updateState();
     rebuild();
+    QPointer<Pagination> guard(this);
     emit pageCountChanged(m_pageCount);
-    if (pageChanged) emit currentPageChanged(m_currentPage);
+    // 回调可能销毁控件或设置新页码，后者已经自行通知。
+    if (guard && pageChanged && m_currentPage == target) emit currentPageChanged(target);
 }
 
 void Pagination::setPageSize(int size)

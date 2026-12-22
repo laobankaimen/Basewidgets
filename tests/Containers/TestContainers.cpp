@@ -1,0 +1,265 @@
+#include "../support/TestSupport.h"
+
+class ContainersTests : public QObject {
+    Q_OBJECT
+    QTemporaryDir output;
+private slots:
+    void wideGridDoesNotKeepSingleColumnScrollHeight()
+    {
+        QScrollArea scroll; scroll.setWidgetResizable(true);
+        auto* content=new QWidget; auto* grid=new ResponsiveGridLayout(content,200,2);
+        for(int i=0;i<2;++i) {auto* item=new QWidget(content);item->setMinimumSize(200,80);grid->addWidget(item);}
+        scroll.setWidget(content);scroll.resize(500,140);scroll.show();QTest::qWait(20);
+        QCOMPARE(grid->heightForWidth(scroll.viewport()->width()),104);
+        QCOMPARE(scroll.verticalScrollBar()->maximum(),0);
+        scroll.resize(240,140);QTest::qWait(20);
+        QVERIFY(scroll.verticalScrollBar()->maximum()>0);
+    }
+
+    void initTestCase()
+    {
+        // Access tokens before lazy manager initialization: must not recurse.
+        QVERIFY(ThemeTokens::instance()->primary().isValid());
+        // Validate the actual consumer path: the library supplies its own themes.
+        StyleManagerAdapter::initialize(QString(), "themes", "light");
+        QCOMPARE(StyleManagerAdapter::instance()->currentTheme(), QString("light"));
+        QVERIFY(qobject_cast<NativeStyle*>(qApp->style()));
+        QVERIFY(qApp->styleSheet().isEmpty());
+        StyleManagerAdapter::instance()->setOutputDirPath(output.path());
+    }
+    void gridMeasuresOnlyVisibleItems()
+    {
+        QWidget host;
+        auto* grid = new ResponsiveGridLayout(&host, 200, 2);
+        QWidget first, second;
+        first.setMinimumSize(200, 40);
+        second.setMinimumSize(200, 40);
+        grid->addWidget(&first);
+        grid->addWidget(&second);
+        QCOMPARE(grid->sizeHint(), QSize(436, 64));
+        QCOMPARE(grid->minimumSize(), QSize(224, 64));
+        QCOMPARE(grid->heightForWidth(224), 116);
+        second.hide();
+        QCOMPARE(grid->sizeHint(), QSize(224, 64));
+        first.hide();
+        QCOMPARE(grid->sizeHint(), QSize(24, 24));
+    }
+
+    void toastStacksAndDismisses()
+    {
+        QWidget host; host.resize(800,600); host.show(); QApplication::processEvents();
+        QPointer<Toast> first=Toast::show(&host,"保存成功。",FeedbackTone::Success,100000);
+        QVERIFY(first); QVERIFY(first->isVisible());
+        QCOMPARE(first->message(),QString("保存成功。"));
+        QVERIFY(first->findChild<QWidget*>("ToastClose"));
+        QVERIFY(!first->findChild<QGraphicsOpacityEffect*>()); // 自绘页面上不做透明度动画。
+        QVERIFY(first->geometry().bottom()<=host.height());
+        QPointer<Toast> second=Toast::show(&host,"第二条提示。",FeedbackTone::Warning,100000);
+        QVERIFY(second->isVisible());
+        QVERIFY(first->y()<second->y()); // 新提示在底部，旧提示向上堆叠。
+        const QString capture=qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
+        if(!capture.isEmpty())host.grab().save(capture+"/toast-stack.png");
+        QCOMPARE(second->findChild<QWidget*>("ToastClose")->isVisible(),true);
+        second->setDismissible(false);
+        QVERIFY(!second->findChild<QWidget*>("ToastClose")->isVisible());
+        second->setDismissible(true);
+        QSignalSpy dismissed(second,&Toast::dismissed);
+        second->dismiss(); QCOMPARE(dismissed.count(),1);
+        QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+        QVERIFY(second.isNull());
+        QVERIFY(first->isVisible());
+        first->setMessage("<b>Literal</b>"); QCOMPARE(first->message(),QString("<b>Literal</b>"));
+        QPointer<Toast> quick=Toast::show(&host,"短提示。",FeedbackTone::Info,1);
+        QTRY_VERIFY(!quick || !quick->isVisible());
+        QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+        QTRY_VERIFY(quick.isNull());
+        Toast* permanent=Toast::show(&host,"不自动关闭。",FeedbackTone::Danger,0);
+        QTest::qWait(20); QVERIFY(permanent->isVisible());
+        permanent->dismiss();
+        QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
+        host.hide();
+    }
+    void toastFitsSmallHostsAndSupportsKeyboardActions()
+    {
+        QWidget host; host.resize(400, 240);
+        auto* entry = new QLineEdit(&host); entry->setGeometry(20, 0, 150, 30);
+        host.show(); host.activateWindow(); entry->setFocus(); QApplication::processEvents();
+        QList<QPointer<Toast>> notices;
+        int dismissed = 0;
+        for (int i = 0; i < 6; ++i) {
+            auto* toast = Toast::show(&host, QString("通知 Notice %1").arg(i), FeedbackTone::Info, 0);
+            QVERIFY(toast);
+            connect(toast, &Toast::dismissed, &host, [&dismissed] { ++dismissed; });
+            notices.append(toast);
+        }
+        QVERIFY(entry->hasFocus());
+        QCOMPARE(dismissed, 3);
+        QList<Toast*> visible;
+        for (const auto& toast : notices) if (toast && toast->isVisible()) visible.append(toast);
+        QCOMPARE(visible.size(), 3);
+        QCOMPARE(visible.last(), notices.last().data());
+        for (int i = 0; i < visible.size(); ++i) {
+            QVERIFY(host.rect().contains(visible[i]->geometry()));
+            for (int j = i + 1; j < visible.size(); ++j)
+                QVERIFY(!visible[i]->geometry().intersects(visible[j]->geometry()));
+        }
+        host.resize(280, 160); QApplication::processEvents();
+        int remaining = 0;
+        for (const auto& toast : notices) if (toast && toast->isVisible()) {
+            ++remaining; QVERIFY(host.rect().contains(toast->geometry()));
+        }
+        QCOMPARE(remaining, 2);
+        auto* last = notices.last().data(); QVERIFY(last);
+        last->setActionText("撤销 Undo"); last->setDismissOnAction(false);
+        auto* action = last->findChild<QPushButton*>("ToastAction");
+        auto* close = last->findChild<QAbstractButton*>("ToastClose");
+        QVERIFY(action && close);
+        auto* message = last->findChild<QLabel*>("ToastMessage"); QVERIFY(message);
+        QVERIFY(message->geometry().bottom() < action->geometry().top());
+        QVERIFY(last->rect().contains(action->geometry()));
+        QVERIFY(last->rect().contains(close->geometry()));
+        QSignalSpy actions(last, &Toast::actionTriggered);
+        for (int step = 0; step < 4 && !action->hasFocus(); ++step)
+            QTest::keyClick(QApplication::focusWidget(), Qt::Key_Tab);
+        QVERIFY(action->hasFocus());
+        QCursor::setPos(host.mapToGlobal(QPoint(0, 0)));
+        last->setDuration(1);
+        QTest::qWait(180); QVERIFY(last->isVisible()); // 焦点停留时倒计时暂停。
+        QTest::keyClick(action, Qt::Key_Space); QCOMPARE(actions.count(), 1);
+        QVERIFY(last->isVisible());
+        QTest::keyClick(action, Qt::Key_Tab); QVERIFY(close->hasFocus());
+        QTest::keyClick(close, Qt::Key_Space); QVERIFY(last->isHidden());
+    }
+    void toastLongMessagesNestedHostsAndCallbackTeardown()
+    {
+        QWidget host; host.resize(400, 240); host.show();
+        QWidget nested(&host); nested.setGeometry(0, 0, 200, 160); nested.show();
+        Toast* inner = Toast::show(&nested, "嵌套宿主", FeedbackTone::Info, 0);
+        const QRect innerRect = inner->geometry();
+        QPointer<Toast> outer = Toast::show(&host, QString("很长的通知 Long message ").repeated(50), FeedbackTone::Warning, 0);
+        QVERIFY(outer && outer->isVisible());
+        QVERIFY(host.rect().contains(outer->geometry()));
+        QCOMPARE(inner->geometry(), innerRect);
+        auto* label = outer->findChild<QLabel*>("ToastMessage"); QVERIFY(label);
+        QCOMPARE(label->toolTip(), outer->message());
+        outer->setMessage("短通知"); QVERIFY(label->toolTip().isEmpty());
+        outer->setActionText("关闭宿主");
+        auto* button = outer->findChild<QPushButton*>("ToastAction"); QVERIFY(button);
+        connect(outer, &Toast::actionTriggered, outer, [outer] { delete outer.data(); });
+        button->click(); QVERIFY(outer.isNull());
+
+        QPointer<QWidget> transient = new QWidget;
+        transient->resize(400, 240); transient->show();
+        auto* toast = Toast::show(transient, "关闭时销毁宿主", FeedbackTone::Info, 0);
+        connect(toast, &Toast::dismissed, transient, [transient] { delete transient.data(); });
+        toast->dismiss(); QVERIFY(transient.isNull());
+    }
+    void feedbackActionsAndWrapping()
+    {
+        MessageBanner banner; banner.setTitle("Import result"); banner.setMessage(QString("Recorded data needs verification. ").repeated(18));
+        banner.setActionText("Review"); banner.setTone(FeedbackTone::Warning); banner.resize(350,banner.heightForWidth(350)); banner.show();
+        QSignalSpy action(&banner,&MessageBanner::actionRequested), dismissed(&banner,&MessageBanner::dismissed);
+        auto* button=banner.findChild<PushButton*>("MessageBannerAction"); QVERIFY(button);
+        button->click(); QCOMPARE(action.count(),1); QVERIFY(banner.isVisible());
+        banner.setDismissible(false); banner.dismiss(); QCOMPARE(dismissed.count(),0); QVERIFY(banner.isVisible());
+        banner.setDismissible(true); banner.findChild<QAbstractButton*>("MessageBannerClose")->click();
+        QCOMPARE(dismissed.count(),1); QVERIFY(banner.isHidden()); banner.dismiss(); QCOMPARE(dismissed.count(),1); banner.show();
+        QVERIFY(banner.heightForWidth(300)>banner.heightForWidth(600));
+        banner.setActionText(""); QVERIFY(button->isHidden());
+        banner.setMessage("<b>Literal text</b>"); QCOMPARE(banner.message(),QString("<b>Literal text</b>"));
+        for(auto* label:banner.findChildren<QLabel*>())QCOMPARE(label->textFormat(),Qt::PlainText);
+        EmptyState empty; empty.setTitle("No matching recordings"); empty.setDescription("Clear filters to see all recordings.");
+        empty.setActionText("Clear filters"); empty.setSecondaryActionText("Choose folder"); empty.resize(330,300); empty.show();
+        QSignalSpy primary(&empty,&EmptyState::actionRequested), secondary(&empty,&EmptyState::secondaryActionRequested);
+        empty.findChild<PushButton*>("EmptyStateAction")->click(); empty.findChild<PushButton*>("EmptyStateSecondaryAction")->click();
+        QCOMPARE(primary.count(),1); QCOMPARE(secondary.count(),1); QVERIFY(empty.isVisible());
+        empty.setEnabled(false); empty.findChild<PushButton*>("EmptyStateAction")->click(); QCOMPARE(primary.count(),1);
+        empty.setEnabled(true); QPixmap icon(40,20); icon.fill(Qt::blue); empty.setIcon(QIcon(icon)); QVERIFY(!empty.icon().isNull());
+        empty.setIcon(QIcon()); QVERIFY(empty.icon().isNull()); empty.setSecondaryActionText("");
+        QVERIFY(empty.findChild<PushButton*>("EmptyStateSecondaryAction")->isHidden());
+    }
+    void collapsibleSectionRetainsValuesAndFocus()
+    {
+        CollapsibleSection section("高级参数"); auto* input=new LineEdit("keep",section.contentWidget()); section.contentLayout()->addWidget(input);
+        section.resize(320,150); section.show(); section.activateWindow(); input->setFocus(); QTest::qWait(20);
+        auto* header=section.findChild<ToolButton*>("CollapsibleSectionHeader"); QVERIFY(header); QVERIFY(section.isExpanded());
+        const int expandedHeight=section.sizeHint().height(); QSignalSpy toggles(&section,&CollapsibleSection::expandedChanged);
+        section.setExpanded(false); QCOMPARE(toggles.count(),1); QVERIFY(section.contentWidget()->isHidden()); QVERIFY(header->hasFocus());
+        QCOMPARE(input->text(),QString("keep")); QVERIFY(section.sizeHint().height()<expandedHeight);
+        section.setExpanded(false); QCOMPARE(toggles.count(),1); QTest::keyClick(header,Qt::Key_Return);
+        QVERIFY(section.isExpanded()); QVERIFY(!section.contentWidget()->isHidden()); QCOMPARE(input->text(),QString("keep"));
+        QTest::keyClick(header,Qt::Key_Space); QVERIFY(!section.isExpanded());
+        section.setLayoutDirection(Qt::RightToLeft); QCOMPARE(header->arrowType(),Qt::LeftArrow);
+        section.setEnabled(false); QTest::keyClick(header,Qt::Key_Return); QVERIFY(!section.isExpanded());
+        section.setEnabled(true); section.setExpanded(true); QCOMPARE(header->arrowType(),Qt::DownArrow);
+        section.setTitle(QString("长标题与连接详情").repeated(30)); section.resize(240,180); QApplication::processEvents();
+        QCOMPARE(section.width(),240); QCOMPARE(header->toolTip(),section.title()); QVERIFY(!render(section).isNull());
+    }
+    void responsiveCards()
+    {
+        QScrollArea area; area.setWidgetResizable(true);
+        auto* content = new QWidget;
+        auto* grid = new ResponsiveGridLayout(content,260,2);
+        for (int i=0;i<4;++i) {
+            auto* card = new QGroupBox(QString("Card %1").arg(i));
+            auto* layout = new QVBoxLayout(card);
+            auto* text = new QLabel("A wrapping paragraph demonstrates height-for-width when cards change columns.");
+            text->setWordWrap(true); layout->addWidget(text);
+            grid->addWidget(card);
+        }
+        area.setWidget(content); area.resize(900,500); area.show(); QTest::qWait(30);
+        QVERIFY(grid->itemAt(0)->geometry().x() < grid->itemAt(1)->geometry().x());
+        QCOMPARE(grid->itemAt(0)->geometry().y(),grid->itemAt(1)->geometry().y());
+        area.resize(420,500); QTest::qWait(30);
+        QVERIFY(grid->itemAt(0)->geometry().bottom() < grid->itemAt(1)->geometry().top());
+        for (int i=0;i<grid->count();++i) QVERIFY(content->rect().contains(grid->itemAt(i)->geometry()));
+        area.resize(900,500); content->setLayoutDirection(Qt::RightToLeft); QTest::qWait(30);
+        QVERIFY(grid->itemAt(0)->geometry().x() > grid->itemAt(1)->geometry().x());
+    }
+    void tabHoverIsOptIn()
+    {
+        TabWidget tabs; tabs.addTab(new QWidget,"First"); tabs.addTab(new QWidget,"Second");
+        tabs.show();
+        auto* bar=tabs.findChild<QTabBar*>(); QVERIFY(bar); QVERIFY(!tabs.hoverEffectEnabled());
+        QStyleOptionTab option; option.initFrom(bar); option.text="Second";
+        option.rect=QRect(0,0,140,40); option.shape=QTabBar::RoundedNorth; option.state=QStyle::State_Enabled;
+        auto paint=[&] {
+            QImage image(140,40,QImage::Format_ARGB32_Premultiplied); image.fill(option.palette.color(QPalette::Window));
+            QPainter painter(&image); bar->style()->drawControl(QStyle::CE_TabBarTab,&option,&painter,bar); return image;
+        };
+        const QImage idle=paint(); option.state|=QStyle::State_MouseOver;
+        QCOMPARE(paint(),idle);
+        tabs.setHoverEffectEnabled(true); QVERIFY(tabs.hoverEffectEnabled()); QVERIFY(paint()!=idle);
+        tabs.setHoverEffectEnabled(false); option.state|=QStyle::State_Selected; QVERIFY(paint()!=idle);
+    }
+    void containerFramesDoNotHoverByDefault()
+    {
+        auto* manager=StyleManagerAdapter::instance();
+        TabWidget tabs; QGroupBox group; QFrame frame; QLineEdit input;
+        for(const QString theme:{QString("dark"),QString("light")}) {
+            QVERIFY(manager->setCurrentTheme(theme)); QVERIFY(manager->updateTheme());
+            for(const auto pair:{qMakePair(static_cast<QWidget*>(&tabs),QStyle::PE_FrameTabWidget),
+                                 qMakePair(static_cast<QWidget*>(&group),QStyle::PE_FrameGroupBox),
+                                 qMakePair(static_cast<QWidget*>(&frame),QStyle::PE_Frame)}) {
+                QStyleOptionFrame option; option.initFrom(pair.first); option.rect=QRect(0,0,180,90); option.state=QStyle::State_Enabled;
+                auto paint=[&] {
+                    QImage image(option.rect.size(),QImage::Format_ARGB32_Premultiplied); image.fill(option.palette.window().color());
+                    QPainter painter(&image); qApp->style()->drawPrimitive(pair.second,&option,&painter,pair.first); return image;
+                };
+                pair.first->setProperty("bwFrameHoverEnabled",false);
+                const auto idle=paint(); option.state|=QStyle::State_MouseOver; QCOMPARE(paint(),idle);
+                pair.first->setProperty("bwFrameHoverEnabled",true); QVERIFY(paint()!=idle);
+                pair.first->setProperty("bwFrameHoverEnabled",false);
+                option.state=QStyle::State_Enabled|QStyle::State_HasFocus|QStyle::State_KeyboardFocusChange; QVERIFY(paint()!=idle);
+            }
+            QStyleOptionFrame option; option.initFrom(&input); option.rect=QRect(0,0,180,36); option.lineWidth=1; option.state=QStyle::State_Enabled;
+            auto inputPaint=[&] { QImage image(option.rect.size(),QImage::Format_ARGB32_Premultiplied); image.fill(Qt::transparent); QPainter painter(&image); qApp->style()->drawPrimitive(QStyle::PE_PanelLineEdit,&option,&painter,&input); return image; };
+            const auto idle=inputPaint(); option.state|=QStyle::State_MouseOver; QVERIFY(inputPaint()!=idle);
+        }
+        QVERIFY(!tabs.contentHoverEffectEnabled()); tabs.setContentHoverEffectEnabled(true); QVERIFY(tabs.contentHoverEffectEnabled());
+        QVERIFY(!tabs.hoverEffectEnabled()); tabs.setContentHoverEffectEnabled(false); QVERIFY(!tabs.contentHoverEffectEnabled());
+    }
+
+};
+int runContainersTests() { ContainersTests checks; char name[]="basewidgets.Containers"; char* args[]={name,nullptr}; return QTest::qExec(&checks,1,args); }
+#include "TestContainers.moc"

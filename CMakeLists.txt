@@ -11,6 +11,7 @@ set(CMAKE_AUTOUIC ON)
 
 # Options
 option(UI_BUILD_EXAMPLES "Build Qt Advanced UI examples" ON)
+option(UI_BUILD_TESTS "Build standalone library tests (requires Qt Test)" OFF)
 option(UI_DEMO_CHECKS "Enable widgets_demo --verify (requires Qt Test)" OFF)
 option(UI_ENABLE_PLUGIN_RELEASE "Enable legacy plugin release workflow" OFF)
 option(UI_ENABLE_CPACK "Enable CPack packaging targets" ON)
@@ -56,6 +57,10 @@ include(resources/resources)
 
 # Subdirectories
 add_subdirectory(src)
+if(UI_BUILD_TESTS OR UI_DEMO_CHECKS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
 if(UI_BUILD_EXAMPLES)
     add_subdirectory(examples)
 endif()
@@ -69,6 +74,14 @@ if(UI_BUILD_EXAMPLES AND UI_DEMO_CHECKS)
     enable_testing()
     add_test(NAME widgets_behavior COMMAND widgets_demo --verify)
     set_tests_properties(widgets_behavior PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+if(UI_BUILD_TESTS OR UI_DEMO_CHECKS)
+    if(UI_BUILD_EXAMPLES)
+        foreach(mode catalog workspace)
+            add_test(NAME demo_${mode} COMMAND widgets_demo --${mode} --smoke-test)
+            set_tests_properties(demo_${mode} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        endforeach()
+    endif()
     if(NOT UI_ENABLE_PLUGIN_RELEASE AND NOT CMAKE_CROSSCOMPILING)
         add_test(NAME package_consumer
             COMMAND ${CMAKE_COMMAND}

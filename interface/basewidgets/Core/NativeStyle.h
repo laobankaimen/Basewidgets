@@ -2,6 +2,7 @@
 #define BASEWIDGETS_NATIVESTYLE_H
 
 #include <QProxyStyle>
+#include <basewidgets/Core/StyleMetrics.h>
 #include <basewidgets/QtAdvancedUIExport.h>
 
 namespace basewidgets {
@@ -18,6 +19,10 @@ class ACSS_UI_EXPORT NativeStyle : public QProxyStyle
     Q_OBJECT
 public:
     NativeStyle();
+    explicit NativeStyle(StyleMetrics::Density density);
+    StyleMetrics metrics() const;
+    QRect subElementRect(SubElement element, const QStyleOption* option,
+                         const QWidget* widget = nullptr) const override;
     using QProxyStyle::polish;
     void polish(QWidget* widget) override;
     void unpolish(QWidget* widget) override;

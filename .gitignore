@@ -10,3 +10,6 @@ CMakeSettings.json
 log
 .cmake
 /cmake/publish/
+
+# Keep the CI workflow even though build artifacts use a broad prefix rule.
+!/.github/workflows/build.yml

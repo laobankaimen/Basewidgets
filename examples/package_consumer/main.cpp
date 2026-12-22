@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <basewidgets/Core/NativeStyle.h>
 #include <QVBoxLayout>
 #include <QWidget>
 #include <basewidgets/Core/StyleManagerAdapter.h>
@@ -14,7 +15,10 @@ int main(int argc, char* argv[])
     basewidgets::StyleManagerAdapter::EnableHighDpi();
 
     QApplication app(argc, argv);
+    app.setStyle(new basewidgets::NativeStyle(basewidgets::StyleMetrics::Density::Compact));
     basewidgets::StyleManagerAdapter::initialize();
+    auto* style = qobject_cast<basewidgets::NativeStyle*>(app.style());
+    if (!style || style->metrics().density != basewidgets::StyleMetrics::Density::Compact) return 6;
 
     if (app.arguments().contains(QStringLiteral("--verify"))) {
         auto* manager = basewidgets::StyleManagerAdapter::instance();

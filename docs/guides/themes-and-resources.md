@@ -24,6 +24,30 @@ QObject::connect(basewidgets::ThemeTokens::instance(),
 
 内置 `dark`、`light`、`ocean`、`sg-blue` 四套配色：炭灰、浅灰、深海蓝灰与数据管理蓝。默认项由 `assets/styles/themes/themes.json` 的 `default_theme` 决定，demo 可用 `--theme sg-blue` 选择。配色不控制布局；居中标题使用[标题栏接口](../components/title-bar.md)。
 
+## 控件密度与字体
+
+默认初始化沿用 `Normal`。如需紧凑或宽松布局，在创建 QApplication 后、初始化主题和创建控件前选择一次密度。QApplication 接管样式对象，之后切换配色会保留密度。
+
+```cpp
+#include <QApplication>
+#include <basewidgets/Core/NativeStyle.h>
+#include <basewidgets/Core/StyleManagerAdapter.h>
+
+using namespace basewidgets;
+QApplication::setStyle(new NativeStyle(StyleMetrics::Density::Compact));
+StyleManagerAdapter::initialize();
+```
+
+| Density | 默认布局间距 | 输入、按钮最小高度 | 表格默认行高 |
+|---|---|---|---|
+| Compact | 6 | 字体高度 + 8 | 字体高度 + 4 |
+| Normal | 8 | 字体高度 + 12 | 字体高度 + 8 |
+| Comfortable | 10 | 字体高度 + 16 | 字体高度 + 12 |
+
+以上为逻辑像素基准，Qt 基础样式和控件自身的最小尺寸仍可要求更大的空间。显式布局间距、指定行高与组件专用尺寸仍由调用方或组件控制。`NativeStyle::metrics()` 返回当前度量，可使用 `gap()`、`inset()`、`controlHeight(fontMetrics)`。
+
+`StyleMetrics::font(base, role)` 保留字体族及像素或点数单位。`TextRole` 包括展示标题 Display、页面标题 Heading、分组标题 SectionTitle、正文 Body 和辅助说明 Caption。分组标题和横向表头使用 SectionTitle。
+
 ## 明暗配色与文字层级
 
 自绘表面从 `bg0/bg1/bg2/bgCtrl` 取色；正文、辅助、占位和禁用文字分别使用 `textPrimary/textSecondary/textPlaceholder/textDisabled`。选区用 `QPalette::Highlight` 和 `HighlightedText` 配对，实心按钮用 `BrightText` 与按钮底色配对。

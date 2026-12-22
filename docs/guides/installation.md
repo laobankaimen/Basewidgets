@@ -87,3 +87,18 @@ QT_QPA_PLATFORM=offscreen ./build/bin/widgets_demo --smoke-test
 ```
 
 `--verify` 检查控件行为，`--smoke-test` 遍历主题和页面；设置 `BW_NATIVE_CAPTURE_DIR=/path/to/captures` 可导出截图。CTest 还会安装 Runtime + Development，再补装 Assets，分别编译、链接并运行安装消费示例，检查公开 API 和内嵌主题（非交叉编译、非 legacy 发布模式）。Windows 多配置路径使用 `bin/<Config>/`，CTest 加 `-C <Config>`。offscreen 不证明系统拖动、任务栏、真实多屏和显示驱动行为已通过目标平台验收。
+
+## 独立库测试
+
+`UI_BUILD_TESTS` 默认 OFF，开启时需要 Qt Test，可关闭 demo。旧 `UI_DEMO_CHECKS=ON` 和 `widgets_demo --verify` 保留，仍覆盖库行为及页面接线。仅开 `UI_BUILD_TESTS` 时不会编译 demo 页面，库目标不链接 Qt Test。
+
+```bash
+cmake -S . -B build-tests -DUI_BUILD_EXAMPLES=OFF -DUI_BUILD_TESTS=ON
+cmake --build build-tests --parallel 4
+(cd build-tests && ctest -N && ctest --output-on-failure)
+./build-tests/bin/basewidgets_tests Views Containers
+```
+
+独立 runner 无参数执行全部库套件，指定 Core、Inputs、Containers、Dialogs、Views、Charts、Gauges、Acoustics 可筛选，未知名称返回 2，行为失败返回 1。启用示例与任一测试开关时，CTest 增加目录与工作区冒烟。非交叉编译且关闭旧插件发布流程时，还验证安装 consumer。
+
+公开包继续使用 `BaseWidgets::BaseWidgets` 单个共享库。内部源清单按模块分类，声学图表和信号质量仪表保留对 Acoustics 的实现依赖。本次没有新增必选模块或更改第三方 QCustomPlot。

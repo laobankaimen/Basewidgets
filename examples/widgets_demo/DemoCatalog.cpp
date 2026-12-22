@@ -1,0 +1,105 @@
+#include "DemoCatalog.h"
+#include "DemoWindow.h"
+#include "pages/CompositePage.h"
+#include <basewidgets/Containers/TabWidget.h>
+#include <basewidgets/Core/CustomTitleBar.h>
+#include <QScrollArea>
+#include <QPointer>
+#include <QTimer>
+#include <QDialog>
+#include <QListWidget>
+#include <QLabel>
+#include <QVBoxLayout>
+#include <algorithm>
+namespace widgets_demo {
+const QVector<CatalogEntry>& demoCatalog() {
+    static const QVector<CatalogEntry> entries={
+        {"LoginDialog","登录",{"验证码"},{DemoPage::Common,DemoPage::CommonWidgetsSub,"CommonDemoLoginOpen"}},
+        {"Toast","轻提示",{},{DemoPage::Common,DemoPage::CommonWidgetsSub,"CommonDemoToastSuccess"}},
+        {"SearchableComboBox","测站",{},{DemoPage::Basic,DemoPage::InputsSub,"DemoStationCombo"}},
+        {"RangeSlider","范围",{},{DemoPage::Basic,DemoPage::InputsSub,"DemoRangeSlider"}},
+        {"MultiSelectComboBox","多选",{},{DemoPage::Basic,DemoPage::InputsSub,"DemoMultiSelect"}},
+        {"SearchEdit","搜索框",{},{DemoPage::Common,DemoPage::ViewsSub,"CommonDemoSearch"}},
+        {"TableView","基础表格",{},{DemoPage::Common,DemoPage::ViewsSub,"CommonDemoTable"}},
+        {"TreeTable","树表",{},{DemoPage::Common,DemoPage::ViewsSub,"CommonDemoTree"}},
+        {"AdvancedTable","高级表格",{},{DemoPage::Common,DemoPage::AdvancedTableSub,"RecordingAdvancedTable"}},
+        {"Pagination","分页",{},{DemoPage::Common,DemoPage::AdvancedTableSub,"AdvancedTablePagination"}}
+    };
+    return entries;
+}
+QVector<CatalogEntry> findComponents(const QString& query) {
+    const QString text=query.trimmed();
+    QVector<QPair<int,CatalogEntry>> matches;
+    if(text.isEmpty())return {};
+    for(const auto& entry:demoCatalog()) {
+        QStringList words=entry.aliases; words<<entry.id<<entry.title;
+        int rank=3;
+        for(const auto& word:words) {
+            if(word.compare(text,Qt::CaseInsensitive)==0)rank=0;
+            else if(word.startsWith(text,Qt::CaseInsensitive))rank=qMin(rank,1);
+            else if(word.contains(text,Qt::CaseInsensitive))rank=qMin(rank,2);
+        }
+        if(rank<3)matches.append({rank,entry});
+    }
+    std::stable_sort(matches.begin(),matches.end(),[](const QPair<int,CatalogEntry>& a,const QPair<int,CatalogEntry>& b){return a.first<b.first;});
+    QVector<CatalogEntry> result; for(const auto& match:matches)result.append(match.second);
+    return result;
+}
+bool navigateTo(DemoMainWindow& window,const DemoLocation& target) {
+    auto* tabs=window.findChild<basewidgets::TabWidget*>("WorkspaceTabs");
+    if(!tabs || target.top<0 || target.top>=tabs->count())return false;
+    QWidget* page=tabs->widget(target.top);
+    auto* composite=qobject_cast<CompositePage*>(page);
+    if(target.sub>=0) {
+        if(!composite || target.sub>=composite->tabWidget()->count())return false;
+        page=composite->tabWidget()->widget(target.sub);
+    } else if(target.sub!=-1 || composite)return false;
+    const auto matches=page->findChildren<QWidget*>(target.objectName);
+    if(target.objectName.isEmpty() || matches.size()!=1)return false;
+    QPointer<QWidget> focus=matches.first();
+    if(!focus->isVisibleTo(page) && target.objectName=="AdvancedTablePagination") {
+        focus=page->findChild<QWidget*>("DemoTableMode");
+        if(!focus)return false;
+        focus->setToolTip(QObject::tr("选择分页模式以查看分页组件"));
+    }
+    tabs->setCurrentIndex(target.top);
+    if(composite)composite->setCurrentIndex(target.sub);
+    const int generation=window.property("catalogNavigationGeneration").toInt()+1;
+    window.setProperty("catalogNavigationGeneration",generation);
+    QPointer<QWidget> expected=page;
+    QTimer::singleShot(0,&window,[&window,tabs,composite,target,focus,expected,generation] {
+        if(!focus || !expected || generation!=window.property("catalogNavigationGeneration").toInt()
+            || tabs->currentIndex()!=target.top || (composite && composite->currentIndex()!=target.sub))return;
+        for(auto* parent=focus->parentWidget();parent;parent=parent->parentWidget()) {
+            if(auto* scroll=qobject_cast<QScrollArea*>(parent))scroll->ensureWidgetVisible(focus);
+        }
+        if(focus->isVisible() && focus->focusPolicy()!=Qt::NoFocus)focus->setFocus(Qt::ShortcutFocusReason);
+    });
+    return true;
+}
+void installCatalogSearch(DemoMainWindow& window) {
+    auto* dialog=new QDialog(&window,Qt::Popup);
+    dialog->setObjectName("DemoCatalogResults");
+    auto* layout=new QVBoxLayout(dialog);
+    auto* status=new QLabel(dialog); status->setTextFormat(Qt::PlainText); layout->addWidget(status);
+    auto* list=new QListWidget(dialog); list->setAccessibleName(QObject::tr("组件搜索结果")); layout->addWidget(list);
+    auto* title=window.titleBar();
+    QObject::connect(title,&basewidgets::CustomTitleBar::searchTextChanged,dialog,[dialog,list](const QString& text){if(text.trimmed().isEmpty()){dialog->hide();list->clear();}});
+    QObject::connect(title,&basewidgets::CustomTitleBar::searchSubmitted,dialog,[&window,dialog,list,status](const QString& query) {
+        QTimer::singleShot(0,dialog,[&window,dialog,list,status,query] {
+            if(query!=window.titleBar()->searchText())return;
+            const auto matches=findComponents(query); list->clear();
+            if(query.trimmed().isEmpty()){dialog->hide();return;}
+            if(matches.size()==1){dialog->hide();navigateTo(window,matches.first().target);return;}
+            for(const auto& entry:matches){auto* item=new QListWidgetItem(entry.title+" · "+entry.id,list);item->setData(Qt::UserRole,entry.id);}
+            status->setText(matches.isEmpty()?QObject::tr("未找到组件"):QObject::tr("选择组件后按 Enter"));
+            dialog->resize(360,280);dialog->move(window.mapToGlobal(QPoint(qMax(0,(window.width()-360)/2),64)));dialog->show();
+            if(list->count())list->setCurrentRow(0);list->setFocus();
+        });
+    });
+    QObject::connect(list,&QListWidget::itemActivated,dialog,[&window,dialog](QListWidgetItem* item){
+        const QString id=item->data(Qt::UserRole).toString(); dialog->hide();
+        for(const auto& entry:demoCatalog())if(entry.id==id){navigateTo(window,entry.target);break;}
+    });
+}
+}

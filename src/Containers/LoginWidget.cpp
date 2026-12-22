@@ -3,6 +3,7 @@
 #include <basewidgets/Inputs/PushButton.h>
 #include <basewidgets/Inputs/CheckBox.h>
 #include <basewidgets/Core/ThemeTokens.h>
+#include <basewidgets/Core/StyleMetrics.h>
 #include <QVBoxLayout>
 #include <QLabel>
 namespace basewidgets {
@@ -10,7 +11,9 @@ LoginWidget::LoginWidget(QWidget* parent) : QWidget(parent)
 {
     setObjectName("LoginWidget");
     auto* layout=new QVBoxLayout(this); layout->setContentsMargins(24,24,24,24); layout->setSpacing(10);
-    auto* title=new QLabel(tr("登录工作区"),this); QFont heading=title->font(); heading.setBold(true); heading.setPointSize(heading.pointSize()+3); title->setFont(heading); layout->addWidget(title);
+    auto* title = new QLabel(tr("登录工作区"), this);
+    title->setFont(StyleMetrics::font(title->font(), StyleMetrics::TextRole::Heading));
+    layout->addWidget(title);
     auto* hint=new QLabel(tr("使用工作区账号登录。"),this); hint->setWordWrap(true); layout->addWidget(hint);
     auto* accountLabel=new QLabel(tr("账号(&A)"),this); m_account=new LineEdit(this); m_account->setObjectName("LoginAccount"); m_account->setAccessibleName(tr("账号")); accountLabel->setBuddy(m_account); layout->addWidget(accountLabel); layout->addWidget(m_account);
     auto* passwordLabel=new QLabel(tr("密码(&P)"),this); m_password=new LineEdit(this); m_password->setObjectName("LoginPassword"); m_password->setAccessibleName(tr("密码")); m_password->setEchoMode(QLineEdit::Password); passwordLabel->setBuddy(m_password); layout->addWidget(passwordLabel); layout->addWidget(m_password);

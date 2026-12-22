@@ -188,20 +188,20 @@ void MultiSelectComboBox::toggleItem(int row)
     // Select All row
     if (m_showSelectAll && row == 0) {
         bool target = it->checkState() != Qt::Checked;
+        bool limited = false;
         if (target && m_maxSelection > 0) {
-            // 限制最多选择 m_maxSelection 项，仅勾选前 N 个（排除禁用项）
-            int selected = 0;
+            // 已恢复的选择（包括禁用项）占用名额，全选只补充未选项。
+            int remaining = m_maxSelection - selectedOptions().size();
             for (int r = 1; r < m->rowCount(); ++r) {
-                QStandardItem* child = m->item(r);
-                if (m_disabledOptions.contains(child->text())) {
-                    continue; // 跳过禁用项
+                auto* child = m->item(r);
+                if (!(child->flags() & Qt::ItemIsEnabled) || child->checkState() == Qt::Checked)
+                    continue;
+                if (remaining <= 0) {
+                    limited = true;
+                    break;
                 }
-                if (selected < m_maxSelection) {
-                    child->setCheckState(Qt::Checked);
-                    ++selected;
-                } else {
-                    child->setCheckState(Qt::Unchecked);
-                }
+                child->setCheckState(Qt::Checked);
+                --remaining;
             }
         } else {
             setAllChecked(target);
@@ -209,7 +209,7 @@ void MultiSelectComboBox::toggleItem(int row)
         updateSelectAllState();
         // 取消全选时，若开启搜索则显示所有行
         if (m_searchEnabled && !target) filterOptions("");
-        if (target && m_maxSelection > 0) emit selectionLimitReached(m_maxSelection);
+        if (limited) emit selectionLimitReached(m_maxSelection);
         return;
     }
     // 选择上限控制

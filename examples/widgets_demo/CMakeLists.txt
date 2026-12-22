@@ -9,6 +9,10 @@ project(widgets_demo)
 # 安装包/发布包的外部消费方式请参考 `examples/package_consumer`。
 add_executable(widgets_demo
     main.cpp
+    DemoOptions.cpp
+    DemoWindow.cpp
+    DemoCatalog.cpp
+    DemoSmokeChecks.cpp
     pages/DialogsPage.cpp
     pages/InputsPage.cpp
     pages/DashboardPage.cpp
@@ -52,7 +56,7 @@ set_target_properties(widgets_demo PROPERTIES
 if(UI_DEMO_CHECKS)
     find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Test)
     target_sources(widgets_demo PRIVATE DemoChecks.cpp)
-    target_link_libraries(widgets_demo PRIVATE Qt${QT_VERSION_MAJOR}::Test)
+    target_link_libraries(widgets_demo PRIVATE basewidgets_test_suites)
     target_compile_definitions(widgets_demo PRIVATE UI_DEMO_CHECKS BASEWIDGETS_SOURCE_DIR="${QtAdvancedUI_SOURCE_DIR}" BASEWIDGETS_GENERATED_RCC="${BASEWIDGETS_GENERATED_RCC}")
 endif()
 

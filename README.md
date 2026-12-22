@@ -42,3 +42,5 @@ BaseWidgets 以 [GPL-3.0](LICENSE) 分发。内嵌的 QCustomPlot 2.1.1、Qt Adv
 ## 界面预览
 
 ![sg-blue 工作区](docs/images/overview.png)
+
+按任务查找可参考 [登录与表单](docs/components/common-widgets.md) · [输入与布局](docs/components/basic-widgets.md) · [表格](docs/components/advanced-table.md) · [主题与密度](docs/guides/themes-and-resources.md) · [通知](docs/components/notifications-and-about.md) · [多屏](docs/components/multi-screen.md) · [绘图](docs/components/chart-interaction.md)。组件定位见 [Demo 导览](docs/guides/demo.md)。

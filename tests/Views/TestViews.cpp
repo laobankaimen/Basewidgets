@@ -1,0 +1,390 @@
+#include "../support/TestSupport.h"
+
+class ViewsTests : public QObject {
+    Q_OBJECT
+    QTemporaryDir output;
+private slots:
+    void notificationSummaryIsSharedAndDoesNotInventTime()
+    {
+        NotificationModel model;
+        NotificationMessage message; message.id="summary"; message.title="状态"; message.body="详情"; message.tone=FeedbackTone::Danger;
+        QVERIFY(model.addMessage(message));
+        NotificationPanel panel; panel.setModel(&model); panel.openMessage(message.id);
+        auto* summary=panel.findChild<QLabel*>("NotificationSummary"); QVERIFY(summary);
+        QCOMPARE(summary->text(),QString("错误"));
+        QVERIFY(model.index(0).data(Qt::AccessibleTextRole).toString().contains(summary->text()));
+        message.timestamp=QDateTime::fromMSecsSinceEpoch(1700000000000LL,Qt::UTC);
+        QVERIFY(model.addMessage(message));
+        QVERIFY(summary->text().contains(QLocale().toString(message.timestamp.toLocalTime(),QLocale::ShortFormat)));
+        QVERIFY(model.index(0).data(Qt::ToolTipRole).toString().contains(summary->text()));
+    }
+
+    void initTestCase()
+    {
+        // Access tokens before lazy manager initialization: must not recurse.
+        QVERIFY(ThemeTokens::instance()->primary().isValid());
+        // Validate the actual consumer path: the library supplies its own themes.
+        StyleManagerAdapter::initialize(QString(), "themes", "light");
+        QCOMPARE(StyleManagerAdapter::instance()->currentTheme(), QString("light"));
+        QVERIFY(qobject_cast<NativeStyle*>(qApp->style()));
+        QVERIFY(qApp->styleSheet().isEmpty());
+        StyleManagerAdapter::instance()->setOutputDirPath(output.path());
+    }
+    void groupTitleHitTestingAndTableMetrics()
+    {
+        class Group : public QGroupBox {
+        public:
+            using QGroupBox::initStyleOption;
+        } group;
+        group.setTitle("选项");
+        group.setCheckable(true);
+        group.resize(300, 150);
+        group.show();
+        for (auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+            group.setLayoutDirection(direction);
+            QStyleOptionGroupBox option;
+            group.initStyleOption(&option);
+            auto rect = [&](QStyle::SubControl part) {
+                return group.style()->subControlRect(QStyle::CC_GroupBox, &option, part, &group);
+            };
+            const QRect label = rect(QStyle::SC_GroupBoxLabel);
+            const QRect check = rect(QStyle::SC_GroupBoxCheckBox);
+            QVERIFY(label.top() > 0);
+            QVERIFY(!check.intersects(label));
+            QVERIFY(label.bottom() < rect(QStyle::SC_GroupBoxContents).top());
+            QTest::mouseClick(&group, Qt::LeftButton, Qt::NoModifier, check.center());
+            QVERIFY(!group.isChecked());
+            QTest::mouseClick(&group, Qt::LeftButton, Qt::NoModifier, label.center());
+            QVERIFY(group.isChecked());
+        }
+        QStyleOptionHeader header;
+        header.orientation = Qt::Horizontal;
+        header.initFrom(&group);
+        const QSize hint = group.style()->sizeFromContents(QStyle::CT_HeaderSection, &header, QSize(), &group);
+        QVERIFY(hint.height() >= StyleMetrics().controlHeight(header.fontMetrics));
+    }
+
+    void standalonePaginationPagesAndSizes()
+    {
+        Pagination p; p.resize(760,48); p.show();
+        QSignalSpy pages(&p,&Pagination::currentPageChanged);
+        QSignalSpy counts(&p,&Pagination::pageCountChanged);
+        QSignalSpy sizes(&p,&Pagination::pageSizeChanged);
+        p.setPageCount(10); QCOMPARE(p.pageCount(),10); QCOMPARE(counts.count(),1);
+        QCOMPARE(p.currentPage(),0);
+        p.setCurrentPage(9); QCOMPARE(p.currentPage(),9); QCOMPARE(pages.count(),1);
+        p.setCurrentPage(99); QCOMPARE(p.currentPage(),9); QCOMPARE(pages.count(),1);
+        auto* next=p.findChild<PushButton*>("NextPageBtn"); QVERIFY(next); QVERIFY(!next->isEnabled());
+        auto* first=p.findChild<PushButton*>("FirstPageBtn"); QVERIFY(first); first->click();
+        QCOMPARE(p.currentPage(),0); QCOMPARE(pages.count(),2);
+        p.setPageSize(50); QCOMPARE(p.pageSize(),50); QCOMPARE(sizes.count(),1);
+        p.setPageSize(0); QCOMPARE(p.pageSize(),50); QCOMPARE(sizes.count(),1);
+        QVERIFY(p.setPageSizeOptions({10,50,0,-2}));
+        QCOMPARE(p.pageSizeOptions(),QList<int>({10,50}));
+        QVERIFY(!p.setPageSizeOptions({0})); QCOMPARE(p.pageSizeOptions(),QList<int>({10,50}));
+        auto* jump=p.findChild<QSpinBox*>("PageJump"); QVERIFY(jump); QCOMPARE(jump->maximum(),10);
+        p.setPageCount(0); QCOMPARE(p.pageCount(),0); QCOMPARE(p.currentPage(),0);
+        QVERIFY(!jump->isEnabled());
+        p.setPageCount(100); p.setCurrentPage(50);
+        p.resize(400,48); QApplication::processEvents(); // 窄宽度只保留当前页。
+        bool active=false;
+        for(auto* button:p.findChildren<PushButton*>())
+            if(button->property("pageNumber").toInt()==51 && button->property("active").toBool()) active=true;
+        QVERIFY(active);
+        p.setFirstLastVisible(false); QVERIFY(first->isHidden());
+        p.setJumpVisible(false); QVERIFY(jump->isHidden());
+        p.setSummaryText("共 1000 条"); QVERIFY(!p.findChild<QLabel*>("PaginationSummary")->isHidden());
+        p.setSummaryVisible(false); QVERIFY(p.findChild<QLabel*>("PaginationSummary")->isHidden());
+    }
+    void notificationPopupOutsideClickDoesNotReplay()
+    {
+        QWidget host; NotificationBell bell(&host); bell.move(40,10); bell.resize(bell.sizeHint()); host.resize(200,100); host.move(20,0); host.show();
+        NotificationPopup popup(&host);
+        connect(&bell,&QToolButton::clicked,&popup,[&] { if(popup.isVisible())popup.hide(); else popup.popup(&bell); });
+        for(int i=0;i<4;++i) {
+            bell.click(); QVERIFY(popup.isVisible()); QVERIFY(bell.isDown());
+            QTest::mouseClick(&popup,Qt::LeftButton,Qt::NoModifier,QPoint(-10,-10));
+            QVERIFY(!popup.isVisible()); QVERIFY(!bell.isDown());
+            bell.click(); QVERIFY(popup.isVisible());
+            QTest::mouseClick(popup.windowHandle(),Qt::LeftButton,Qt::NoModifier,popup.mapFromGlobal(bell.mapToGlobal(bell.rect().center())));
+            QTest::qWait(10); QVERIFY(!popup.isVisible()); QVERIFY(!bell.isDown());
+            bell.click(); QVERIFY(popup.isVisible());
+            QTest::keyClick(&popup,Qt::Key_Escape); QVERIFY(!popup.isVisible()); QVERIFY(!bell.isDown());
+        }
+    }
+    void paginationCommitFocusAndBoundaries()
+    {
+        QStandardItemModel model(500,1); AdvancedTable table; table.setSourceModel(&model); table.resize(800,420); table.show(); table.activateWindow();
+        auto* jump=table.findChild<QSpinBox*>("PageJump"); QVERIFY(jump);
+        jump->setFocus(); jump->selectAll(); QTest::keyClicks(jump,"12"); QCOMPARE(table.pager()->currentPage(),0);
+        QTest::keyClick(jump,Qt::Key_Return); QCOMPARE(table.pager()->currentPage(),11);
+        PushButton* active=nullptr; for(auto* button:table.findChildren<PushButton*>())if(button->property("active").toBool()&&button->isVisible())active=button;
+        QVERIFY(active); active->setFocus(); QTest::keyClick(active,Qt::Key_Space); QApplication::processEvents();
+        auto* focused=qobject_cast<PushButton*>(QApplication::focusWidget()); QVERIFY(focused); QVERIFY(focused->isChecked());
+        table.findChild<PushButton*>("FirstPageBtn")->click(); QVERIFY(!table.findChild<PushButton*>("PrevPageBtn")->isEnabled());
+        table.findChild<PushButton*>("LastPageBtn")->click(); QVERIFY(!table.findChild<PushButton*>("NextPageBtn")->isEnabled());
+        table.resize(420,420); QApplication::processEvents();
+        int visiblePages=0; for(auto* button:table.findChildren<PushButton*>())if(button->property("pageNumber").isValid()&&button->isVisible())++visiblePages;
+        QCOMPARE(visiblePages,1); QCOMPARE(table.width(),420);
+        const QString capture=qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
+        if(!capture.isEmpty())table.grab().save(capture+"/pagination-narrow.png");
+    }
+    void notificationModelBoundsAndSharedUnreadState()
+    {
+        NotificationModel model; QAbstractItemModelTester check(&model,QAbstractItemModelTester::FailureReportingMode::QtTest);
+        NotificationBell bell,other; bell.setModel(&model); other.setModel(&model);
+        QSignalSpy unread(&model,&NotificationModel::unreadCountChanged);
+        QVERIFY(model.setMaximumCount(2)); QVERIFY(!model.setMaximumCount(0));
+        QVERIFY(!model.addMessage({"","Invalid","body"})); QCOMPARE(model.rowCount(),0);
+        QVERIFY(model.addMessage({"a","First","body"})); QVERIFY(model.addMessage({"b","Second","body"}));
+        QCOMPARE(bell.unreadCount(),2); QCOMPARE(other.unreadCount(),2); QCOMPARE(model.messageAt(0).id,QString("b"));
+        QVERIFY(model.markRead("b")); QCOMPARE(bell.unreadCount(),1); const int notifications=unread.count();
+        QVERIFY(model.markRead("b")); QCOMPARE(unread.count(),notifications);
+        auto replacement=model.message("b"); replacement.title="Updated"; QVERIFY(model.addMessage(replacement)); QCOMPARE(model.rowCount(),2); QCOMPARE(model.unreadCount(),1);
+        QVERIFY(model.addMessage({"c","Third","body"})); QVERIFY(model.message("a").id.isEmpty()); QCOMPARE(model.unreadCount(),1);
+        QVERIFY(model.markRead("b",false)); QCOMPARE(other.unreadCount(),2); model.markAllRead(); QCOMPARE(bell.unreadCount(),0);
+        QVERIFY(model.setMaximumCount(1)); QCOMPARE(model.messageAt(0).id,QString("c")); QVERIFY(!model.removeMessage("missing"));
+        model.clear(); QCOMPARE(model.rowCount(),0); QCOMPARE(other.unreadCount(),0);
+        auto* transient=new NotificationModel; bell.setModel(transient); transient->addMessage({"x","Temp","body"}); delete transient;
+        QCOMPARE(bell.unreadCount(),0); QVERIFY(!bell.model()); bell.setUnreadCount(1000); QVERIFY(bell.toolTip().contains("1000"));
+        bell.setDotOnly(true); QVERIFY(bell.dotOnly()); bell.setModel(nullptr); QCOMPARE(bell.unreadCount(),0); bell.setUnreadCount(-1); QCOMPARE(bell.unreadCount(),0);
+    }
+    void notificationPanelReadFilterAndDetails()
+    {
+        NotificationModel model; model.addMessage({"a","<b>Literal title</b>","<script>literal body</script>",{},FeedbackTone::Warning,false,"查看任务"});
+        model.addMessage({"b","Already read","Second body",{},FeedbackTone::Info,true,{}});
+        NotificationPanel panel; panel.setModel(&model); panel.resize(400,520); panel.show(); panel.setUnreadOnly(true);
+        auto* view=panel.findChild<QListView*>("NotificationList"); QVERIFY(view); QCOMPARE(view->model()->rowCount(),1);
+        QSignalSpy activated(&panel,&NotificationPanel::messageActivated),action(&panel,&NotificationPanel::actionRequested);
+        panel.openMessage("a"); QCOMPARE(activated.count(),1); QCOMPARE(model.unreadCount(),0); QCOMPARE(view->model()->rowCount(),0);
+        QCOMPARE(panel.findChild<QPlainTextEdit*>("NotificationBody")->toPlainText(),QString("<script>literal body</script>"));
+        panel.findChild<PushButton*>("NotificationAction")->click(); QCOMPARE(action.count(),1); QCOMPARE(action.first().first().toString(),QString("a"));
+        panel.showList(); panel.setUnreadOnly(false); QCOMPARE(view->model()->rowCount(),2);
+        panel.openMessage("b"); QVERIFY(panel.findChild<PushButton*>("NotificationAction")->isHidden());
+        model.removeMessage("b"); QVERIFY(view->isVisible());
+        auto* borrowed=new NotificationModel; panel.setModel(borrowed); borrowed->addMessage({"x","Temporary","body"}); delete borrowed;
+        QVERIFY(panel.model()!=nullptr); QCOMPARE(panel.model()->rowCount(),0);
+        panel.setModel(&model); panel.findChild<PushButton*>("NotificationClear")->click(); QCOMPARE(model.rowCount(),0);
+    }
+    void advancedTableRowCheckboxes()
+    {
+        QStandardItemModel source(8,2);
+        for(int row=0;row<8;++row) { source.setData(source.index(row,0),row); source.setData(source.index(row,1),QString("file-%1").arg(row)); }
+        AdvancedTable table; table.setSourceModel(&source); table.setPageSize(3);
+        table.resize(640,440); table.show(); QTest::qWait(20);
+        auto* all=table.findChild<QCheckBox*>("AdvancedTableCheckAll"); QVERIFY(all); QVERIFY(all->isVisible());
+        QCOMPARE(table.view()->model()->columnCount(),2); // no synthetic column shifts existing public indexes
+        QCOMPARE(table.currentPageCheckState(),Qt::Unchecked);
+        auto* rowHeader=table.view()->verticalHeader();
+        const QPoint checkbox(12,rowHeader->sectionViewportPosition(0)+rowHeader->sectionSize(0)/2);
+        const QRect checkArea(0,rowHeader->sectionViewportPosition(0),28,rowHeader->sectionSize(0));
+        const QImage unchecked=render(*rowHeader->viewport()).copy(checkArea);
+        QTest::mouseClick(rowHeader->viewport(),Qt::LeftButton,Qt::NoModifier,checkbox);
+        QVERIFY(render(*rowHeader->viewport()).copy(checkArea)!=unchecked);
+        QCOMPARE(table.checkedSourceRows().size(),1); QCOMPARE(table.checkedSourceRows().first().row(),0);
+        QCOMPARE(all->checkState(),Qt::PartiallyChecked);
+        QVERIFY(!source.index(0,0).data(Qt::CheckStateRole).isValid());
+        QSignalSpy changes(&table,&AdvancedTable::checkedRowsChanged);
+        all->click(); QCOMPARE(changes.count(),1); QCOMPARE(table.checkedSourceRows().size(),3); QCOMPARE(all->checkState(),Qt::Checked);
+        all->click(); QCOMPARE(table.checkedSourceRows().size(),0); QCOMPARE(all->checkState(),Qt::Unchecked);
+        QVERIFY(table.setRowChecked(source.index(1,1),true));
+        table.pager()->setCurrentPage(1); QCOMPARE(all->checkState(),Qt::Unchecked);
+        all->click(); QCOMPARE(table.checkedSourceRows().size(),4);
+        table.pager()->setCurrentPage(0); QCOMPARE(all->checkState(),Qt::PartiallyChecked);
+        table.view()->sortByColumn(0,Qt::DescendingOrder);
+        QVERIFY(table.isRowChecked(source.index(1,0))); QVERIFY(table.isRowChecked(source.index(4,0)));
+        table.setFilterColumn(1); table.setFilterText("file-1"); QCOMPARE(table.pager()->rowCount(),1);
+        QCOMPARE(all->checkState(),Qt::Checked); all->click(); QCOMPARE(table.checkedSourceRows().size(),3);
+        table.setFilterText("no match"); QVERIFY(!all->isEnabled()); QCOMPARE(all->checkState(),Qt::Unchecked);
+        table.setFilterText(""); table.clearCheckedRows();
+        QVERIFY(table.setPinnedRows({7})); all->click(); QCOMPARE(table.checkedSourceRows().size(),4);
+        table.pager()->setCurrentPage(1); QCOMPARE(all->checkState(),Qt::PartiallyChecked);
+        all->click(); QCOMPARE(table.checkedSourceRows().size(),7); // repeated pinned record is counted once
+        all->click(); QCOMPARE(table.checkedSourceRows().size(),3);
+        table.clearCheckedRows(); table.view()->setCurrentIndex(table.pager()->index(0,0));
+        QTest::keyClick(table.view(),Qt::Key_Space,Qt::ControlModifier);
+        QCOMPARE(table.checkedSourceRows().size(),1); QVERIFY(table.isRowChecked(source.index(7,0)));
+        QTest::keyClick(table.view(),Qt::Key_Space,Qt::ControlModifier); QVERIFY(table.checkedSourceRows().isEmpty());
+        table.setRowCheckBoxesVisible(false); QVERIFY(!all->isVisible());
+        table.setRowCheckBoxesVisible(true); QVERIFY(all->isVisible());
+        const QString capture=qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
+        if(!capture.isEmpty()) { QDir().mkpath(capture); QVERIFY(render(table).save(capture+"/AdvancedTableChecks-ltr.png")); }
+        table.setLayoutDirection(Qt::RightToLeft); QCoreApplication::processEvents();
+        QVERIFY(table.view()->rect().contains(all->geometry()));
+        if(!capture.isEmpty()) { QDir().mkpath(capture); QVERIFY(render(table).save(capture+"/AdvancedTableChecks-rtl.png")); }
+    }
+    void advancedTableCheckedRecordLifecycle()
+    {
+        AdvancedTable table;
+        auto* source=new QStandardItemModel(5,1);
+        for(int row=0;row<5;++row)source->setData(source->index(row,0),row);
+        table.setSourceModel(source); table.setPageSize(5);
+        source->item(2)->setEnabled(false);
+        table.setCurrentPageChecked(true); QCOMPARE(table.checkedSourceRows().size(),4);
+        QCOMPARE(table.currentPageCheckState(),Qt::Checked); QVERIFY(!table.setRowChecked(source->index(2,0),true));
+        QStandardItemModel foreign(1,1); QVERIFY(!table.setRowChecked(foreign.index(0,0),true));
+        source->insertRow(0); QCOMPARE(table.checkedSourceRows().first().row(),1);
+        QVERIFY(table.isRowChecked(source->index(5,0)));
+        source->sort(0,Qt::DescendingOrder); QCOMPARE(table.checkedSourceRows().size(),4);
+        QVERIFY(table.checkedSourceRows().first().data().toInt()==4);
+        QSignalSpy changes(&table,&AdvancedTable::checkedRowsChanged);
+        source->removeRow(table.checkedSourceRows().first().row()); QCOMPARE(table.checkedSourceRows().size(),3); QCOMPARE(changes.count(),1);
+        source->clear(); QVERIFY(table.checkedSourceRows().isEmpty());
+        source->setColumnCount(1); source->setRowCount(2); table.setCurrentPageChecked(true); QCOMPARE(table.checkedSourceRows().size(),2);
+        delete source; QVERIFY(table.checkedSourceRows().isEmpty());
+        QStandardItemModel replacement(2,1); table.setSourceModel(&replacement); table.setCurrentPageChecked(true);
+        QCOMPARE(table.checkedSourceRows().size(),2); table.setSourceModel(&foreign); QVERIFY(table.checkedSourceRows().isEmpty());
+    }
+    void compactTableAndJump()
+    {
+        AdvancedTable table;
+        QStandardItemModel model(100,2);
+        for (int row=0;row<100;++row) model.setData(model.index(row,0),row);
+        table.setSourceModel(&model); table.resize(560,420); table.show(); QTest::qWait(30);
+        QVERIFY(table.minimumSizeHint().width()<600);
+        table.pager()->setCurrentPage(2);
+        const auto spinners = table.findChildren<QSpinBox*>();
+        QVERIFY(!spinners.isEmpty());
+        for (auto* spinner : spinners) QCOMPARE(spinner->value(),3);
+        table.setFilterRegularExpression(QRegularExpression("^1")); QCOMPARE(table.sortFilterProxy()->rowCount(),11);
+        table.sortFilterProxy()->setFilterFixedString("99"); QCOMPARE(table.sortFilterProxy()->rowCount(),1);
+        table.setFilterRegularExpression(QRegularExpression("^2$")); QCOMPARE(table.sortFilterProxy()->rowCount(),1);
+    }
+    void copySortedPagedRow()
+    {
+        AdvancedTable table;
+        QStandardItemModel model(60,2);
+        for (int row=0;row<60;++row) {
+            model.setData(model.index(row,0),row);
+            model.setData(model.index(row,1),QString("value,%1").arg(row));
+        }
+        table.setSourceModel(&model); table.view()->sortByColumn(0,Qt::DescendingOrder);
+        table.pager()->setCurrentPage(1); table.resize(640,420); table.show(); QTest::qWait(20);
+        const QModelIndex selected = table.view()->model()->index(0,0);
+        table.view()->selectionModel()->select(selected,QItemSelectionModel::ClearAndSelect);
+        const QString expected = QString("%1,\"value,%1\"\n").arg(selected.data().toInt());
+        bool opened = false;
+        QTimer::singleShot(30,&table,[&] {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            if (!menu) return;
+            opened = true; menu->setActiveAction(menu->actions().first()); QTest::keyClick(menu,Qt::Key_Return);
+        });
+        table.view()->customContextMenuRequested(table.view()->visualRect(selected).center());
+        QTRY_VERIFY(opened); QCOMPARE(QApplication::clipboard()->text(),expected);
+    }
+    void pinnedTableRecords()
+    {
+        QStandardItemModel model(12,2);
+        for(int r=0;r<12;++r) { model.setData(model.index(r,0),r); model.setData(model.index(r,1),QString("record %1").arg(r)); }
+        AdvancedTable table; table.setSourceModel(&model); table.setPageSize(3);
+        QAbstractItemModelTester tester(table.pager(),QAbstractItemModelTester::FailureReportingMode::QtTest);
+        QVERIFY(table.setPinnedRows({7,2},{9}));
+        QCOMPARE(table.pager()->pageCount(),3); QCOMPARE(table.pager()->rowCount(),6);
+        for(const auto order:{Qt::AscendingOrder,Qt::DescendingOrder}) {
+            table.view()->sortByColumn(0,order);
+            for(int page=0;page<3;++page) {
+                table.pager()->setCurrentPage(page);
+                QCOMPARE(table.pager()->index(0,0).data().toInt(),7);
+                QCOMPARE(table.pager()->index(1,0).data().toInt(),2);
+                QCOMPARE(table.pager()->index(5,0).data().toInt(),9);
+                for(int r=0;r<table.pager()->rowCount();++r) {
+                    const auto index=table.pager()->index(r,1);
+                    QCOMPARE(table.mapFromSource(table.mapToSource(index)),index);
+                }
+            }
+        }
+        QVERIFY(!table.setPinnedRows({7,7})); QVERIFY(!table.setPinnedRows({50}));
+        table.setFilterColumn(1); table.setFilterText("record 7");
+        QCOMPARE(table.pager()->rowCount(),1); QCOMPARE(table.pager()->pinnedRowCount(),1);
+        table.setFilterText(""); QCOMPARE(table.pager()->pinnedRowCount(),3);
+        model.insertRow(0); // persistent indexes track source-record identity after insert
+        QCOMPARE(table.pager()->index(0,0).data().toInt(),7);
+        model.removeRow(8); // remove pinned record 7
+        QCOMPARE(table.pager()->index(0,0).data().toInt(),2);
+        QCOMPARE(table.pager()->pinnedRowCount(),2);
+        table.setPresentationMode(AdvancedTable::PresentationMode::Standard);
+        QCOMPARE(table.pager()->rowCount(),model.rowCount()); QCOMPARE(table.pager()->pageCount(),1);
+        table.setPresentationMode(AdvancedTable::PresentationMode::Basic);
+        QVERIFY(!table.pager()->paginationEnabled());
+        table.clearPinnedRows(); QCOMPARE(table.pager()->pinnedRowCount(),0);
+        table.setSortingEnabled(false);
+        QCOMPARE(table.mapToSource(table.pager()->index(0,0)).row(),0);
+        table.setPresentationMode(AdvancedTable::PresentationMode::Paged);
+        table.pager()->setCurrentPage(3); model.removeRows(2,10);
+        QCOMPARE(table.pager()->currentPage(),0); QCOMPARE(table.pager()->rowCount(),2);
+    }
+    void standalonePagerModelLifecycle()
+    {
+        PagedProxyModel pager;
+        QAbstractItemModelTester tester(&pager,QAbstractItemModelTester::FailureReportingMode::QtTest);
+        auto* model=new QStandardItemModel(5,2);
+        for(int r=0;r<5;++r)model->setData(model->index(r,0),r);
+        pager.setSourceModel(model); pager.setPageSize(2);
+        QVERIFY(pager.setPinnedIndexes({model->index(3,0)},{model->index(1,0)}));
+        model->sort(0,Qt::DescendingOrder);
+        QCOMPARE(pager.index(0,0).data().toInt(),3);
+        QCOMPARE(pager.index(pager.rowCount()-1,0).data().toInt(),1);
+        QVERIFY(pager.setData(pager.index(0,1),"edited"));
+        QCOMPARE(pager.mapToSource(pager.index(0,1)).data().toString(),QString("edited"));
+        QStandardItemModel foreign(1,1); QVERIFY(!pager.mapFromSource(foreign.index(0,0)).isValid());
+        delete model;
+        QCOMPARE(pager.rowCount(),0); QCOMPARE(pager.columnCount(),0); QCOMPARE(pager.pageCount(),0);
+        QStandardItemModel replacement(2,1); pager.setSourceModel(&replacement);
+        QCOMPARE(pager.pinnedRowCount(),0); QCOMPARE(pager.rowCount(),2);
+        pager.setSourceModel(nullptr); QCOMPARE(pager.rowCount(),0);
+    }
+    void tableUpdatesAndExports()
+    {
+        AdvancedTable table; auto* model=new QStandardItemModel(10,2);
+        for(int r=0;r<10;++r) { model->setData(model->index(r,0),r); model->setData(model->index(r,1),QString("record,%1").arg(r)); }
+        table.setSourceModel(model); table.setPageSize(3);
+        QAbstractItemModelTester tester(table.pager(),QAbstractItemModelTester::FailureReportingMode::QtTest);
+        const auto first=table.pager()->index(0,1);
+        table.view()->selectionModel()->select(first,QItemSelectionModel::ClearAndSelect);
+        QSignalSpy reset(table.pager(),&QAbstractItemModel::modelReset);
+        QSignalSpy data(table.pager(),&QAbstractItemModel::dataChanged);
+        model->setData(model->index(0,1),"updated,record");
+        QCOMPARE(reset.count(),0); QVERIFY(data.count()>0);
+        QCOMPARE(table.selectedSourceRows().size(),1);
+        AdvancedTable::CsvExportOptions options; options.filePath=output.filePath("selected.csv");
+        options.scope=AdvancedTable::ExportScope::Selection; options.includeHeader=false;
+        QVERIFY(table.exportCsv(options)); QFile file(options.filePath); QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(),QByteArray("0,\"updated,record\"\n"));
+        QVERIFY(table.setPinnedRows({0})); table.view()->sortByColumn(0,Qt::DescendingOrder);
+        QCOMPARE(table.selectedSourceRows().size(),1); QCOMPARE(table.selectedSourceRows().first().row(),0);
+        table.setFilterText("updated"); QCOMPARE(table.pager()->rowCount(),1);
+        table.setFilterMode(AdvancedTable::FilterMode::RegularExpression);
+        QSignalSpy rejected(&table,&AdvancedTable::filterRejected); table.setFilterText("[");
+        QCOMPARE(rejected.count(),1); QCOMPARE(table.pager()->rowCount(),1);
+        table.setFilterText("");
+#if QT_VERSION < QT_VERSION_CHECK(6,0,0)
+        table.setFilterRegExp(QRegExp("updated*",Qt::CaseInsensitive,QRegExp::Wildcard));
+        QCOMPARE(table.pager()->rowCount(),1);
+        table.setFilterRegExp(QRegExp("record,9",Qt::CaseSensitive,QRegExp::FixedString));
+        QCOMPARE(table.pager()->rowCount(),1);
+#endif
+        model->clear(); QCOMPARE(table.pager()->rowCount(),0); QCOMPARE(table.pager()->pinnedRowCount(),0);
+        delete model; QCoreApplication::processEvents();
+        QCOMPARE(table.pager()->rowCount(),0); QCOMPARE(table.pager()->columnCount(),0);
+        QVERIFY(!table.sourceModel());
+    }
+    void tableMenuExtensionUsesSourceIndexes()
+    {
+        QStandardItemModel model(8,1); for(int r=0;r<8;++r)model.setData(model.index(r,0),r);
+        AdvancedTable table; table.setSourceModel(&model); table.setPageSize(3);
+        table.view()->sortByColumn(0,Qt::DescendingOrder); table.pager()->setCurrentPage(1);
+        table.resize(600,400); table.show(); QTest::qWait(10);
+        QPointer<QMenu> opened; int row=-1;
+        connect(&table,&AdvancedTable::prepareContextMenu,&table,[&](QMenu* menu,const QModelIndexList& selection) {
+            opened=menu; QVERIFY(!selection.isEmpty()); QCOMPARE(selection.first().model(),&model); row=selection.first().row();
+            menu->addAction("Business action");
+        });
+        table.view()->customContextMenuRequested(table.view()->visualRect(table.pager()->index(0,0)).center());
+        QVERIFY(opened); QCOMPARE(row,4); QCOMPARE(opened->actions().last()->text(),QString("Business action"));
+        model.removeRow(4); // menu action must tolerate the selected source record disappearing
+        opened->actions().first()->trigger(); opened->close();
+    }
+
+};
+int runViewsTests() { ViewsTests checks; char name[]="basewidgets.Views"; char* args[]={name,nullptr}; return QTest::qExec(&checks,1,args); }
+#include "TestViews.moc"

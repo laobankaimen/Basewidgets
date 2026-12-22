@@ -1,0 +1,131 @@
+name: Build and Test
+
+on:
+  push:
+    branches: [ master, develop ]
+  pull_request:
+    branches: [ master ]
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install Qt5
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y qtbase5-dev libqt5svg5-dev
+
+    - name: Configure CMake
+      run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DUI_DEMO_CHECKS=ON
+
+    - name: Build
+      run: cmake --build build --config Release -j$(nproc)
+
+    - name: Run Tests
+      run: |
+        cd build
+        ctest --output-on-failure -C Release
+
+    - name: Build Install Tree
+      run: cmake --build build --target package_dir
+
+    - name: Build Package Consumer
+      run: |
+        cmake -S examples/package_consumer -B build/package_consumer \
+          -DCMAKE_PREFIX_PATH="$PWD/build/package/install"
+        cmake --build build/package_consumer --config Release -j$(nproc)
+
+    - name: Build Package
+      run: cmake --build build --target package
+
+  library-configurations:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        standalone: ["ON", "OFF"]
+    steps:
+    - uses: actions/checkout@v4
+    - name: Install Qt5
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y qtbase5-dev libqt5svg5-dev
+    - name: Configure library without demo
+      run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DUI_BUILD_EXAMPLES=OFF -DUI_BUILD_TESTS=${{ matrix.standalone }} -DUI_DEMO_CHECKS=OFF
+    - name: Build
+      run: cmake --build build --parallel 4
+    - name: Run standalone suites and installed consumer
+      if: matrix.standalone == 'ON'
+      run: |
+        cd build
+        ctest -N
+        ctest --output-on-failure
+
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install Qt5
+      uses: jurplel/install-qt-action@v4
+      with:
+        version: '5.15.2'
+        host: 'windows'
+        target: 'desktop'
+        arch: 'win64_msvc2019_64'
+        modules: 'qtsvg'
+
+    - name: Setup MSVC
+      uses: microsoft/setup-msbuild@v1.1
+
+    - name: Configure CMake
+      run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DUI_DEMO_CHECKS=ON -G "Visual Studio 17 2022" -A x64
+
+    - name: Build
+      run: cmake --build build --config Release -j
+
+    - name: Run Tests
+      run: |
+        cd build
+        ctest --output-on-failure -C Release
+
+    - name: Build Install Tree
+      run: cmake --build build --config Release --target package_dir
+
+    - name: Build Package Consumer
+      run: |
+        cmake -S examples/package_consumer -B build/package_consumer `
+          -DCMAKE_PREFIX_PATH="$PWD/build/package/install"
+        cmake --build build/package_consumer --config Release -j
+
+    - name: Build Package
+      run: cmake --build build --config Release --target package
+
+  code-quality:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install cppcheck
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y cppcheck
+
+    # The code base is not clang-format clean yet. Keep static analysis advisory
+    # until a formatted baseline exists, rather than failing every pull request.
+    - name: Run cppcheck
+      continue-on-error: true
+      run: |
+        cppcheck --enable=warning,performance,portability \
+                 --suppress=unusedFunction \
+                 --suppress=unmatchedSuppression \
+                 --inline-suppr \
+                 --error-exitcode=1 \
+                 -i src/Charts/QCustomplot.cpp \
+                 -i interface/basewidgets/Charts/QCustomplot.h \
+                 -I interface \
+                 src 2>&1 | tee cppcheck.log

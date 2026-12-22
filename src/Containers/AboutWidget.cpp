@@ -1,4 +1,5 @@
 #include <basewidgets/Containers/AboutWidget.h>
+#include <basewidgets/Core/StyleMetrics.h>
 #include <basewidgets/Containers/ScrollArea.h>
 #include <basewidgets/Containers/CollapsibleSection.h>
 #include <basewidgets/Containers/ResponsiveGridLayout.h>
@@ -112,7 +113,7 @@ void AboutWidget::rebuild()
     const QIcon icon=m_info.logo.isNull()?QApplication::windowIcon():m_info.logo;
     if(!icon.isNull())identity->addWidget(new ProductLogo(icon,body),0,Qt::AlignTop);
     auto* identityText=new QVBoxLayout;
-    auto* title=label(productName(),body); title->setObjectName("AboutProductName"); QFont heading=title->font(); heading.setPointSizeF(qMax(16.,heading.pointSizeF()+5)); heading.setBold(true); title->setFont(heading); identityText->addWidget(title);
+    auto* title=label(productName(),body); title->setObjectName("AboutProductName"); title->setFont(StyleMetrics::font(title->font(), StyleMetrics::TextRole::Display)); identityText->addWidget(title);
     if(!m_info.tagline.isEmpty())identityText->addWidget(label(m_info.tagline,body,true));
     identity->addLayout(identityText,1); layout->addLayout(identity);
     auto* metadata=new QFormLayout; metadata->setRowWrapPolicy(QFormLayout::WrapLongRows); metadata->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow); metadata->setContentsMargins(0,0,0,0); metadata->setVerticalSpacing(4); metadata->setHorizontalSpacing(14);

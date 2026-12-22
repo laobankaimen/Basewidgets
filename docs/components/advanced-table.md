@@ -113,6 +113,8 @@ connect(table, &AdvancedTable::prepareContextMenu, table,
 
 ## 独立分页 Pagination
 
+缩小总页数时，控件先将当前页调整至合法范围，再发送 `pageCountChanged`。若页码被调整且回调未另行切换页码，随后发送 `currentPageChanged`。回调中主动改页会直接通知新页码，外层不会重复发送。
+
 表格之外也可单独使用分页控件，例如卡片列表或自建模型视图。控件不访问模型，只发出页码和每页条数变化；`currentPage` 从 0 开始，与 `PagedProxyModel` 一致。
 
 ```cpp
@@ -135,3 +137,5 @@ connect(pager, &basewidgets::Pagination::pageSizeChanged, receiver, [](int size)
 - `setSummaryVisible`、`setPageSizeVisible`、`setJumpVisible`、`setFirstLastVisible` 分别控制入口；窄宽度下页码窗口收缩为当前页，布局折行，均不影响已经配置的显隐。`setSummaryToolTip` 只给摘要文字设置说明，不覆盖页码按钮提示。
 - 摘要与字段标签使用主题次要文字色；主题切换时自动更新调色板，页码和当前页保持主对比度。
 - 页码按钮支持鼠标和键盘；焦点在翻页后停留在当前页按钮上。控件在用户切换页码时立即发信号，不启动动画或定时器。
+
+Demo 高级表格将次要操作收进“更多”，通过既有公开接口接线。固定操作使用 `selectedSourceRows()`，跨页批量操作使用 `checkedSourceRows()`，两者独立。界面布局调整不改变代理映射、CSV 默认筛选范围、页码或固定记录上限。

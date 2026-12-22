@@ -1,6 +1,7 @@
 // 输入控件示例：只演示公开 API，不注入样式表。
 // 主程序先 initialize()；以下控件自动使用已安装的 NativeStyle 和明暗调色板。
 #include "InputsPage.h"
+#include <basewidgets/Inputs/MultiSelectComboBox.h>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QVBoxLayout>
@@ -81,6 +82,9 @@ InputsPage::InputsPage(QWidget* parent) : StyledWidget(parent)
 
     auto* choices = makeCard("选择与开关");
     auto* choiceLayout = new QGridLayout(choices);
+    choiceLayout->setColumnStretch(0, 1);
+    choiceLayout->setColumnStretch(1, 1);
+    choiceLayout->setRowStretch(4, 1);
     auto* checked = new CheckBox("选中",choices); checked->setChecked(true);
     // 半选不是 checked 的另一种颜色，必须使用三态 API。
     auto* partial = new CheckBox("半选",choices); partial->setCheckState(Qt::PartiallyChecked);
@@ -92,6 +96,13 @@ InputsPage::InputsPage(QWidget* parent) : StyledWidget(parent)
     choiceLayout->addWidget(radioA,1,0); choiceLayout->addWidget(radioB,1,1);
     choiceLayout->addWidget(new Label("开关",choices),2,0); choiceLayout->addWidget(toggle,2,1);
     choiceLayout->addWidget(new Label("下拉选项",choices),3,0); choiceLayout->addWidget(combo,3,1);
+
+    auto* multi=new MultiSelectComboBox(choices); multi->setObjectName("DemoMultiSelect");
+    multi->setOptions({"通道 A","通道 B","维护中"}); multi->setDisabledOptions({"维护中"}); multi->setMaxSelection(2);
+    auto* multiValue=new Label("未选择",choices); multiValue->setWordWrap(true);
+    connect(multi,&MultiSelectComboBox::selectionChanged,multiValue,[multiValue](const QStringList& values){multiValue->setText(values.isEmpty()?QString("未选择"):values.join("、"));});
+    choiceLayout->addWidget(new Label("多选",choices),4,0); choiceLayout->addWidget(multi,4,1);
+    choiceLayout->addWidget(multiValue,5,0,1,2); choiceLayout->setRowStretch(6,1);
 
     auto* dates = makeCard("日期与时间");
     auto* dateLayout = new QFormLayout(dates);

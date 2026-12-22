@@ -22,15 +22,30 @@ QLayoutItem* ResponsiveGridLayout::takeAt(int index)
 }
 QSize ResponsiveGridLayout::minimumSize() const
 {
-    QSize result(m_columnWidth,0);
-    for (auto* item : m_items) if (!item->isEmpty()) result = result.expandedTo(item->minimumSize());
     const QMargins m = contentsMargins();
-    return result + QSize(m.left()+m.right(),m.top()+m.bottom());
+    int width = m_columnWidth;
+    int height = 0;
+    int visible = 0;
+    for (auto* item : m_items) {
+        if (item->isEmpty()) continue;
+        const QSize minimum = item->minimumSize();
+        width = qMax(width, minimum.width());
+        height = qMax(height, minimum.height());
+        ++visible;
+    }
+    // 最小高度不累计单列行高，实际换行高度由 heightForWidth 提供。
+    return QSize((visible ? width : 0) + m.left() + m.right(),
+                 height + m.top() + m.bottom());
 }
 QSize ResponsiveGridLayout::sizeHint() const
 {
-    const int columns = qMax(1, qMin(m_maxColumns, count()));
-    const int width = minimumSize().width()*columns + qMax(0, spacing())*(columns-1);
+    const QMargins m = contentsMargins();
+    int visible = 0;
+    for (auto* item : m_items) if (!item->isEmpty()) ++visible;
+    const int columns = qMin(m_maxColumns, visible);
+    const int margins = m.left() + m.right();
+    const int width = margins + (minimumSize().width() - margins) * columns
+                      + qMax(0, spacing()) * qMax(0, columns - 1);
     return QSize(width, heightForWidth(width));
 }
 int ResponsiveGridLayout::heightForWidth(int width) const { return arrange(QRect(0,0,width,0),false); }

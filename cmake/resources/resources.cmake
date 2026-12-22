@@ -8,6 +8,7 @@ set(BASEWIDGETS_GENERATED_RESOURCE_CPP "${CMAKE_CURRENT_BINARY_DIR}/generated/th
 add_executable(basewidgets_resource_builder EXCLUDE_FROM_ALL
     "${PROJECT_SOURCE_DIR}/cmake/resources/theme_builder.cpp"
     "${PROJECT_SOURCE_DIR}/src/Styles/QtAdvancedStylesheet.cpp"
+    "${PROJECT_SOURCE_DIR}/src/Styles/SvgIconEngine.cpp"
     "${PROJECT_SOURCE_DIR}/interface/basewidgets/Styles/QtAdvancedStylesheet.h")
 target_include_directories(basewidgets_resource_builder PRIVATE "${PROJECT_SOURCE_DIR}/interface")
 target_compile_definitions(basewidgets_resource_builder PRIVATE QTADVANCED_UI_BUILD)

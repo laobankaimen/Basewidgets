@@ -104,19 +104,23 @@ connect(window, &basewidgets::RangeSlider::sliderReleased, parent,
 - 运行时范围变化会夹取现有值；`setMaximum(v)` 低于最小值时把最小值拉到 `v`，`setMinimum(v)` 高于最大值时把最大值拉到 `v`；`setRange(min,max)` 反序时按 `min` 拉齐。方向、RTL、禁用和键盘焦点均由控件绘制，跟随主题。
 - 上下限各自变化时发 `lowerValueChanged`/`upperValueChanged`；`rangeChanged` 每次变化只发一次。
 
+## 输入与分组留白
+
+NativeStyle 为有边框且未设置文字边距的单行输入框增加水平留白。已设置非零 `textMargins` 的输入框沿用自身边距。下拉框和数值框会为编辑区留白同步增加推荐宽度。带标题的非扁平 GroupBox 将标题放在边框内，勾选区和标题点击区域随布局方向移动。
+
 ## 多选下拉框
 
 `MultiSelectComboBox` 内部持有选项模型。`setOptions` 替换选项并清除选择；`setShowSelectAll` 只增删“全选”入口，保留已有项目、选择、图标、禁用状态和自定义数据。`setDisabledOptions` 双向更新可操作状态，解除禁用后可再次选择。
 
 鼠标点击或列表 Space 切换选择并保持弹层打开；Enter、Escape 或外点关闭，保留已立即作出的选择。搜索只过滤展示，关闭弹层或关闭搜索会清除过滤、恢复只读选择摘要。用户实际选择变化发一次 `selectionChanged`；禁用项或上限阻止的操作不误发变更。
 
-`setSelectedOptions` 是程序恢复值入口，可包含禁用项且不受交互选择上限限制，每次调用发 `selectionChanged`。`setMaxSelection(0)` 表示不限制；改变上限不会截断已有选择。不要替换该复合控件的内部 model/view/lineEdit，设置选项使用公开 API。
+`setSelectedOptions` 是程序恢复值入口，可包含禁用项且不受交互选择上限限制，每次调用发 `selectionChanged`。`setMaxSelection(0)` 表示不限制；改变上限不会截断已有选择。全选保留已有勾选，包含已恢复的禁用项，按列表顺序补足剩余名额。仅当上限阻止新增选择时发送一次 `selectionLimitReached`。不要替换该复合控件的内部 model/view/lineEdit，设置选项使用公开 API。
 
 ## 视图与布局
 
 - TableView/ListView/TreeView 保留 Qt model/view 接口；需要表格筛选、分页和勾选时使用 [AdvancedTable](advanced-table.md)。树形聚合使用 TreeTable。
 - NavigationList 的事件提供业务 ID、标题和当前行号；业务 ID 与行号分别使用，重复显式 ID/空标题被忽略。
-- ResponsiveGridLayout 根据逻辑宽度减少列数，支持 height-for-width、隐藏项和 RTL。极窄窗口可外包 ScrollArea，避免业务最小尺寸强撑主窗口。
+- ResponsiveGridLayout 根据逻辑宽度减少列数，支持 height-for-width、隐藏项和 RTL。推荐宽度按可见项计算，只计一次外边距。最小高度取可见项最小高度的最大值并加上下边距，给定宽度的实际排布高度由 `heightForWidth()` 返回，避免宽屏滚动区保留单列高度。极窄窗口可外包 ScrollArea，避免业务最小尺寸强撑主窗口。
 - ElidedLabel 在绘制时省略长文本，text() 保留全文；tooltip 由调用方配置。
 - TabWidget 的标签和页面内容框默认都不画鼠标 hover 强调。`setHoverEffectEnabled(true)` 只启用标签；`setContentHoverEffectEnabled(true)` 单独启用页面外框。选中和键盘焦点保持，内容里的输入框仍有正常反馈。
 - GroupBox、Frame 等容器边框默认静态；需要鼠标强调时显式设置 `bwFrameHoverEnabled=true`，不把容器视为输入控件。
@@ -205,3 +209,5 @@ OK/Cancel 信号允许应用先校验再 accept/reject；内容替换由容器�
 ## 示例
 
 对应 `examples/widgets_demo/pages/InputsPage.cpp`、`CommonWidgetsPage.cpp`、`TextPage.cpp`、`DialogsPage.cpp`。
+
+`LineEdit::setStyleManager()` 保留旧兼容入口，借用管理器指针。调用方负责管理器生命周期，销毁前可设为 `nullptr`。保护函数 `applyStylesheet()` 和旧槽 `onStylesheetChanged()` 保留符号与元对象入口，不写控件 QSS。推荐全应用使用 `StyleManagerAdapter`。

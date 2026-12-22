@@ -33,3 +33,5 @@
 ## 许可证
 
 库以 [GPL-3.0](../LICENSE) 分发；第三方组件和素材见[第三方声明](../THIRD_PARTY_NOTICES.md)。
+
+按任务查找可参考 [登录与表单](components/common-widgets.md) · [输入与布局](components/basic-widgets.md) · [筛选与表格](components/advanced-table.md) · [主题与密度](guides/themes-and-resources.md) · [通知](components/notifications-and-about.md) · [多屏](components/multi-screen.md) · [绘图](components/chart-interaction.md)。组件定位见 [Demo 导览](guides/demo.md)。

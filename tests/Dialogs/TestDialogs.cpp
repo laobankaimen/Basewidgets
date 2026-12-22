@@ -1,0 +1,766 @@
+#include "../support/TestSupport.h"
+
+class DialogsTests : public QObject {
+    Q_OBJECT
+    QTemporaryDir output;
+private slots:
+    void initTestCase()
+    {
+        // Access tokens before lazy manager initialization: must not recurse.
+        QVERIFY(ThemeTokens::instance()->primary().isValid());
+        // Validate the actual consumer path: the library supplies its own themes.
+        StyleManagerAdapter::initialize(QString(), "themes", "light");
+        QCOMPARE(StyleManagerAdapter::instance()->currentTheme(), QString("light"));
+        QVERIFY(qobject_cast<NativeStyle*>(qApp->style()));
+        QVERIFY(qApp->styleSheet().isEmpty());
+        StyleManagerAdapter::instance()->setOutputDirPath(output.path());
+    }
+    void primaryAndDialogButtonsHaveVisibleHoverFeedback()
+    {
+        auto* manager=StyleManagerAdapter::instance();
+        const QString capture=qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
+        for(const QString theme:manager->themes()) {
+            QVERIFY(manager->setCurrentTheme(theme)); QVERIFY(manager->updateTheme());
+            FramelessDialog dialog; dialog.resize(460,260);
+            auto* primary=new PushButton("主要操作"); primary->setAppearance(ButtonAppearance::Primary);
+            dialog.setContentWidget(primary); dialog.show(); dialog.activateWindow(); QTest::qWait(10);
+            auto* box=dialog.findChild<QDialogButtonBox*>(); QVERIFY(box);
+            auto* ok=box->button(QDialogButtonBox::Ok); QVERIFY(ok);
+            QImage gallery(450,100,QImage::Format_ARGB32_Premultiplied); gallery.fill(ThemeTokens::instance()->bg1());
+            int row=0;
+            for(QPushButton* button:{static_cast<QPushButton*>(primary),ok}) {
+                QVERIFY(button->testAttribute(Qt::WA_Hover));
+                QList<QColor> colors;
+                for(int state=0;state<3;++state) {
+                    QStyleOptionButton option; option.initFrom(button); option.rect=QRect(0,0,140,40); option.text=button->text();
+                    option.state=QStyle::State_Enabled;
+                    if(state==1)option.state|=QStyle::State_MouseOver;
+                    if(state==2)option.state|=QStyle::State_Sunken;
+                    if(button==ok)option.features|=QStyleOptionButton::DefaultButton;
+                    QImage image(option.rect.size(),QImage::Format_ARGB32_Premultiplied); image.fill(ThemeTokens::instance()->bg1());
+                    { QPainter painter(&image); button->style()->drawControl(QStyle::CE_PushButton,&option,&painter,button); }
+                    const QColor fill=image.pixelColor(8,20); colors.append(fill);
+                    QVERIFY(contrastRatio(option.palette.color(QPalette::BrightText),fill)>=4.5);
+                    { QPainter painter(&gallery); painter.drawImage(state*150,row*50,image); }
+                }
+                auto difference=[](const QColor& a,const QColor& b) { return qMax(qAbs(a.red()-b.red()),qMax(qAbs(a.green()-b.green()),qAbs(a.blue()-b.blue()))); };
+                QVERIFY(difference(colors[0],colors[1])>=12); QVERIFY(difference(colors[1],colors[2])>=12);
+                // Exercise real window mouse routing, including QDialogButtonBox's plain QPushButton.
+                const QPoint outside=dialog.titleBar()->mapTo(&dialog,QPoint(6,6));
+                QTest::mouseMove(dialog.windowHandle(),outside); QTest::qWait(5);
+                const QColor idle=render(*button).pixelColor(8,button->height()/2);
+                QTest::mouseMove(dialog.windowHandle(),button->mapTo(&dialog,button->rect().center())); QTest::qWait(5);
+                const QColor hovered=render(*button).pixelColor(8,button->height()/2);
+                QVERIFY(difference(idle,hovered)>=12);
+                QTest::mouseMove(dialog.windowHandle(),outside); QTest::qWait(5);
+                QCOMPARE(render(*button).pixelColor(8,button->height()/2),idle);
+                button->setEnabled(false); const QImage disabled=render(*button);
+                QTest::mouseMove(dialog.windowHandle(),button->mapTo(&dialog,button->rect().center())); QTest::qWait(5);
+                QCOMPARE(render(*button),disabled); button->setEnabled(true);
+                ++row;
+            }
+            if(!capture.isEmpty()) { QDir().mkpath(capture); QVERIFY(gallery.save(capture+"/button-states-"+theme+".png")); }
+        }
+    }
+    void loginEnterIsHandledOnce()
+    {
+        LoginDialog dialog;
+        dialog.show();
+        auto* account = dialog.findChild<QLineEdit*>("LoginDialogAccount");
+        auto* password = dialog.findChild<QLineEdit*>("LoginDialogPassword");
+        auto* captcha = dialog.findChild<QLineEdit*>("LoginDialogCaptcha");
+        QVERIFY(account && password && captcha);
+        dialog.setAccount("user");
+        QTest::keyClick(account, Qt::Key_Return);
+        QCOMPARE(dialog.focusWidget(), password);
+        QVERIFY(dialog.error().isEmpty());
+        int requests = 0;
+        connect(&dialog, &LoginDialog::loginRequested, &dialog, [&] {
+            ++requests;
+            dialog.setError("Retry");
+        });
+        password->setText("test");
+        QTest::keyClick(password, Qt::Key_Return);
+        QCOMPARE(requests, 1);
+        dialog.setCaptchaVisible(true);
+        captcha->setText("1234");
+        QTest::keyClick(captcha, Qt::Key_Enter);
+        QCOMPARE(requests, 2);
+    }
+
+    void loginDialogVisibilityPreservesStateAndBusyContract()
+    {
+        LoginDialog dialog;
+        auto* captcha = dialog.findChild<QLineEdit*>("LoginDialogCaptcha");
+        auto* password = dialog.findChild<QLineEdit*>("LoginDialogPassword");
+        auto* submit = dialog.findChild<QPushButton*>("LoginDialogSubmit");
+        auto* refreshButton = dialog.findChild<QPushButton*>("LoginDialogCaptchaImage");
+        QVERIFY(captcha && password && submit && refreshButton);
+        QSignalSpy refresh(&dialog, &LoginDialog::captchaRefreshRequested);
+        dialog.setCaptchaVisible(true); QCOMPARE(refresh.count(), 1);
+        dialog.resize(846, 499); dialog.show(); QApplication::processEvents();
+        // A scaled virtual screen may have less room than the initial size.
+        if (dialog.windowHandle()->screen()->availableGeometry().height() > 499 + 8)
+            QVERIFY(dialog.height() > 499);
+        auto* form = dialog.findChild<QWidget*>("LoginDialogForm");
+        auto* row = dialog.findChild<QWidget*>("LoginDialogCaptchaRow");
+        auto* heading = dialog.findChild<QLabel*>("LoginDialogTitle");
+        QVERIFY(form && row && heading);
+        QVERIFY(row->height() >= captcha->minimumHeight());
+        QVERIFY(row->rect().contains(captcha->geometry()));
+        QVERIFY(form->rect().contains(row->geometry()));
+        password->setFocus();
+        QTest::keyClick(password, Qt::Key_Tab);
+        QCOMPARE(dialog.focusWidget(), captcha);
+        captcha->setText(" 1234 ");
+        QPixmap picture(88, 28); picture.fill(Qt::blue);
+        dialog.setCaptchaPixmap(picture);
+        const qint64 iconKey = refreshButton->icon().cacheKey();
+        dialog.setCaptchaVisible(true);
+        dialog.setCaptchaVisible(false); dialog.setCaptchaVisible(true);
+        QCOMPARE(captcha->text(), QString(" 1234 "));
+        QCOMPARE(refresh.count(), 1); QCOMPARE(refreshButton->icon().cacheKey(), iconKey);
+        dialog.setRemembered(true);
+        dialog.setRememberVisible(false); dialog.setRememberVisible(true);
+        QVERIFY(dialog.isRemembered());
+        dialog.setBusy(true); dialog.setError(QString());
+        QVERIFY(dialog.isBusy()); QVERIFY(!submit->isEnabled());
+        dialog.refreshCaptcha(); QCOMPARE(refresh.count(), 2); QVERIFY(captcha->text().isEmpty());
+        QVERIFY(dialog.isBusy());
+        dialog.setError("验证码不正确", LoginDialog::Field::Captcha);
+        QVERIFY(!dialog.isBusy()); QVERIFY(submit->isEnabled());
+        QCOMPARE(captcha->accessibleDescription(), dialog.error());
+        QApplication::processEvents();
+        QVERIFY(heading->height() >= heading->fontMetrics().height());
+        QVERIFY(row->rect().contains(captcha->geometry()));
+        QVERIFY(form->rect().contains(submit->geometry()));
+        refreshButton->click(); QCOMPARE(refresh.count(), 3);
+        dialog.setAccount(" user "); password->setText(" secret "); captcha->setText(" code ");
+        QSignalSpy requested(&dialog, &LoginDialog::loginRequested);
+        submit->click(); QCOMPARE(requested.count(), 1); QVERIFY(dialog.isBusy());
+        const auto credentials = qvariant_cast<LoginDialog::Credentials>(requested.first().first());
+        QCOMPARE(credentials.account, QString("user"));
+        QCOMPARE(credentials.password, QString(" secret "));
+        QCOMPARE(credentials.captcha, QString(" code ")); QVERIFY(credentials.remember);
+        QVERIFY(captcha->accessibleDescription().isEmpty());
+        submit->click(); QCOMPARE(requested.count(), 1);
+        dialog.loginSucceeded(); QVERIFY(!dialog.isBusy());
+        QVERIFY(password->text().isEmpty()); QVERIFY(captcha->text().isEmpty());
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+        dialog.reset(); QVERIFY(dialog.account().isEmpty()); QVERIFY(!dialog.isRemembered());
+        dialog.setProductName("<b>Literal</b>");
+        auto* title = dialog.findChild<QLabel*>("LoginDialogProduct"); QVERIFY(title);
+        QCOMPARE(title->textFormat(), Qt::PlainText);
+        dialog.setLoginTitle("Workspace sign in");
+        dialog.setAccountPlaceholder("User ID");
+        dialog.setPasswordPlaceholder("Passphrase");
+        dialog.setCaptchaPlaceholder("Security code");
+        dialog.setRememberText("Keep me signed in");
+        dialog.setRevealText("Show passphrase");
+        dialog.setCaptchaPixmap(QPixmap());
+        dialog.setCaptchaButtonText("Refresh code");
+        dialog.setSubmitText("Continue");
+        dialog.setBusyText("Checking…");
+        dialog.setChangePasswordText("Change passphrase");
+        QCOMPARE(dialog.loginTitle(), QString("Workspace sign in"));
+        QCOMPARE(heading->textFormat(), Qt::PlainText);
+        QCOMPARE(heading->text(), QString("Workspace sign in"));
+        QCOMPARE(dialog.findChild<QLineEdit*>("LoginDialogAccount")->placeholderText(), QString("User ID"));
+        QCOMPARE(dialog.findChild<QLineEdit*>("LoginDialogPassword")->placeholderText(), QString("Passphrase"));
+        QCOMPARE(dialog.findChild<QLineEdit*>("LoginDialogCaptcha")->placeholderText(), QString("Security code"));
+        QCOMPARE(dialog.findChild<QCheckBox*>("LoginDialogRemember")->text(), QString("Keep me signed in"));
+        QCOMPARE(dialog.findChild<QCheckBox*>("LoginDialogReveal")->text(), QString("Show passphrase"));
+        QCOMPARE(dialog.findChild<QPushButton*>("LoginDialogCaptchaImage")->text(), QString("Refresh code"));
+        QCOMPARE(dialog.findChild<QPushButton*>("LoginDialogSubmit")->text(), QString("Continue"));
+        QCOMPARE(dialog.findChild<QPushButton*>("LoginDialogChangePassword")->text(), QString("Change passphrase"));
+    }
+    void loginDialogUsesThemeSpecificVectorArtworkAndOwnCloseButton()
+    {
+        QVERIFY(QFile::exists(QStringLiteral(
+            ":/styles/themes/common/login/background-dark.svg")));
+        QVERIFY(QFile::exists(QStringLiteral(
+            ":/styles/themes/common/login/background-light.svg")));
+
+        QWidget host;
+        host.resize(1000, 700);
+        host.show();
+        QApplication::processEvents();
+        LoginDialog dialog(&host);
+        dialog.resize(846, 499);
+        QVERIFY(dialog.windowFlags().testFlag(Qt::FramelessWindowHint));
+        QVERIFY(!dialog.findChild<CustomTitleBar*>());
+        auto* close = dialog.findChild<QToolButton*>("LoginDialogCloseButton");
+        QVERIFY(close);
+        auto* form = dialog.findChild<QWidget*>("LoginDialogForm");
+        auto* banner = dialog.findChild<QWidget*>("LoginDialogBanner");
+        auto* logo = dialog.findChild<QLabel*>("LoginDialogLogo");
+        auto* subtitle = dialog.findChild<QLabel*>("LoginDialogSubtitle");
+        auto* footer = dialog.findChild<QLabel*>("LoginDialogFooter");
+        auto* accountLabel = dialog.findChild<QLabel*>("LoginDialogAccountLabel");
+        auto* account = dialog.findChild<QLineEdit*>("LoginDialogAccount");
+        QVERIFY(form && banner && logo && subtitle && footer && accountLabel && account);
+        QVERIFY(!form->autoFillBackground());
+        QVERIFY(accountLabel->isHidden());
+        QCOMPARE(accountLabel->buddy(), account);
+
+        dialog.show();
+        QApplication::processEvents();
+        QVERIFY(!logo->grab().isNull());
+        QVERIFY(subtitle->isVisible());
+        QVERIFY(footer->isVisible());
+        QVERIFY(close->isVisible());
+        QCOMPARE(close->palette().color(QPalette::ButtonText), ThemeTokens::instance()->textPrimary());
+        QCOMPARE(banner->geometry(), dialog.rect());
+        QVERIFY(logo->mapTo(&dialog, logo->rect().bottomRight()).x() < form->x());
+        QVERIFY(form->x() > banner->width() / 2 - 30);
+        QVERIFY(form->y() > close->geometry().bottom());
+        QVERIFY(form->width() >= 340 && form->width() <= 360);
+        const int formAreaLeft = qRound(banner->width() * (450.0 / 846.0));
+        const int formAreaCenter = formAreaLeft + (banner->width() - formAreaLeft) / 2;
+        QVERIFY(qAbs(form->geometry().center().x() - formAreaCenter) <= 1);
+        const QString capture = qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
+        if (!capture.isEmpty()) {
+            QDir().mkpath(capture);
+            QVERIFY(dialog.grab().save(capture + "/login-dialog.png"));
+        }
+
+        dialog.setLoginTitle("Workspace sign in\n登录到工作区");
+        QApplication::processEvents();
+        auto* title = dialog.findChild<QLabel*>("LoginDialogTitle");
+        QVERIFY(title && title->height() >= title->heightForWidth(title->width()));
+        QVERIFY(form->geometry().top() > close->geometry().bottom());
+        dialog.setBannerVisible(false);
+        QVERIFY(!dialog.isBannerVisible());
+        QVERIFY(banner->isVisible()); // the surface stays in place and paints its fallback.
+        QTest::mouseClick(close, Qt::LeftButton);
+        QTRY_VERIFY(dialog.isHidden());
+        QCOMPARE(dialog.result(), int(QDialog::Rejected));
+    }
+    void loginDialogModalDragRoutesThroughWindowWithoutMovingParent()
+    {
+        if (QGuiApplication::platformName().contains(QStringLiteral("wayland")))
+            QSKIP("Wayland system dragging requires real compositor input.");
+
+        FramelessWidgetWindow host;
+        host.resize(1000, 700);
+        host.show();
+        QApplication::processEvents();
+        const QRect hostGeometry = host.geometry();
+        LoginDialog dialog(&host);
+        dialog.setCaptchaVisible(true);
+        dialog.open(); // Match the demo's window-modal entry point and parent type.
+        QApplication::processEvents();
+        QCOMPARE(dialog.windowModality(), Qt::WindowModal);
+        QCOMPARE(QApplication::activeModalWidget(), &dialog);
+        QVERIFY(dialog.windowHandle());
+        QVERIFY(dialog.windowHandle() != host.windowHandle());
+        if (QGuiApplication::platformName() == QStringLiteral("xcb")) {
+            QCOMPARE(dialog.windowType(), Qt::Window);
+            QCOMPARE(dialog.windowHandle()->transientParent(), host.windowHandle());
+        }
+        auto* form = dialog.findChild<QWidget*>("LoginDialogForm");
+        auto* account = dialog.findChild<QLineEdit*>("LoginDialogAccount");
+        auto* password = dialog.findChild<QLineEdit*>("LoginDialogPassword");
+        auto* remember = dialog.findChild<QCheckBox*>("LoginDialogRemember");
+        auto* close = dialog.findChild<QToolButton*>("LoginDialogCloseButton");
+        QVERIFY(form && account && password && remember && close);
+        const QSize dialogSize = dialog.size();
+        const QPoint originalPosition = dialog.pos();
+        QList<QPoint> dragPoints{QPoint(1, 1), QPoint(dialog.width() / 2, 18),
+                                QPoint(90, dialog.height() / 2),
+                                form->mapTo(&dialog, QPoint(6, form->height() / 2))};
+        for (const char* name : {"LoginDialogLogo", "LoginDialogProduct", "LoginDialogTitle",
+                                 "LoginDialogSubtitle", "LoginDialogFooter"}) {
+            auto* label = dialog.findChild<QLabel*>(name);
+            QVERIFY(label && label->isVisible());
+            dragPoints.append(label->mapTo(&dialog, label->rect().center()));
+        }
+        // QWindow events exercise Qt's widget hit testing and implicit mouse grab.
+        for (const QPoint& point : dragPoints) {
+            dialog.move(originalPosition);
+            QApplication::processEvents();
+            const QPoint destination = dialog.mapToGlobal(point + QPoint(19, 13));
+            QTest::mousePress(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier, point);
+            QTest::mouseMove(dialog.windowHandle(), point + QPoint(19, 13));
+            QTest::mouseRelease(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier,
+                                dialog.mapFromGlobal(destination));
+            QVERIFY(!QWidget::mouseGrabber());
+            // Let the window manager respond before checking the settled position.
+            QGuiApplication::sync();
+            QCOMPARE(dialog.pos(), originalPosition + QPoint(19, 13));
+            QCOMPARE(dialog.size(), dialogSize); // Even the edge moves; it never resizes.
+            QCOMPARE(host.geometry(), hostGeometry);
+        }
+
+        dialog.move(originalPosition);
+        const QPoint background(90, 120);
+        QTest::mouseClick(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier, background);
+        QVERIFY(!QWidget::mouseGrabber());
+        QTest::mouseMove(dialog.windowHandle(), QPoint(80, 120));
+        QCOMPARE(dialog.pos(), originalPosition);
+
+        // Deactivation cancels movement even if the left button is still down.
+        QTest::mousePress(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier, background);
+        QEvent deactivate(QEvent::WindowDeactivate);
+        QApplication::sendEvent(&dialog, &deactivate);
+        QTest::mouseMove(dialog.windowHandle(), QPoint(130, 150));
+        QTest::mouseRelease(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(130, 150));
+        QCOMPARE(dialog.pos(), originalPosition);
+        QVERIFY(!QWidget::mouseGrabber());
+
+        // Direct widget clicks would bypass a stale dialog grab.
+        QTest::mouseClick(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier,
+                          account->mapTo(&dialog, account->rect().center()));
+        QCOMPARE(dialog.focusWidget(), account);
+        QTest::keyClicks(account, "test-user");
+        QCOMPARE(account->text(), QString("test-user"));
+        const QPoint start = account->mapTo(&dialog, account->rect().center());
+        const QPoint end = account->mapTo(&dialog, QPoint(8, account->height() / 2));
+        QTest::mousePress(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(dialog.windowHandle(), end);
+        QTest::mouseRelease(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier, end);
+        QVERIFY(account->hasSelectedText());
+        QCOMPARE(dialog.pos(), originalPosition);
+        QTest::mouseClick(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier,
+                          password->mapTo(&dialog, password->rect().center()));
+        QCOMPARE(dialog.focusWidget(), password);
+        QTest::keyClicks(password, "example-password");
+        QCOMPARE(password->text(), QString("example-password"));
+        QTest::mouseClick(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier,
+                          remember->mapTo(&dialog, remember->rect().center()));
+        QVERIFY(remember->isChecked());
+        QCOMPARE(dialog.pos(), originalPosition);
+        QCOMPARE(host.geometry(), hostGeometry);
+        QTest::mouseDClick(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier,
+                           QPoint(dialog.width() / 2, 18));
+        QVERIFY(!dialog.isMaximized());
+        QCOMPARE(dialog.size(), dialogSize);
+
+        QTest::mouseClick(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier,
+                          close->mapTo(&dialog, close->rect().center()));
+        QTRY_VERIFY(dialog.isHidden());
+        QCOMPARE(dialog.result(), int(QDialog::Rejected));
+        dialog.open();
+        QApplication::processEvents();
+        const QPoint reopenedPosition = dialog.pos();
+        QTest::mouseMove(dialog.windowHandle(), QPoint(90, 120));
+        QCOMPARE(dialog.pos(), reopenedPosition);
+        QTest::mousePress(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier, QPoint(90, 120));
+        const QPoint destination = dialog.mapToGlobal(QPoint(102, 129));
+        QTest::mouseMove(dialog.windowHandle(), QPoint(102, 129));
+        QTest::mouseRelease(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier,
+                            dialog.mapFromGlobal(destination));
+        QCOMPARE(dialog.pos(), reopenedPosition + QPoint(12, 9));
+        QCOMPARE(host.geometry(), hostGeometry);
+    }
+    void loginDialogCaptchaIsAQuietClickableImage()
+    {
+        LoginDialog dialog;
+        dialog.setCaptchaVisible(true);
+        QPixmap picture(88, 28);
+        picture.fill(QColor(80, 140, 220));
+        dialog.setCaptchaPixmap(picture);
+        dialog.open();
+        QApplication::processEvents();
+        auto* image = dialog.findChild<QPushButton*>("LoginDialogCaptchaImage");
+        auto* account = dialog.findChild<QLineEdit*>("LoginDialogAccount");
+        QVERIFY(image && account && dialog.windowHandle());
+        QVERIFY(!image->autoDefault());
+        QVERIFY(!image->isDefault());
+        QSignalSpy refreshed(&dialog, &LoginDialog::captchaRefreshRequested);
+        QSignalSpy submitted(&dialog, &LoginDialog::loginRequested);
+        const QPoint imageCenter = image->mapTo(&dialog, image->rect().center());
+        account->setFocus();
+        QTest::mouseMove(dialog.windowHandle(), QPoint(80, 100));
+        const QImage idle = render(*image);
+        QTest::mouseMove(dialog.windowHandle(), imageCenter);
+        QCOMPARE(render(*image), idle);
+        image->click();
+        QCOMPARE(refreshed.count(), 1);
+        QCOMPARE(submitted.count(), 0);
+        image->setFocus(Qt::TabFocusReason);
+        QTest::keyClick(image, Qt::Key_Space);
+        QCOMPARE(refreshed.count(), 2);
+        QCOMPARE(submitted.count(), 0);
+        dialog.setBusy(true);
+        QVERIFY(!image->isEnabled());
+        QTest::mouseClick(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier, imageCenter);
+        QTest::keyClick(image, Qt::Key_Space);
+        QCOMPARE(refreshed.count(), 2);
+        QCOMPARE(submitted.count(), 0);
+    }
+    void loginDialogArtworkFollowsThemeAndCoversCorners()
+    {
+        auto* manager = StyleManagerAdapter::instance();
+        const QString previousTheme = manager->currentTheme();
+        struct RestoreTheme {
+            acss::QtAdvancedStylesheet* manager;
+            QString theme;
+            ~RestoreTheme()
+            {
+                if (!theme.isEmpty()) {
+                    manager->setCurrentTheme(theme);
+                    manager->updateTheme();
+                }
+            }
+        } restore{manager, previousTheme};
+
+        LoginDialog dialog;
+        dialog.resize(846, 499);
+        dialog.show();
+        QApplication::processEvents();
+        auto* banner = dialog.findChild<QWidget*>("LoginDialogBanner");
+        QVERIFY(banner);
+
+        for (const QString& theme : {QStringLiteral("dark"), QStringLiteral("light"), QStringLiteral("sg-blue")}) {
+            QVERIFY(manager->setCurrentTheme(theme));
+            QVERIFY(manager->updateTheme());
+            QApplication::processEvents();
+            const QImage image = banner->grab().toImage();
+            QVERIFY(!image.isNull());
+            for (const QPoint& corner : {QPoint(0, 0), QPoint(image.width() - 1, 0),
+                                         QPoint(0, image.height() - 1),
+                                         QPoint(image.width() - 1, image.height() - 1)})
+                QCOMPARE(image.pixelColor(corner).alpha(), 255);
+
+            const QColor formSurface = image.pixelColor(image.width() - 6, image.height() / 2);
+            if (theme == QStringLiteral("light")) QVERIFY(formSurface.lightness() > 150);
+            else QVERIFY(formSurface.lightness() < 150);
+
+            const QString captureDir = qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
+            if (!captureDir.isEmpty()) {
+                QVERIFY(QDir().mkpath(captureDir));
+                QVERIFY(dialog.grab().save(captureDir + "/login-" + theme + ".png"));
+            }
+        }
+    }
+    void fileDialogsValidationGeometryAndRepeatedOpen()
+    {
+        QTemporaryDir directory; QVERIFY(directory.isValid());
+        const QString selected=directory.filePath("record.txt");
+        QFile file(selected); QVERIFY(file.open(QIODevice::WriteOnly)); file.write("sample"); file.close();
+        for(int i=0;i<30;++i) { QFile entry(directory.filePath(QString("sample-%1.txt").arg(i))); QVERIFY(entry.open(QIODevice::WriteOnly)); }
+        QWidget parent; parent.resize(780,580); parent.show();
+        bool inspected=false,invalidBlocked=false,listDominates=false; QString actual;
+        for(const QString theme:{QString("light"),QString("dark"),QString("sg-blue")}) {
+            auto* manager=StyleManagerAdapter::instance(); QVERIFY(manager->setCurrentTheme(theme)); QVERIFY(manager->updateTheme());
+            for(int iteration=0;iteration<3;++iteration) {
+                QTimer::singleShot(60,&parent,[&] {
+                    auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget()); if(!dialog)return;
+                    auto* view=dialog->findChild<QTreeView*>("FilePickerList");
+                    auto* name=dialog->findChild<QLineEdit*>("FilePickerName");
+                    auto* filter=dialog->findChild<QComboBox*>("FilePickerFilter");
+                    auto* buttons=dialog->findChild<QDialogButtonBox*>();
+                    inspected=view&&name&&filter&&buttons;
+                    if(!inspected) { dialog->reject(); return; }
+                    listDominates=view->height()>(dialog->height()>=480?dialog->height()/2:dialog->height()/3);
+                    inspected=inspected && filter->count()==1 && dialog->width()>=qMin(600,WindowPlacement::screenFor(dialog)->availableGeometry().width()-24) && dialog->width()<=WindowPlacement::screenFor(dialog)->availableGeometry().width();
+                    name->setText("missing.txt"); buttons->button(QDialogButtonBox::Ok)->click(); invalidBlocked=dialog->isVisible();
+                    dialog->findChild<QToolButton*>("FilePickerRefresh")->click();
+                    QTest::qWait(20);
+                    name->setText("record.txt");
+                    const QString captures=qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
+                    if(!captures.isEmpty() && iteration==0) { QDir().mkpath(captures); dialog->grab().save(captures+"/file-picker-"+theme+".png"); }
+                    buttons->button(QDialogButtonBox::Ok)->click();
+                });
+                actual=DialogUtils::openFile(&parent,"打开录音",directory.path(),"Text (*.txt)");
+                QVERIFY(inspected); QVERIFY(invalidBlocked); QVERIFY(listDominates); QCOMPARE(actual,selected);
+            }
+        }
+        QTimer::singleShot(30,&parent,[] { if(auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget()))dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click(); });
+        QCOMPARE(DialogUtils::openDirectory(&parent,QString(),directory.path()),directory.path());
+        bool confirmationSeen=false,saveRemainsOpen=false;
+        QTimer::singleShot(30,&parent,[&] {
+            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget()); if(!dialog)return;
+            dialog->findChild<QLineEdit*>("FilePickerName")->setText("record.txt");
+            QTimer::singleShot(20,dialog,[&] {
+                auto* confirm=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                confirmationSeen=confirm && !confirm->findChild<QLineEdit*>("FilePickerName");
+                if(confirm)confirm->reject();
+            });
+            dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+            saveRemainsOpen=dialog->isVisible(); dialog->reject();
+        });
+        QVERIFY(DialogUtils::saveFile(&parent,QString(),directory.path(),"Text (*.txt)").isEmpty());
+        QVERIFY(confirmationSeen); QVERIFY(saveRemainsOpen);
+        QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(file.readAll(),QByteArray("sample"));
+    }
+    void loginValidationAsyncStateAndPassword()
+    {
+        LoginWidget login; login.resize(360,380); login.show();
+        auto* password=login.findChild<QLineEdit*>("LoginPassword"); auto* submit=login.findChild<QPushButton*>("LoginSubmit"); QVERIFY(password); QVERIFY(submit);
+        QCOMPARE(password->echoMode(),QLineEdit::Password); QSignalSpy request(&login,&LoginWidget::authenticationRequested);
+        submit->click(); QCOMPARE(request.count(),0); QVERIFY(!login.findChild<QLabel*>("LoginError")->isHidden());
+        login.setAccount(" user "); password->setText(" secret ");
+        login.findChild<QCheckBox*>("LoginReveal")->setChecked(true); QCOMPARE(password->echoMode(),QLineEdit::Normal);
+        submit->click(); QCOMPARE(request.count(),1); QVERIFY(login.isBusy()); QCOMPARE(password->echoMode(),QLineEdit::Password);
+        QCOMPARE(request.first().first().toString(),QString("user")); QCOMPARE(request.first().last().toString(),QString(" secret "));
+        submit->click(); QCOMPARE(request.count(),1);
+        login.setError("认证服务不可用"); QVERIFY(!login.isBusy()); QVERIFY(submit->isEnabled());
+        login.clearPassword(); QVERIFY(password->text().isEmpty());
+    }
+    void publicColorPickerFactoryUpdatesBorrowedOutputAndRespectsOwnership()
+    {
+        QColor current;
+        QPointer<QWidget> body;
+        {
+            QWidget owner;
+            body = basewidgets::makeColorPickerBody(&owner, QColor(17,34,51), &current);
+            QVERIFY(body);
+            QCOMPARE(body->parentWidget(), &owner);
+            QCOMPARE(current.rgba(), QColor(17,34,51).rgba());
+
+            // Drive public Qt child editors, without including the private picker class.
+            const auto editors = body->findChildren<QSpinBox*>();
+            QCOMPARE(editors.size(), 3);
+            editors.at(0)->setValue(64);
+            editors.at(1)->setValue(96);
+            editors.at(2)->setValue(128);
+            QCOMPARE(current, QColor(64,96,128));
+        }
+        QVERIFY(body.isNull()); // The parent owns and destroys the returned body.
+        current = QColor(12,23,34);
+        QApplication::processEvents();
+        QCOMPARE(current, QColor(12,23,34)); // No retained callback after body destruction.
+
+        // No output pointer is required; unparented bodies remain caller-owned.
+        QScopedPointer<QWidget> withoutOutput(
+            basewidgets::makeColorPickerBody(nullptr, QColor(22,44,66), nullptr));
+        QVERIFY(withoutOutput);
+        QVERIFY(!withoutOutput->parentWidget());
+        const auto editors = withoutOutput->findChildren<QSpinBox*>();
+        QCOMPARE(editors.size(), 3);
+        editors.at(0)->setValue(99);
+        withoutOutput.reset();
+        QApplication::processEvents();
+    }
+    void libraryInputDialogsReportAcceptedAndPreserveCancellation()
+    {
+        // 0: unchanged acceptance, 1: cancel button, 2: Escape, 3: window close,
+        // 4: changed acceptance. No business/application service is involved.
+        for (int kind=0; kind<3; ++kind) {
+            for (int finish=0; finish<5; ++finish) {
+                bool accepted=true, inspected=false, labelContract=false, clearedBeforeExec=false;
+                const QString prompt=QStringLiteral("<b>参数(&N)</b> ")+QStringLiteral("长标签用于检查自动换行 ").repeated(16);
+                QTimer::singleShot(0,[&] {
+                    auto* dialog=qobject_cast<FramelessDialog*>(QApplication::activeModalWidget());
+                    if (!dialog) return;
+                    inspected=true; clearedBeforeExec=!accepted;
+                    auto* label=dialog->findChild<QLabel*>("DialogInputLabel");
+                    auto* buttons=dialog->findChild<QDialogButtonBox*>("dialogBtnBox");
+                    QWidget* input=label ? label->buddy() : nullptr;
+                    labelContract=label && input && label->text()==prompt
+                        && label->textFormat()==Qt::PlainText && label->wordWrap()
+                        && label->sizePolicy().horizontalPolicy()==QSizePolicy::Ignored
+                        && input->accessibleName()==prompt
+                        && label->heightForWidth(180)>label->heightForWidth(360);
+                    // Change the draft even when cancelling: it must not escape.
+                    if (finish!=0 && input) {
+                        if (kind==0) qobject_cast<QLineEdit*>(input)->setText("updated");
+                        else if (kind==1) qobject_cast<QSpinBox*>(input)->setValue(23);
+                        else qobject_cast<QDoubleSpinBox*>(input)->setValue(2.5);
+                    }
+                    if (!buttons) { dialog->reject(); return; }
+                    if (finish==1) buttons->button(QDialogButtonBox::Cancel)->click();
+                    else if (finish==2) QTest::keyClick(dialog,Qt::Key_Escape);
+                    else if (finish==3) dialog->close();
+                    else buttons->button(QDialogButtonBox::Ok)->click();
+                });
+                if (kind==0) {
+                    const QString result=DialogUtils::inputText(nullptr,"Input",prompt,QString(),&accepted);
+                    QCOMPARE(result,finish==4 ? QString("updated") : QString());
+                } else if (kind==1) {
+                    const int result=DialogUtils::inputInt(nullptr,"Input",prompt,7,0,100,1,&accepted);
+                    QCOMPARE(result,finish==4 ? 23 : 7);
+                } else {
+                    const double result=DialogUtils::inputDouble(nullptr,"Input",prompt,1.25,0.0,100.0,2,&accepted);
+                    QCOMPARE(result,finish==4 ? 2.5 : 1.25);
+                }
+                QVERIFY(inspected); QVERIFY(labelContract); QVERIFY(clearedBeforeExec);
+                QCOMPARE(accepted,finish==0 || finish==4);
+            }
+        }
+        // Compile and exercise each unchanged legacy overload.
+        const auto cancel=[] {
+            QTimer::singleShot(0,[] {
+                if (auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->reject();
+            });
+        };
+        cancel(); QCOMPARE(DialogUtils::inputText(nullptr,"Input","Value","old"),QString());
+        cancel(); QCOMPARE(DialogUtils::inputInt(nullptr,"Input","Value",7),7);
+        cancel(); QCOMPARE(DialogUtils::inputDouble(nullptr,"Input","Value",1.25),1.25);
+    }
+    void libraryInputDialogBuddyMovesFocus()
+    {
+        bool inspected=false, focused=false, accepted=false;
+        QTimer::singleShot(0,[&] {
+            auto* dialog=qobject_cast<FramelessDialog*>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            inspected=true;
+            auto* label=dialog->findChild<QLabel*>("DialogInputLabel");
+            auto* buttons=dialog->findChild<QDialogButtonBox*>("dialogBtnBox");
+            if (label && label->buddy() && buttons) {
+                dialog->activateWindow();
+                buttons->button(QDialogButtonBox::Cancel)->setFocus();
+                QTest::qWait(1);
+                QTest::keyClick(dialog,Qt::Key_N,Qt::AltModifier);
+                focused=label->buddy()->hasFocus();
+            }
+            dialog->reject();
+        });
+        DialogUtils::inputText(nullptr,"Input",QStringLiteral("名称(&N)"),QString(),&accepted);
+        QVERIFY(inspected); QVERIFY(focused); QVERIFY(!accepted);
+    }
+    void libraryLoginFieldErrorsClearOnRetry()
+    {
+        LoginWidget login;
+        auto* account=login.findChild<QLineEdit*>("LoginAccount");
+        auto* password=login.findChild<QLineEdit*>("LoginPassword");
+        auto* error=login.findChild<QLabel*>("LoginError");
+        auto* submit=login.findChild<QPushButton*>("LoginSubmit");
+        QVERIFY(account); QVERIFY(password); QVERIFY(error); QVERIFY(submit);
+        QSignalSpy request(&login,&LoginWidget::authenticationRequested);
+        submit->click();
+        QCOMPARE(account->accessibleDescription(),error->text());
+        QVERIFY(!account->accessibleDescription().isEmpty());
+        QVERIFY(password->accessibleDescription().isEmpty());
+        login.setAccount("user"); submit->click();
+        QVERIFY(account->accessibleDescription().isEmpty());
+        QCOMPARE(password->accessibleDescription(),error->text());
+        QVERIFY(!password->accessibleDescription().isEmpty());
+        password->setText("secret"); submit->click();
+        QCOMPARE(request.count(),1); QVERIFY(login.isBusy()); QVERIFY(error->isHidden());
+        QVERIFY(account->accessibleDescription().isEmpty());
+        QVERIFY(password->accessibleDescription().isEmpty());
+        login.setError("Authentication service unavailable");
+        QVERIFY(!login.isBusy()); QVERIFY(account->accessibleDescription().isEmpty());
+        QCOMPARE(password->accessibleDescription(),QString("Authentication service unavailable"));
+        submit->click(); QCOMPARE(request.count(),2); QVERIFY(password->accessibleDescription().isEmpty());
+        login.setError("Another failure"); login.setError(QString());
+        QVERIFY(error->isHidden()); QVERIFY(account->accessibleDescription().isEmpty());
+        QVERIFY(password->accessibleDescription().isEmpty());
+    }
+    void dialogContentAndTitleButtons()
+    {
+        FramelessDialog dialog;
+        auto* first = new QLabel("First"); dialog.setContentWidget(first);
+        QPointer<QWidget> old = first;
+        auto* second = new QLabel("Second"); dialog.setContentWidget(second);
+        QCOMPARE(dialog.contentWidget(),second); QVERIFY(old->isHidden());
+        QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete); QVERIFY(old.isNull());
+        QCOMPARE(second->parentWidget()->layout()->count(),1);
+        dialog.setTitle("Dialog title"); QCOMPARE(dialog.windowTitle(),QString("Dialog title"));
+        auto* title = dialog.findChild<CustomTitleBar*>(); QVERIFY(title);
+        title->setButtonsVisible(false,false,true); title->updateForWindowState();
+        QVERIFY(title->findChild<QToolButton*>("TitleBarMinButton")->isHidden());
+        QVERIFY(title->findChild<QToolButton*>("TitleBarMaxButton")->isHidden());
+        dialog.setContentWidget(nullptr); QVERIFY(!dialog.contentWidget());
+    }
+    void dialogSurfaceAndTextButtons()
+    {
+        auto* manager=StyleManagerAdapter::instance();
+        QWidget parent; parent.resize(700,460); parent.show();
+        FramelessDialog dialog(true,&parent); dialog.setTitle("请确认");
+        auto* body=new QLabel("是否关闭软件？"); dialog.setContentWidget(body);
+        dialog.resize(420,260); dialog.show(); QTest::qWait(20);
+        QVERIFY(!dialog.testAttribute(Qt::WA_ShowWithoutActivating));
+        auto* box=dialog.findChild<QDialogButtonBox*>(); QVERIFY(box);
+        QCOMPARE(dialog.style()->styleHint(QStyle::SH_DialogButtonBox_ButtonsHaveIcons),0);
+        for (const QString theme : {QString("dark"),QString("light")}) {
+            QVERIFY(manager->setCurrentTheme(theme)); QVERIFY(manager->updateTheme());
+            QApplication::processEvents();
+            for (auto* button:box->buttons()) QVERIFY(button->icon().isNull());
+            const QImage image=render(dialog);
+            QCOMPARE(image.pixelColor(0,dialog.height()/2),ThemeTokens::instance()->border());
+            QCOMPARE(image.pixelColor(4,dialog.height()/2),ThemeTokens::instance()->bg1());
+            QVERIFY(dialog.palette().color(QPalette::Window)!=parent.palette().color(QPalette::Window));
+            const QString capture=qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
+            if (!capture.isEmpty()) { QDir().mkpath(capture); QVERIFY(dialog.grab().save(capture+"/dialog-"+theme+".png")); }
+        }
+        dialog.setCustomDialogBtn(false,true);
+        QVERIFY(!box->button(QDialogButtonBox::Ok)->isDefault());
+        dialog.setCustomDialogBtn(true,true);
+        QVERIFY(box->button(QDialogButtonBox::Ok)->isDefault());
+        QVERIFY(manager->setCurrentTheme("dark")); QVERIFY(manager->updateTheme());
+    }
+    void dialogDragRecoversAfterMissedRelease()
+    {
+#ifdef Q_OS_LINUX
+        FramelessDialog dialog; dialog.setContentWidget(new QLabel("Drag check"));
+        dialog.move(60,60); dialog.resize(420,260); dialog.show(); QTest::qWait(20);
+        auto* title=dialog.findChild<CustomTitleBar*>(); QVERIFY(title);
+        const QPoint point(title->width()/2,title->height()/2);
+        auto sendMouse=[&](QEvent::Type type,const QPoint& global,Qt::MouseButton button,Qt::MouseButtons buttons) {
+            QMouseEvent mouse(type,title->mapFromGlobal(global),global,button,buttons,Qt::NoModifier);
+            QApplication::sendEvent(title,&mouse);
+        };
+        QPoint origin=title->mapToGlobal(point);
+        const QPoint before=dialog.pos();
+        sendMouse(QEvent::MouseButtonPress,origin,Qt::LeftButton,Qt::LeftButton);
+        sendMouse(QEvent::MouseMove,origin+QPoint(25,15),Qt::NoButton,Qt::LeftButton);
+        QVERIFY(dialog.pos()!=before); // offscreen exercises the manual fallback
+        const QPoint dragged=dialog.pos();
+        sendMouse(QEvent::MouseMove,origin+QPoint(50,30),Qt::NoButton,Qt::NoButton);
+        QCOMPARE(dialog.pos(),dragged); // missing release no longer leaves dragging active
+        origin=title->mapToGlobal(point);
+        sendMouse(QEvent::MouseButtonPress,origin,Qt::LeftButton,Qt::LeftButton);
+        QEvent lostGrab(QEvent::UngrabMouse); QApplication::sendEvent(title,&lostGrab);
+        sendMouse(QEvent::MouseMove,origin+QPoint(30,20),Qt::NoButton,Qt::LeftButton);
+        QCOMPARE(dialog.pos(),dragged);
+        QTest::mouseRelease(title,Qt::LeftButton);
+        auto* button=dialog.findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+        // QWindow input goes through the same widget hit-test/enter/leave dispatcher as
+        // platform events. QWidget mouseMove only warps the offscreen cursor, which may
+        // not deliver hover transitions at fractional DPR after moving a top-level window.
+        QTest::mouseMove(dialog.windowHandle(),title->mapTo(&dialog,point));
+        QApplication::processEvents(); const QImage idle=render(*button);
+        QTest::mouseMove(dialog.windowHandle(),button->mapTo(&dialog,button->rect().center()));
+        QApplication::processEvents();
+        QVERIFY(button->underMouse()); QVERIFY(render(*button)!=idle);
+        QSignalSpy clicks(button,&QPushButton::clicked);
+        QTest::mouseClick(dialog.windowHandle(),Qt::LeftButton,Qt::NoModifier,
+                          button->mapTo(&dialog,button->rect().center()));
+        QCOMPARE(clicks.count(),1);
+#endif
+    }
+    void dialogDragUsesTitleTextAndKeepsParentStill()
+    {
+#ifdef Q_OS_LINUX
+        QWidget parent; parent.resize(900,620); parent.show();
+        FramelessDialog dialog(true,&parent);
+        dialog.setTitle("录音详情");
+        dialog.setContentWidget(new QLabel("body"));
+        dialog.resize(420,260);
+        dialog.show();
+        QTest::qWait(20);
+        auto* title=dialog.findChild<CustomTitleBar*>(); QVERIFY(title);
+        auto* label=title->findChild<QLabel*>("TitleLabel"); QVERIFY(label);
+        // 标题文字是鼠标透明子控件，必须和空白区域一样可以开始拖动。
+        const QPoint local=label->geometry().center();
+        const QPoint global=title->mapToGlobal(local);
+        const QPoint dialogBefore=dialog.pos();
+        const QPoint parentBefore=parent.pos();
+        auto sendMouse=[&](QEvent::Type type,const QPoint& globalPoint,Qt::MouseButton button,Qt::MouseButtons buttons) {
+            QMouseEvent event(type,title->mapFromGlobal(globalPoint),globalPoint,button,buttons,Qt::NoModifier);
+            QApplication::sendEvent(title,&event);
+        };
+        sendMouse(QEvent::MouseButtonPress,global,Qt::LeftButton,Qt::LeftButton);
+        sendMouse(QEvent::MouseMove,global+QPoint(36,24),Qt::NoButton,Qt::LeftButton);
+        QCOMPARE(dialog.pos(),dialogBefore+QPoint(36,24));
+        QCOMPARE(parent.pos(),parentBefore); // 拖动弹窗不得移动父窗口。
+        sendMouse(QEvent::MouseButtonRelease,global+QPoint(36,24),Qt::LeftButton,Qt::NoButton);
+
+        // 模态与非模态使用同一枚举配置；showWithModality 不阻塞调用栈。
+        dialog.setDialogModality(FramelessDialog::Modality::ApplicationModal);
+        QCOMPARE(dialog.windowModality(),Qt::ApplicationModal);
+        QCOMPARE(dialog.dialogModality(),FramelessDialog::Modality::ApplicationModal);
+        dialog.setDialogModality(FramelessDialog::Modality::WindowModal);
+        QCOMPARE(dialog.windowModality(),Qt::WindowModal);
+        dialog.setDialogModality(FramelessDialog::Modality::NonModal);
+        QCOMPARE(dialog.windowModality(),Qt::NonModal);
+#endif
+    }
+
+};
+int runDialogsTests() { DialogsTests checks; char name[]="basewidgets.Dialogs"; char* args[]={name,nullptr}; return QTest::qExec(&checks,1,args); }
+#include "TestDialogs.moc"

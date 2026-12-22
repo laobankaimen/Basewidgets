@@ -43,3 +43,19 @@
 “屏幕”菜单可选择主控屏、自动创建/恢复子屏，或在单屏打开预览。子屏有独立标题、内容和状态栏，录音源模型与主控共享；关闭只隐藏，重开复用状态。详见[多屏工作区](../components/multi-screen.md)。
 
 `widgets_demo` 联编源码树，`examples/package_consumer` 演示安装包的 `find_package` 接入。Linux desktop 入口的可选安装见[安装指南](installation.md#linux-桌面入口)。
+
+## 组件目录与启动模式
+
+默认启动保留完整工作区，`--workspace` 显式选择该模式。`--catalog` 打开组件目录，初始进入输入页，标题栏提供目录、组件检索与主题切换。两种模式共享页面实例与组件 API。`--catalog` 与 `--workspace`、`--dashboard` 互斥，冲突返回 2。
+
+```bash
+./build/bin/widgets_demo --catalog --theme dark
+./build/bin/widgets_demo --workspace --smoke-test
+./build/bin/widgets_demo --catalog --smoke-test
+```
+
+目录模式按 Ctrl+K 搜索类名、中文名或别名，例如 LoginDialog、登录、多选、表格。Enter 提交，多个结果用上下键和 Enter 选择，Esc 取消。定位只切换页面和滚动，不自动点击或提交。无匹配和空查询保持页面及数据。分页被模式隐藏时定位到模式选择器。工作区继续按录音名称筛选，station_1 对应 200 条合成记录中的 50 条。
+
+高级表格的“更多”菜单提供取消固定、清空固定、清空勾选与说明。选中高亮和跨页勾选独立，CSV 仍默认导出筛选结果。窄屏保留全部操作，不压缩字体或行高。
+
+启动、参数、窗口接线、组件注册表与冒烟分别位于 `main.cpp`、`DemoOptions.cpp`、`DemoWindow.cpp`、`DemoCatalog.cpp`、`DemoSmokeChecks.cpp`。目录模式和自动测试不会恢复子屏或写入工作区窗口位置。

@@ -5,6 +5,7 @@
 #include <basewidgets/Inputs/PlainTextEdit.h>
 #include "../Widgets/FeedbackPainting_p.h"
 #include <QLabel>
+#include "../Views/NotificationText_p.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QStackedWidget>
@@ -55,10 +56,8 @@ public:
         body.beginLayout(); qreal y=0;
         for(int i=0;i<2;++i) { auto row=body.createLine(); if(!row.isValid())break; row.setLineWidth(content.width()); row.setPosition(QPointF(0,y)); y+=row.height(); }
         body.endLayout(); body.draw(p,QPointF(content.left(),content.top()+line+4));
-        const auto timestamp=index.data(NotificationModel::TimestampRole).toDateTime();
-        QString severity;
-        switch(tone) { case FeedbackTone::Warning:severity=tr("警告");break; case FeedbackTone::Danger:severity=tr("错误");break; case FeedbackTone::Success:severity=tr("成功");break; default:severity=tr("通知");break; }
-        QString footer=(unread?tr("未读"):tr("已读"))+" · "+severity; if(timestamp.isValid())footer+=" · "+timestamp.toLocalTime().toString("MM-dd HH:mm");
+        NotificationMessage message; message.tone=tone; message.timestamp=index.data(NotificationModel::TimestampRole).toDateTime();
+        const QString footer=(unread?tr("未读"):tr("已读"))+" · "+notificationSummary(message,QLocale());
         p->drawText(QRect(content.left(),content.top()+line*3+9,content.width(),line),align,option.fontMetrics.elidedText(footer,Qt::ElideRight,content.width()));
         p->setPen(t->borderLight()); p->drawLine(option.rect.bottomLeft(),option.rect.bottomRight());
         if(option.state&QStyle::State_HasFocus) { p->setPen(QPen(t->primary(),1,Qt::DashLine)); p->setBrush(Qt::NoBrush); p->drawRect(option.rect.adjusted(2,2,-3,-3)); }
@@ -83,7 +82,7 @@ NotificationPanel::NotificationPanel(QWidget* parent) : StyledWidget(parent)
     m_detailPage=new QWidget(m_stack); auto* detail=new QVBoxLayout(m_detailPage); detail->setContentsMargins(0,0,0,0);
     auto* back=new PushButton(tr("返回消息列表"),m_detailPage); back->setObjectName("NotificationBack"); back->setAppearance(ButtonAppearance::Subtle); detail->addWidget(back,0,Qt::AlignLeading);
     m_detailTitle=textLabel(m_detailPage); m_detailTitle->setFont(bold); detail->addWidget(m_detailTitle);
-    m_time=textLabel(m_detailPage); detail->addWidget(m_time);
+    m_time=textLabel(m_detailPage); m_time->setObjectName("NotificationSummary"); detail->addWidget(m_time);
     m_body=new PlainTextEdit(m_detailPage); m_body->setObjectName("NotificationBody"); m_body->setReadOnly(true); m_body->setFrameShape(QFrame::NoFrame); m_body->setAccessibleName(tr("消息正文")); detail->addWidget(m_body,1);
     m_action=new PushButton(m_detailPage); m_action->setObjectName("NotificationAction"); m_action->setAppearance(ButtonAppearance::Primary); detail->addWidget(m_action,0,Qt::AlignLeading); m_stack->addWidget(m_detailPage);
     auto* footer=new QHBoxLayout; m_count=textLabel(this); footer->addWidget(m_count,1);
@@ -120,7 +119,7 @@ void NotificationPanel::refresh()
     const bool empty=m_proxy->rowCount()==0; m_empty->setText(unreadOnly()?tr("暂无未读消息"):tr("暂无消息")); m_empty->setVisible(empty); m_list->setVisible(!empty);
     if(!m_current.isEmpty()) {
         const auto item=m_model->message(m_current); if(item.id.isEmpty()) { showList(); return; }
-        m_detailTitle->setText(item.title); m_time->setText(item.timestamp.isValid()?item.timestamp.toLocalTime().toString("yyyy-MM-dd HH:mm:ss"):QString()); m_time->setVisible(item.timestamp.isValid());
+        m_detailTitle->setText(item.title); m_time->setText(notificationSummary(item,QLocale())); m_time->setVisible(true);
         if(m_body->toPlainText()!=item.body)m_body->setPlainText(item.body);
         m_action->setText(item.actionText); m_action->setVisible(!item.actionText.isEmpty());
     }

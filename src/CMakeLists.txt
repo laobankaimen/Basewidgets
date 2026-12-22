@@ -7,26 +7,8 @@ file(GLOB_RECURSE UI_PUBLIC_HEADERS CONFIGURE_DEPENDS
     "${PROJECT_SOURCE_DIR}/interface/basewidgets/*.h")
 
 set(UI_SOURCES
-    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/LoginWidget.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Views/NotificationModel.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/NotificationBell.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/NotificationPanel.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/NotificationPopup.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/LoginDialog.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/AboutWidget.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/AboutDialog.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/StatusBadge.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/SearchEdit.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/CopyField.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/CollapsibleSection.cpp
-    Charts/SampledGraph.cpp
-    Containers/DashboardPanel.cpp
-    Gauges/StorageDonutMeter.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/EmptyState.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/MessageBanner.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/FilterChip.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/SegmentedControl.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Styles/QtAdvancedStylesheet.cpp
+    # Core
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/NativeStyleMetrics.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/StyleManagerAdapter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/NativeStyle.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/ThemeTokens.cpp
@@ -37,6 +19,16 @@ set(UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/MultiScreenWorkspace.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/WindowPlacement.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/FramelessWidgetWindow.cpp
+    # Styles
+    ${CMAKE_CURRENT_SOURCE_DIR}/Styles/SvgIconEngine.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Styles/QtAdvancedStylesheet.cpp
+    # Inputs
+    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/NotificationBell.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/StatusBadge.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/SearchEdit.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/CopyField.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/FilterChip.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/SegmentedControl.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/PushButton.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/LineEdit.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/CheckBox.cpp
@@ -60,6 +52,14 @@ set(UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/RangeSlider.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/BusyIndicator.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/MultiSelectComboBox.cpp
+    # Containers
+    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/LoginWidget.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/NotificationPanel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/AboutWidget.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/CollapsibleSection.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/DashboardPanel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/EmptyState.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/MessageBanner.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/GroupBox.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/ResponsiveGridLayout.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/Frame.cpp
@@ -69,6 +69,12 @@ set(UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/ToolBar.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/StatusBar.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/ToolBox.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/Toast.cpp
+    # Dialogs
+    ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/ColorPickerControls_p.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/NotificationPopup.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/LoginDialog.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/AboutDialog.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/DialogUtils.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/DialogUtilsFont.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/DialogUtilsInput.cpp
@@ -76,6 +82,9 @@ set(UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/ColorPicker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/FontPicker.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Dialogs/FilePicker.cpp
+    # Views
+    ${CMAKE_CURRENT_SOURCE_DIR}/Views/AdvancedTableUi.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Views/NotificationModel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Views/TreeWidget.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Views/NavigationList.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Views/ListView.cpp
@@ -85,30 +94,32 @@ set(UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Views/AdvancedTable.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Views/TreeTable.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Views/Pagination.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/Toast.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/CircularGauge.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/CompassGauge.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/AttitudeMeter.cpp
-
-    ${CMAKE_CURRENT_SOURCE_DIR}/Acoustics/AcousticAnalysis.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Acoustics/DemonAnalysis.cpp
+    # Charts include acoustic-analysis adapters. Keep these in the full shared
+    # library until a separate module's dependency closure is established.
+    ${CMAKE_CURRENT_SOURCE_DIR}/Charts/SampledGraph.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Charts/BeamPlots.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Charts/RateHistoryPlot.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/DataManagementDashboards.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/StorageCapacityMeter.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/TransferRateMeter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Charts/LofarDemonPlots.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/SignalQualityMeter.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/AcquisitionStatusPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Charts/AcousticWaveformPlot.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Charts/AcousticSpectrumPlot.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Charts/HistoryHeatmapPlot.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Charts/AcousticSpectrogramPlot.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Charts/RecordingTimelinePlot.cpp
-
-    # Charts
     ${CMAKE_CURRENT_SOURCE_DIR}/Charts/QCustomplot.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Charts/StyledPlot.cpp
+    # Gauges include SignalQualityMeter, which consumes Acoustics.
+    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/StorageDonutMeter.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/CircularGauge.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/CompassGauge.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/AttitudeMeter.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/DataManagementDashboards.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/StorageCapacityMeter.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/TransferRateMeter.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/SignalQualityMeter.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/AcquisitionStatusPanel.cpp
+    # Acoustics
+    ${CMAKE_CURRENT_SOURCE_DIR}/Acoustics/AcousticAnalysis.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Acoustics/DemonAnalysis.cpp
 )
 
 # CMake 3.16 scopes GENERATED per directory; mark the source in the consumer scope too.

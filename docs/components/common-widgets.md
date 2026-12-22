@@ -216,7 +216,7 @@ connect(login, &basewidgets::LoginWidget::authenticationRequested,
 `LoginDialog` 是无标题栏的 `QDialog`，只做必填校验，通过 `loginRequested(Credentials)` 交给应用认证。控件不访问网络。
 
 - 左侧显示 Logo、产品名和插画，右侧显示登录标题、说明、输入框和操作。使用 `setLogo()`、`setProductName()`、`setLoginTitle()`、`setTagline()` 和 `setFooterText()` 替换内容，文字传空字符串可隐藏对应标签。默认 Logo 为 BaseWidgets 程序图标。
-- 账号、密码和可选的验证码按 Tab 顺序排列。输入框内的图标不占用焦点，账号和密码保留关联标签及可访问名称。通过各 `set*Placeholder()`、`setRememberText()`、`setRevealText()`、`setCaptchaButtonText()`、`setSubmitText()`、`setBusyText()` 和 `setChangePasswordText()` 自定义提示与操作文字。
+- 账号、密码和可选的验证码按 Tab 顺序排列。账号框按 Enter 移至密码框；密码或验证码框按 Enter 触发一次校验，有效提交即使同步返回错误也不会重复请求。输入框内的图标不占用焦点，账号和密码保留关联标签及可访问名称。通过各 `set*Placeholder()`、`setRememberText()`、`setRevealText()`、`setCaptchaButtonText()`、`setSubmitText()`、`setBusyText()` 和 `setChangePasswordText()` 自定义提示与操作文字。
 - 默认全幅 SVG 插画随主题切换深浅色。启用验证码或显示多行提示时，窗口在可用高度内增高，空间不足时收紧间距。`setBannerPixmap()` 可替换整幅背景，建议在左上角和右侧为品牌与表单留白。传入空图恢复默认插画，`setBannerVisible(false)` 切换到主题渐变背景。
 - 按住鼠标左键拖动插画、展示文字或表单留白可移动弹窗。输入框内拖动仍用于选字。窗口边缘不提供缩放，双击不触发最大化。X11（xcb）下使用 `Qt::Window` 窗口类型，避免窗口管理器把模态弹窗固定到父窗口；`open()` 仍保留父窗口关联和窗口模态。
 

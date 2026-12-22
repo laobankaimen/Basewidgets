@@ -1,5 +1,6 @@
 #include <basewidgets/Views/NotificationModel.h>
 #include <QPointer>
+#include "NotificationText_p.h"
 namespace basewidgets {
 NotificationModel::NotificationModel(QObject* parent) : QAbstractListModel(parent) {}
 int NotificationModel::rowCount(const QModelIndex& parent) const { return parent.isValid()?0:m_messages.size(); }
@@ -9,8 +10,8 @@ QVariant NotificationModel::data(const QModelIndex& index,int role) const
     const auto& item=m_messages[index.row()];
     switch(role) {
     case Qt::DisplayRole: case TitleRole:return item.title;
-    case Qt::AccessibleTextRole:return item.title+(item.read?tr("，已读"):tr("，未读"))+"\n"+item.body;
-    case Qt::ToolTipRole:return item.title;
+    case Qt::AccessibleTextRole:return item.title+(item.read?tr("，已读"):tr("，未读"))+" · "+notificationSummary(item,QLocale())+"\n"+item.body;
+    case Qt::ToolTipRole:return item.title+"\n"+notificationSummary(item,QLocale());
     case IdRole:return item.id; case BodyRole:return item.body; case TimestampRole:return item.timestamp;
     case ToneRole:return int(item.tone); case ReadRole:return item.read; case ActionTextRole:return item.actionText;
     default:return {};
