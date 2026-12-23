@@ -12,6 +12,7 @@ class QMouseEvent;
 class QPushButton;
 class QResizeEvent;
 class QShowEvent;
+class QScrollArea;
 class QToolButton;
 class QVBoxLayout;
 
@@ -151,6 +152,7 @@ private:
     void updateBannerVisibility();
     void updateBrand();
     void updateColors();
+    void updateTypography();
     LineEdit* fieldWidget(Field field) const;
 
 private:
@@ -161,6 +163,7 @@ private:
     QLabel* m_accountLabel = nullptr;
     QLabel* m_passwordLabel = nullptr;
 
+    QScrollArea* m_formScroll = nullptr;
     QWidget* m_formPanel = nullptr;
     QVBoxLayout* m_formLayout = nullptr;
     QLabel* m_formTitle = nullptr;

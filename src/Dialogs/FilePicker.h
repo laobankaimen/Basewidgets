@@ -91,6 +91,7 @@ private:
     QLabel* m_statusLabel;
     
     bool m_isGrid = false;
+    quint64 m_refreshGeneration = 0;
     
     void onSidebarItemClicked(QListWidgetItem* item);
     void onViewDoubleClicked(const QModelIndex& index);

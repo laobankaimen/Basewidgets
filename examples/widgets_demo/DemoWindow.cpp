@@ -376,7 +376,7 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
         selectPage(action->data().toInt(), subPage.isValid() ? subPage.toInt() : -1);
         syncCommands(mainTabWidget->currentIndex()); // clicking the current page must not uncheck it
     });
-    QObject::connect(navigation, &NavigationList::buttonClicked, mainTabWidget,
+    QObject::connect(navigation, &NavigationList::buttonActivated, mainTabWidget,
                      [selectPage](int id, const QString&, int) { selectPage(id, 0); });
     QObject::connect(navigation, &QListWidget::itemActivated, mainTabWidget,
                      [navigation, selectPage](QListWidgetItem*) { selectPage(navigation->getCurrentButton(), 0); });

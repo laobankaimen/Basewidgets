@@ -4,6 +4,7 @@
 
 class QCompleter;
 class QLineEdit;
+class QSortFilterProxyModel;
 
 namespace basewidgets {
 
@@ -14,6 +15,7 @@ namespace basewidgets {
  * 不符时恢复当前选项并发 inputRejected，重名候选按模型索引区分。
  * 所有 API 在 GUI 线程调用；候选过滤使用 QCompleter，弹出列表归 completer 持有。
  */
+class SearchCompletion;
 class ACSS_UI_EXPORT SearchableComboBox : public ComboBox {
     Q_OBJECT
 public:
@@ -63,6 +65,7 @@ protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    friend class SearchCompletion;
     void ensureCompleter();
     void syncCompleterModel();
     QModelIndex completionSourceIndex(const QModelIndex& index) const;
@@ -74,6 +77,7 @@ private:
 
 private:
     QCompleter* m_completer = nullptr;
+    QSortFilterProxyModel* m_selectableModel = nullptr;
     QPointer<QLineEdit> m_edit;
     QString m_placeholder;
     FilterMode m_filterMode = FilterMode::Contains;

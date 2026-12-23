@@ -8,6 +8,7 @@
 #include <basewidgets/Dialogs/ColorPicker.h>
 
 #include <basewidgets/Core/StyleManagerAdapter.h>
+#include <basewidgets/Core/ThemeTokens.h>
 
 #include <QColor>
 #include <QPainterPath>
@@ -48,7 +49,11 @@ public:
     explicit ColorArea(QWidget* parent = nullptr) : QWidget(parent)
     {
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-        setMinimumHeight(200);
+        setObjectName("ColorPickerArea");
+        setMinimumHeight(100);
+        setFocusPolicy(Qt::StrongFocus);
+        setAccessibleName(tr("饱和度与明度"));
+        updateAccess();
         setMouseTracking(true);
     }
 
@@ -63,6 +68,7 @@ public:
     {
         s_ = qBound(0, s, 255);
         v_ = qBound(0, v, 255);
+        updateAccess();
         update();
     }
 
@@ -85,6 +91,10 @@ protected:
         p.drawEllipse(pt, 6, 6);
         p.setPen(QPen(Qt::white, 2));
         p.drawEllipse(pt, 8, 8);
+        if (hasFocus() && isEnabled()) {
+            p.setPen(QPen(ThemeTokens::instance()->primary(),2));
+            p.drawRect(rect().adjusted(1,1,-2,-2));
+        }
     }
 
     void resizeEvent(QResizeEvent*) override
@@ -92,14 +102,46 @@ protected:
         regenerate();
     }
 
-    void mousePressEvent(QMouseEvent* e) override { applyPoint(e->pos()); }
+    void mousePressEvent(QMouseEvent* e) override
+    {
+        if (e->button()!=Qt::LeftButton) { e->ignore(); return; }
+        e->accept();
+        applyPoint(e->pos());
+    }
     void mouseMoveEvent(QMouseEvent* e) override
     {
-        if (e->buttons() & Qt::LeftButton)
+        if (e->buttons() & Qt::LeftButton) {
+            e->accept();
             applyPoint(e->pos());
+        } else e->ignore();
     }
 
+    void keyPressEvent(QKeyEvent* e) override
+    {
+        int s=s_, v=v_;
+        const int step=e->modifiers() & Qt::ShiftModifier ? 16 : 1;
+        switch (e->key()) {
+        case Qt::Key_Left: s-=step; break;
+        case Qt::Key_Right: s+=step; break;
+        case Qt::Key_Up: v+=step; break;
+        case Qt::Key_Down: v-=step; break;
+        case Qt::Key_Home: s=0; break;
+        case Qt::Key_End: s=255; break;
+        case Qt::Key_PageUp: v=255; break;
+        case Qt::Key_PageDown: v=0; break;
+        default: QWidget::keyPressEvent(e); return;
+        }
+        e->accept();
+        applySV(qBound(0,s,255),qBound(0,v,255));
+    }
+    void focusInEvent(QFocusEvent* e) override { QWidget::focusInEvent(e); update(); }
+    void focusOutEvent(QFocusEvent* e) override { QWidget::focusOutEvent(e); update(); }
+
 private:
+    void updateAccess()
+    {
+        setAccessibleDescription(tr("饱和度 %1，明度 %2").arg(s_).arg(v_));
+    }
     void regenerate()
     {
         if (width() <= 0 || height() <= 0) return;
@@ -116,14 +158,14 @@ private:
         sv.fill(Qt::transparent);
         p.setCompositionMode(QPainter::CompositionMode_Source);
 
-        QLinearGradient satGrad(0, 0, width(), 0);
+        QLinearGradient satGrad(0.5, 0, qMax(1.5,width()-0.5), 0);
         satGrad.setColorAt(0, Qt::white);
         satGrad.setColorAt(1, hueColor);
         p.fillRect(sv.rect(), satGrad);
 
         // 3. Value Gradient: Transparent (Top) -> Black (Bottom)
         p.setCompositionMode(QPainter::CompositionMode_SourceOver);
-        QLinearGradient valGrad(0, 0, 0, height());
+        QLinearGradient valGrad(0, 0.5, 0, qMax(1.5,height()-0.5));
         valGrad.setColorAt(0, Qt::transparent);
         valGrad.setColorAt(1, Qt::black);
         p.fillRect(sv.rect(), valGrad);
@@ -134,25 +176,23 @@ private:
 
     QPoint mapFromSV(int s, int v) const
     {
-        int x = s * width() / 255;
-        int y = (255 - v) * height() / 255;
+        int x = qRound(s * qMax(0,width()-1) / 255.0);
+        int y = qRound((255 - v) * qMax(0,height()-1) / 255.0);
         return QPoint(x, y);
     }
 
     void applyPoint(const QPoint& pt)
     {
-        int x = qBound(0, pt.x(), width() - 1);
-        int y = qBound(0, pt.y(), height() - 1);
+        const int s=qRound(qBound(0,pt.x(),qMax(0,width()-1))*255.0/qMax(1,width()-1));
+        const int v=255-qRound(qBound(0,pt.y(),qMax(0,height()-1))*255.0/qMax(1,height()-1));
+        applySV(s,v);
+    }
 
-        int s = x * 255 / width();
-        int v = 255 - (y * 255 / height());
-
-        if (s != s_ || v != v_) {
-            s_ = s;
-            v_ = v;
-            emit svChanged(s_, v_);
-            update();
-        }
+    void applySV(int s, int v)
+    {
+        if (s == s_ && v == v_) return;
+        setSV(s,v);
+        emit svChanged(s_,v_);
     }
 
     int h_ = 0;
@@ -169,6 +209,7 @@ public:
     explicit HueSlider(QWidget* parent = nullptr) : QSlider(Qt::Horizontal, parent)
     {
         setRange(0, 359);
+        setAccessibleName(tr("色相"));
     }
 
 protected:
@@ -217,6 +258,11 @@ protected:
         p.setBrush(hueColor);
         p.setPen(Qt::NoPen);
         p.drawEllipse(ellipseCenter, hSize/4, hSize/4);
+        if (hasFocus() && isEnabled()) {
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(ThemeTokens::instance()->primary(),2,Qt::DashLine));
+            p.drawRect(rect().adjusted(1,1,-2,-2));
+        }
     }
 };
 
@@ -352,6 +398,9 @@ public:
         setCheckable(true);
         setFixedSize(size, size);
         setCursor(Qt::PointingHandCursor);
+        setFocusPolicy(Qt::StrongFocus);
+        setAccessibleName(c.name().toUpper());
+        setToolTip(accessibleName());
     }
 
 protected:
@@ -395,6 +444,11 @@ protected:
             p.setBrush(Qt::NoBrush);
             p.setPen(QPen(QColor(0xCC, 0xCC, 0xCC), 1));
             p.drawRoundedRect(r, 2, 2);
+        }
+        if (hasFocus() && isEnabled()) {
+            p.setBrush(Qt::NoBrush);
+            p.setPen(QPen(ThemeTokens::instance()->textPrimary(),1,Qt::DashLine));
+            p.drawRect(rect().adjusted(0,0,-1,-1));
         }
     }
 

@@ -37,14 +37,16 @@ public:
 
 protected:
     void applyStylesheet();
+    void keyPressEvent(QKeyEvent* event) override;
 
 private:
     void attachToManager();
     int findAvailableId();
+    void activateButton(QListWidgetItem* item);
 
 signals:
-    /** 点击信号：业务 ID、标题、当前列表行号（从 0 开始）。 */
-    void buttonClicked(int id,QString title,int num);
+    /** 用户激活信号（单击或 Enter/Space）：业务 ID、标题、当前列表行号（从 0 开始）。 */
+    void buttonActivated(int id,QString title,int num);
 
 private slots:
     void onStylesheetChanged();

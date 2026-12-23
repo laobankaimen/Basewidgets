@@ -56,7 +56,7 @@ signals:
     void coordinateClicked(double x,double y,Qt::KeyboardModifiers modifiers);
     void selectionMade(double xMinimum,double xMaximum,double yMinimum,double yMaximum);
     void viewRangesChanged(double xMinimum,double xMaximum,double yMinimum,double yMaximum);
-    void userNavigationStarted();
+    void userNavigationStarted(); ///< 每次实际改变视口的拖动/框选或滚轮手势发一次。
     void viewReset();
     void interactionModeChanged(basewidgets::StyledPlot::InteractionMode mode);
 protected:
@@ -79,7 +79,7 @@ private:
     InteractionMode m_mode=InteractionMode::Pan;
     Qt::Orientations m_navigationAxes=Qt::Orientations(Qt::Horizontal)|Qt::Vertical;
     QCPRange m_homeX{0,1},m_homeY{0,1};
-    bool m_hasHome=false,m_temporaryZoom=false,m_pressed=false;
+    bool m_hasHome=false,m_temporaryZoom=false,m_pressed=false,m_navigationStarted=false,m_cancelledDrag=false,m_wheelNavigating=false;
     QPoint m_pressPixel;
 };
 }

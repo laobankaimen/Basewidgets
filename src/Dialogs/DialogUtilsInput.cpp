@@ -13,6 +13,9 @@
 #include <QVariant>
 #include <QVBoxLayout>
 #include <QWidget>
+#include <QScrollArea>
+#include <QFrame>
+#include "DialogTextLabel_p.h"
 
 namespace basewidgets {
 
@@ -28,14 +31,29 @@ QWidget* createInputBody(QWidget* parent)
 
 QLabel* createInputLabel(const QString& text, QWidget* input, QWidget* parent)
 {
-    auto* label = new QLabel(text, parent);
+    auto* label = new DialogTextLabel(text, parent);
     label->setObjectName("DialogInputLabel");
     label->setTextFormat(Qt::PlainText);
     label->setWordWrap(true);
-    label->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    label->setAlignment(Qt::AlignLeading | Qt::AlignVCenter);
     label->setBuddy(input);
     input->setAccessibleName(text);
     return label;
+}
+
+QScrollArea* wrapInputLabel(QLabel* label, QWidget* parent)
+{
+    auto* scroll = new DialogPromptScrollArea(parent);
+    scroll->setObjectName("DialogInputScroll");
+    scroll->setFocusPolicy(Qt::StrongFocus);
+    scroll->setAccessibleName(label->text());
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(label);
+    scroll->setMinimumHeight(label->fontMetrics().height());
+    scroll->setMaximumHeight(180);
+    return scroll;
 }
 
 } // namespace
@@ -58,13 +76,15 @@ QString DialogUtils::inputText(QWidget* parent, const QString& title, const QStr
 
     auto* edit = new QLineEdit(text, body);
     auto* lbl = createInputLabel(label, edit, body);
-    layout->addWidget(lbl);
+    layout->addWidget(wrapInputLabel(lbl, body));
     layout->addWidget(edit);
 
     dlg.setContentWidget(body);
     dlg.setCustomDialogBtn(true, true);
     QObject::connect(&dlg, &FramelessDialog::okButtonClicked, &dlg, &QDialog::accept);
     QObject::connect(&dlg, &FramelessDialog::cancelButtonClicked, &dlg, &QDialog::reject);
+    edit->setFocus(Qt::OtherFocusReason);
+    edit->selectAll();
     const bool submitted = dlg.exec() == QDialog::Accepted;
     if (accepted) *accepted = submitted;
     return submitted ? edit->text() : QString();
@@ -91,13 +111,15 @@ int DialogUtils::inputInt(QWidget* parent, const QString& title, const QString& 
     spin->setRange(min, max);
     spin->setSingleStep(step);
     spin->setValue(value);
-    layout->addWidget(lbl);
+    layout->addWidget(wrapInputLabel(lbl, body));
     layout->addWidget(spin);
 
     dlg.setContentWidget(body);
     dlg.setCustomDialogBtn(true, true);
     QObject::connect(&dlg, &FramelessDialog::okButtonClicked, &dlg, &QDialog::accept);
     QObject::connect(&dlg, &FramelessDialog::cancelButtonClicked, &dlg, &QDialog::reject);
+    spin->setFocus(Qt::OtherFocusReason);
+    spin->selectAll();
     const bool submitted = dlg.exec() == QDialog::Accepted;
     if (accepted) *accepted = submitted;
     return submitted ? spin->value() : value;
@@ -124,13 +146,15 @@ double DialogUtils::inputDouble(QWidget* parent, const QString& title, const QSt
     spin->setRange(min, max);
     spin->setDecimals(decimals);
     spin->setValue(value);
-    layout->addWidget(lbl);
+    layout->addWidget(wrapInputLabel(lbl, body));
     layout->addWidget(spin);
 
     dlg.setContentWidget(body);
     dlg.setCustomDialogBtn(true, true);
     QObject::connect(&dlg, &FramelessDialog::okButtonClicked, &dlg, &QDialog::accept);
     QObject::connect(&dlg, &FramelessDialog::cancelButtonClicked, &dlg, &QDialog::reject);
+    spin->setFocus(Qt::OtherFocusReason);
+    spin->selectAll();
     const bool submitted = dlg.exec() == QDialog::Accepted;
     if (accepted) *accepted = submitted;
     return submitted ? spin->value() : value;

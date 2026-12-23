@@ -52,7 +52,9 @@ messages->addMessage(item);
 
 ## 消息面板与业务动作
 
-NotificationPanel 使用 Model/View 委托绘制行，列表只展示摘要，详情显示完整纯文本。打开面板不自动标记已读；点击消息或按 Enter 查看详情时标记该条已读。默认也有“仅未读”“全部已读”“清空”入口。未读使用实心点、侧线与加粗标题，已读使用空心点和普通标题；严重程度单独显示，读状态同时保留文字和辅助技术描述。
+NotificationPanel 使用 Model/View 委托绘制行，列表只展示摘要，详情显示完整纯文本。打开面板不自动标记已读；点击消息或按 Enter 查看详情时标记该条已读。仅列表页展示“仅未读”“全部已读”和清空菜单。清空菜单注明消息总数，二次确认默认取消，确认期间记录列表变化则取消本次清空。程序直接调用模型 clear() 保持立即生效。详情 Escape 回列表并恢复原条或相邻条焦点，空列表焦点回未读筛选。未读使用实心点与加粗标题，已读使用空心点和普通标题；严重程度单独显示，读状态同时保留文字和辅助技术描述。
+
+面板收到 `QEvent::LanguageChange` 后会刷新内置操作文字、按钮无障碍名称和空状态，同时保留调用方通过 `setTitle()` 设置的标题及模型内容。消息正文、标题和辅助时间按纯文本绘制，长中文、英文单词和 RTL 文本由委托的换行/省略规则处理，完整正文仍可在详情中读取。
 
 ```cpp
 #include <basewidgets/Containers/NotificationPanel.h>
@@ -68,7 +70,7 @@ connect(panel, &basewidgets::NotificationPanel::actionRequested,
 
 `messageActivated(id)` 表示已进入详情；`actionRequested(id)` 仅在详情动作按钮被点击时发出，不隐式执行任务、打开 URL 或删除消息。空 `actionText` 隐藏动作按钮。更新中的消息会刷新当前详情，删除当前消息后返回列表。面板不接管外部模型；模型销毁后恢复自己的空模型。
 
-NotificationPopup 使用 Qt::Popup，点击外部或 Escape 关闭，关闭后可复用。`popup(anchor)` 根据锚点中心所在屏幕的 `availableGeometry` 放置，根据上下剩余空间调整位置和高度，内容在面板内滚动，不遮住锚点。空/隐藏锚点不弹出。列表的模型数量、字体与屏幕尺寸仍由应用合理配置。
+NotificationPopup 使用 Qt::Popup，点击外部或 Escape 关闭，关闭后可复用。`popup(anchor)` 根据锚点中心所在屏幕的 `availableGeometry` 放置，根据上下剩余空间调整位置和高度，空间紧张时允许覆盖锚点以保留阅读空间，详情可滚动并保持返回入口可达。空/隐藏锚点不弹出。列表的模型数量、字体与屏幕尺寸仍由应用合理配置。
 
 ![消息中心](../images/notifications.png)
 
@@ -120,7 +122,7 @@ connect(about->aboutWidget(), &basewidgets::AboutWidget::linkActivated,
         receiver, [](const QString& id, const QUrl& url) { /* 由应用选择打开方式。 */ });
 ```
 
-产品名/版本/Logo 为空时沿用应用默认，其余空字段隐藏；全部文字作为纯文本，可选择复制。长内容使用纵向滚动，许可区可展开。“复制版本信息”只复制产品、版本和元信息，不复制许可全文或链接，可用 `setCopyButtonVisible(false)` 隐藏。链接 ID 必须非空且唯一、文字非空、URL 有效且非空，否则整个配置失败并保留旧页面。
+产品名/版本/Logo 为空时沿用应用默认，其余空字段隐藏；全部文字作为纯文本，可选择复制。长内容使用纵向滚动，许可区可展开。“复制版本信息”只复制产品、版本和元信息，不复制许可全文或链接，可用 `setCopyButtonVisible(false)` 隐藏；该设置只更新复制按钮，保留许可展开状态、现有内容和尽可能接近的滚动位置。链接 ID 必须非空且唯一、文字非空、URL 有效且非空，否则整个配置失败并保留旧页面。
 
 ### JSON 配置
 

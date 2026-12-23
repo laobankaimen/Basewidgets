@@ -9,10 +9,16 @@ FilterChip::FilterChip(const QString& label,QWidget* parent) : QAbstractButton(p
 {
     StyleManagerAdapter::instance(); setText(label); setCheckable(true); setFocusPolicy(Qt::StrongFocus);
     setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Fixed); setCursor(Qt::PointingHandCursor);
-    m_remove->setObjectName("FilterChipRemove"); m_remove->setAccessibleName(tr("移除此筛选条件"));
-    m_remove->setToolTip(tr("移除此筛选条件")); m_remove->hide();
+    m_remove->setObjectName("FilterChipRemove"); m_remove->hide();
     connect(m_remove,&QAbstractButton::clicked,this,&FilterChip::removeRequested);
     connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,this,[this] { update(); m_remove->update(); });
+}
+void FilterChip::setText(const QString& label)
+{
+    QAbstractButton::setText(label);
+    const QString removeLabel = tr("移除筛选条件：%1").arg(label);
+    m_remove->setAccessibleName(removeLabel);
+    m_remove->setToolTip(removeLabel);
 }
 void FilterChip::setRemovable(bool removable)
 {
@@ -37,6 +43,7 @@ void FilterChip::resizeEvent(QResizeEvent* event) { QAbstractButton::resizeEvent
 void FilterChip::changeEvent(QEvent* event)
 {
     QAbstractButton::changeEvent(event);
+    if(event->type()==QEvent::LanguageChange) setText(text());
     if(event->type()==QEvent::FontChange||event->type()==QEvent::LayoutDirectionChange||event->type()==QEvent::StyleChange) {
         layoutRemoveButton(); updateGeometry(); update();
     }

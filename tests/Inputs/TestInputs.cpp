@@ -1,4 +1,6 @@
 #include "../support/TestSupport.h"
+#include <QTranslator>
+#include <QDateTimeEdit>
 
 class InputsTests : public QObject {
     Q_OBJECT
@@ -76,6 +78,29 @@ private slots:
         connect(transient,&FilterChip::removeRequested,transient,[transient] { delete transient; });
         transient->findChild<QAbstractButton*>("FilterChipRemove")->click(); QVERIFY(guard.isNull());
     }
+    void filterChipKeyboardRemovalDoesNotToggle()
+    {
+        QWidget host;
+        auto* layout=new QVBoxLayout(&host);
+        auto* chip=new FilterChip("Station A",&host);
+        auto* after=new QPushButton("Next",&host);
+        chip->setRemovable(true);
+        layout->addWidget(chip); layout->addWidget(after);
+        host.show(); host.activateWindow(); chip->setFocus();
+        QTest::qWait(10);
+        auto* close=chip->findChild<QAbstractButton*>("FilterChipRemove"); QVERIFY(close);
+        QSignalSpy removed(chip,&FilterChip::removeRequested), toggled(chip,&FilterChip::toggled);
+        QTest::keyClick(host.windowHandle(),Qt::Key_Tab); QCOMPARE(QApplication::focusWidget(),static_cast<QWidget*>(close));
+        QTest::keyClick(host.windowHandle(),Qt::Key_Return);
+        QCOMPARE(removed.count(),1); QCOMPARE(toggled.count(),0);
+        QTest::keyClick(host.windowHandle(),Qt::Key_Space);
+        QCOMPARE(removed.count(),2); QCOMPARE(toggled.count(),0);
+        QKeyEvent repeat(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier,QString(),true);
+        QApplication::sendEvent(close,&repeat);
+        QCOMPARE(removed.count(),2);
+        chip->setText("Station B"); QVERIFY(close->accessibleName().contains("Station B"));
+        QTest::keyClick(host.windowHandle(),Qt::Key_Tab); QCOMPARE(QApplication::focusWidget(),static_cast<QWidget*>(after));
+    }
     void formFieldLabelsErrorsAndOwnsField()
     {
         FormField field; auto* edit=new LineEdit; QPointer<LineEdit> guard(edit);
@@ -119,6 +144,28 @@ private slots:
         field.setField(nullptr); QCOMPARE(field.field(),nullptr);
         // 无字段时设置标签和错误不应崩溃。
         field.setError("无字段错误"); field.clearError();
+    }
+    void formFieldPlainTextAndGeneratedAccessibleName()
+    {
+        FormField field("R&&D",new LineEdit);
+        field.setHelpText("<b>Alpha</b>");
+        auto* hint=field.findChild<QLabel*>("FormFieldHint"); QVERIFY(hint);
+        QCOMPARE(hint->textFormat(),Qt::PlainText);
+        hint->setSelection(0,hint->text().size());
+        QCOMPARE(hint->selectedText(),QString("<b>Alpha</b>"));
+        QCOMPARE(field.field()->accessibleName(),QString("R&D"));
+        field.setRequired(true);
+        QVERIFY(field.field()->accessibleName().contains("R&D"));
+        field.setLabel(QString()); field.setRequired(false);
+        QVERIFY(field.field()->accessibleName().isEmpty());
+        field.setLabel("&Name"); QCOMPARE(field.field()->accessibleName(),QString("Name"));
+        auto* replacement=new LineEdit;
+        replacement->setAccessibleName("Caller name");
+        replacement->setAccessibleDescription("Caller description");
+        field.setField(replacement); field.setLabel("Other"); field.setRequired(true);
+        QCOMPARE(replacement->accessibleName(),QString("Caller name"));
+        field.setError("<b>Error</b>"); field.clearError();
+        QCOMPARE(replacement->accessibleDescription(),QString("Caller description"));
     }
     void searchableComboBoxFiltersCommitsAndRestores()
     {
@@ -224,6 +271,38 @@ private slots:
         QCOMPARE(combo.currentData().toInt(), 0);
         QCOMPARE(combo.count(), 4);
     }
+    void searchableComboBoxWindowKeyboardCommit()
+    {
+        QDialog host; auto* layout=new QVBoxLayout(&host);
+        SearchableComboBox combo; layout->addWidget(&combo);
+        QStandardItemModel model; model.appendRow(new QStandardItem("Alpha")); model.appendRow(new QStandardItem("Bravo"));
+        auto* disabled=new QStandardItem("Charlie"); disabled->setEnabled(false); model.appendRow(disabled);
+        combo.setModel(&model); combo.setCurrentIndex(0);
+        QPushButton next("Next"); layout->addWidget(&next);
+        host.show(); host.activateWindow(); combo.lineEdit()->setFocus(); QTest::qWait(20);
+        QSignalSpy rejected(&combo,&SearchableComboBox::inputRejected);
+        auto enterText=[&](const QString& text) {
+            combo.lineEdit()->selectAll(); QTest::keyClicks(combo.lineEdit(),text);
+            QTest::keyClick(QApplication::focusWindow(),Qt::Key_Return);
+        };
+        enterText("charlie"); QCOMPARE(combo.currentText(),QString("Alpha")); QCOMPARE(rejected.count(),1);
+        enterText("br"); QCOMPARE(combo.currentText(),QString("Bravo"));
+        combo.lineEdit()->selectAll(); QTest::keyClicks(combo.lineEdit(),"be");
+        QTest::keyClick(QApplication::focusWindow(),Qt::Key_Escape);
+        QCOMPARE(combo.currentText(),QString("Bravo")); QCOMPARE(rejected.count(),1);
+        enterText("zz"); QCOMPARE(combo.currentText(),QString("Bravo")); QCOMPARE(rejected.count(),2);
+    }
+    void searchEditReturnDoesNotSubmitDialog()
+    {
+        QDialog host; auto* layout=new QVBoxLayout(&host);
+        SearchEdit search; QPushButton button("Submit"); button.setDefault(true);
+        layout->addWidget(&search); layout->addWidget(&button);
+        search.setDebounceInterval(40); host.show(); host.activateWindow(); search.setFocus(); QTest::qWait(15);
+        QSignalSpy requested(&search,&SearchEdit::searchRequested), clicked(&button,&QPushButton::clicked);
+        QTest::keyClicks(&search,"a"); QTest::keyClick(QApplication::focusWindow(),Qt::Key_Return);
+        QTest::qWait(80); QCOMPARE(requested.count(),1); QCOMPARE(clicked.count(),0);
+        QTest::keyClick(&search,Qt::Key_Tab); QTest::keyClick(&button,Qt::Key_Space); QCOMPARE(clicked.count(),1);
+    }
     void rangeSliderClampsValuesAndSupportsInput()
     {
         RangeSlider slider;
@@ -285,6 +364,26 @@ private slots:
         QCOMPARE(slider.upperValue(), 60);
         RangeSlider vertical(Qt::Vertical);
         QVERIFY(vertical.sizeHint().height() > vertical.sizeHint().width());
+    }
+    void rangeSliderCancelledDragDoesNotSubmitOrResume()
+    {
+        for (auto orientation : {Qt::Horizontal,Qt::Vertical}) {
+            RangeSlider slider(orientation);
+            slider.setLayoutDirection(Qt::RightToLeft);
+            slider.resize(orientation==Qt::Horizontal?QSize(240,30):QSize(30,240));
+            slider.setValues(25,75); slider.show();
+            QSignalSpy released(&slider,&RangeSlider::sliderReleased);
+            QTest::mousePress(&slider,Qt::LeftButton,Qt::NoModifier,slider.rect().center());
+            const auto values=qMakePair(slider.lowerValue(),slider.upperValue());
+            slider.hide(); slider.show();
+            QMouseEvent moved(QEvent::MouseMove,QPoint(1,1),Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
+            QApplication::sendEvent(&slider,&moved);
+            QTest::mouseRelease(&slider,Qt::LeftButton,Qt::NoModifier,QPoint(1,1));
+            QCOMPARE(qMakePair(slider.lowerValue(),slider.upperValue()),values);
+            QCOMPARE(released.count(),0);
+            QTest::mouseClick(&slider,Qt::LeftButton,Qt::NoModifier,slider.rect().center());
+            QCOMPARE(released.count(),1);
+        }
     }
     void rangeSliderCollapsedHandlesKeyboardTraversalAndExtremeBounds()
     {
@@ -360,14 +459,15 @@ private slots:
         box.show();
         box.showPopup();
         QSignalSpy limit(&box, &MultiSelectComboBox::selectionLimitReached);
+        QVERIFY(!(box.model()->index(0, 0).flags() & Qt::ItemIsEnabled));
+        QTest::mouseClick(box.view()->viewport(), Qt::LeftButton, Qt::NoModifier, box.view()->visualRect(box.model()->index(0,0)).center());
+        QCOMPARE(box.selectedOptions(), QStringList({"A"}));
+        QCOMPARE(limit.count(), 0);
+        box.setMaxSelection(5);
         box.view()->setCurrentIndex(box.model()->index(0, 0));
         QTest::keyClick(box.view(), Qt::Key_Space);
-        QCOMPARE(box.selectedOptions(), QStringList({"A", "B"}));
-        QCOMPARE(limit.count(), 1);
-        box.setMaxSelection(5);
-        QTest::keyClick(box.view(), Qt::Key_Space);
         QCOMPARE(box.selectedOptions(), QStringList({"A", "B", "C"}));
-        QCOMPARE(limit.count(), 1);
+        QCOMPARE(limit.count(), 0);
     }
 
     void searchEditDebounceCommitAndCancel()
@@ -450,6 +550,27 @@ private slots:
         QVERIFY(partial != checked);
         QVERIFY(contrastRatio(partial.pixelColor(8,7), partial.pixelColor(8,4)) >= 3.0);
     }
+    void multiSelectDefaultPopupSeparatesSearchAndSelection()
+    {
+        QWidget host; auto* layout=new QVBoxLayout(&host);
+        MultiSelectComboBox combo; combo.setOptions({"Channel A","Channel B","Disabled"});
+        combo.setDisabledOptions({"Disabled"}); combo.setMaxSelection(2); layout->addWidget(&combo);
+        QPushButton next("Next"); layout->addWidget(&next);
+        host.show(); host.activateWindow(); QTest::qWait(20);
+        QTest::mouseClick(host.windowHandle(),Qt::LeftButton,Qt::NoModifier,combo.mapTo(&host,combo.rect().center()));
+        QTRY_VERIFY(combo.view()->isVisible());
+        QSignalSpy changed(&combo,&MultiSelectComboBox::selectionChanged);
+        auto clickRow=[&](int row) { QTest::mouseClick(combo.view()->viewport(),Qt::LeftButton,Qt::NoModifier,combo.view()->visualRect(combo.model()->index(row,0)).center()); };
+        clickRow(1); clickRow(2); QCOMPARE(combo.selectedOptions().size(),2);
+        QCOMPARE(combo.lineEdit()->text(),QString()); QVERIFY(!combo.view()->isRowHidden(1));
+        clickRow(1); QCOMPARE(combo.selectedOptions(),QStringList({"Channel B"}));
+        combo.lineEdit()->setFocus(); QTest::keyClicks(combo.lineEdit(),"Channel");
+        QCOMPARE(combo.lineEdit()->text(),QString("Channel")); clickRow(1);
+        QCOMPARE(combo.lineEdit()->text(),QString("Channel")); QCOMPARE(changed.count(),4);
+        QTest::keyClick(combo.view(),Qt::Key_Escape); QCOMPARE(combo.lineEdit()->text(),QString());
+        QCOMPARE(combo.selectedOptions().size(),2);
+        QTest::keyClick(&combo,Qt::Key_Down); QCOMPARE(combo.selectedOptions().size(),2);
+    }
     void multiSelectKeepsDataWhenSelectAllVisibilityChanges()
     {
         MultiSelectComboBox combo;
@@ -504,16 +625,16 @@ private slots:
         QCOMPARE(changed.count(),3); QCOMPARE(limit.count(),1); QVERIFY(combo.view()->isVisible());
         combo.setDisabledOptions({}); combo.setMaxSelection(0);
         clickRow(3); QCOMPARE(combo.selectedOptions(),QStringList({"Alpha","Disabled"})); QCOMPARE(changed.count(),4);
-        QTest::keyClick(combo.view(),Qt::Key_Return); QVERIFY(!combo.view()->isVisible()); QVERIFY(combo.lineEdit()->isReadOnly());
-        QCOMPARE(combo.lineEdit()->text(),QString("Alpha, Disabled"));
+        QTest::keyClick(combo.view(),Qt::Key_Return); QVERIFY(!combo.view()->isVisible()); QVERIFY(combo.lineEdit()->text().isEmpty());
+        QCOMPARE(combo.toolTip(),QString("Alpha, Disabled"));
         combo.showPopup(); QTRY_VERIFY(combo.view()->isVisible());
         QTest::keyClick(combo.view(),Qt::Key_Escape); QVERIFY(!combo.view()->isVisible());
         QCOMPARE(combo.selectedOptions(),QStringList({"Alpha","Disabled"}));
         combo.showPopup(); QTRY_VERIFY(combo.view()->isVisible());
         const QPoint outside=popup->mapFromGlobal(combo.mapToGlobal(QPoint(-20,-20)));
         QTest::mouseClick(popup->windowHandle(),Qt::LeftButton,Qt::NoModifier,outside);
-        QVERIFY(!combo.view()->isVisible()); QVERIFY(combo.lineEdit()->isReadOnly());
-        QCOMPARE(combo.lineEdit()->text(),QString("Alpha, Disabled"));
+        QVERIFY(!combo.view()->isVisible()); QVERIFY(combo.lineEdit()->text().isEmpty());
+        QCOMPARE(combo.toolTip(),QString("Alpha, Disabled"));
     }
     void multiSelectSearchKeepsKeyboardTargetVisibleAndEnabled()
     {
@@ -555,19 +676,19 @@ private slots:
         combo.setShowSelectAll(false); QCOMPARE(combo.lineEdit()->text(),QString("Alpha"));
         QCOMPARE(combo.selectedOptions(),QStringList({"Beta"})); QVERIFY(!list->isRowHidden(0)); QVERIFY(list->isRowHidden(1));
         combo.setShowSelectAll(true); QCOMPARE(combo.lineEdit()->text(),QString("Alpha"));
-        combo.setSearchEnabled(false); QVERIFY(combo.lineEdit()->isReadOnly()); QCOMPARE(combo.lineEdit()->text(),QString("Beta"));
+        combo.setSearchEnabled(false); QVERIFY(combo.lineEdit()->text().isEmpty()); QCOMPARE(combo.toolTip(),QString("Beta"));
         for(int row=0;row<combo.count();++row)QVERIFY(!list->isRowHidden(row));
-        combo.hidePopup(); QVERIFY(combo.lineEdit()->isReadOnly()); QCOMPARE(combo.lineEdit()->text(),QString("Beta"));
+        combo.hidePopup(); QVERIFY(combo.lineEdit()->text().isEmpty()); QCOMPARE(combo.toolTip(),QString("Beta"));
         combo.setSearchEnabled(true); combo.showPopup(); QTRY_VERIFY(combo.view()->isVisible());
         QVERIFY(!combo.lineEdit()->isReadOnly()); QVERIFY(combo.lineEdit()->text().isEmpty());
         combo.lineEdit()->setText("Beta"); QVERIFY(list->isRowHidden(1));
         QTest::keyClick(combo.lineEdit(),Qt::Key_Escape); QVERIFY(!combo.view()->isVisible());
-        QCOMPARE(combo.lineEdit()->text(),QString("Beta")); QVERIFY(combo.lineEdit()->isReadOnly());
+        QCOMPARE(combo.toolTip(),QString("Beta")); QVERIFY(combo.lineEdit()->text().isEmpty());
         for(int row=0;row<combo.count();++row)QVERIFY(!list->isRowHidden(row));
         combo.showPopup(); QTRY_VERIFY(combo.view()->isVisible());
         combo.lineEdit()->setText("Alpha");
         QTest::keyClick(combo.lineEdit(),Qt::Key_Return); QVERIFY(!combo.view()->isVisible());
-        QCOMPARE(combo.lineEdit()->text(),QString("Beta")); QVERIFY(combo.lineEdit()->isReadOnly());
+        QCOMPARE(combo.toolTip(),QString("Beta")); QVERIFY(combo.lineEdit()->text().isEmpty());
     }
     void toggleSwitchOwnsAnimationAndCentersInAllocatedSpace()
     {
@@ -703,6 +824,30 @@ private slots:
         QVERIFY(menuShown); QCOMPARE(clicked.count(),1);
         for (QWidget* child : host.findChildren<QWidget*>()) QVERIFY(child->styleSheet().isEmpty());
     }
+    void titleBarDisabledOverflowAndEditingContinuity()
+    {
+        QWidget host; auto* layout=new QVBoxLayout(&host); auto* title=new CustomTitleBar(&host);
+        layout->addWidget(title); layout->addStretch(); title->attachToWindow(&host);
+        title->setSettingsVisible(true); title->setUserVisible(true); title->setSearchVisible(true);
+        host.resize(1150,240); host.show(); host.activateWindow(); QTest::qWait(15);
+        auto* edit=title->searchEdit(); title->setSearchText("abcdef"); edit->setFocus(); edit->setCursorPosition(2);
+        QTest::keyClicks(edit,"xy"); QCOMPARE(edit->text(),QString("abxycdef"));
+        QTest::keyClick(edit,Qt::Key_Z,Qt::ControlModifier); QCOMPARE(edit->text(),QString("abcdef"));
+        edit->setCursorPosition(2); host.resize(640,240); QTest::qWait(15);
+        auto* popupEdit=title->findChild<QLineEdit*>("TitleBarPopupSearchEdit"); QVERIFY(popupEdit->isVisible());
+        QCOMPARE(popupEdit->cursorPosition(),2);
+        QTest::keyClick(popupEdit,Qt::Key_Escape);
+        host.resize(320,240); QTest::qWait(15);
+        auto* more=title->findChild<QToolButton*>("TitleBarMoreButton"); QVERIFY(more);
+        QSignalSpy settings(title,&CustomTitleBar::settingsRequested), user(title,&CustomTitleBar::userRequested);
+        title->settingsButton()->setEnabled(false); title->userButton()->setEnabled(false);
+        auto actions=more->menu()->actions();
+        QVERIFY(actions.size()>=2); QVERIFY(!actions[0]->isEnabled()); QVERIFY(!actions[1]->isEnabled());
+        actions[0]->trigger(); actions[1]->trigger(); QCOMPARE(settings.count(),0); QCOMPARE(user.count(),0);
+        title->settingsButton()->setEnabled(true); title->userButton()->setEnabled(true);
+        QVERIFY(actions[0]->isEnabled()); QVERIFY(actions[1]->isEnabled());
+        actions[0]->trigger(); actions[1]->trigger(); QCOMPARE(settings.count(),1); QCOMPARE(user.count(),1);
+    }
     void titleBarSearchAndOverflow()
     {
         QWidget window; auto* layout=new QVBoxLayout(&window); layout->setContentsMargins(0,0,0,0);
@@ -754,6 +899,75 @@ private slots:
         QCOMPARE(picker.range().first.time(),QTime(9,30));
         QCOMPARE(picker.range().first.timeZone(),QTimeZone("Asia/Shanghai"));
         picker.setIncludeTime(false); QCOMPARE(picker.range().first.time(),QTime(0,0));
+    }
+    void dateRangeRejectsDaylightSavingGap()
+    {
+        const QTimeZone newYork("America/New_York");
+        if (!newYork.isValid()) QSKIP("Timezone database lacks America/New_York");
+        DateRangePicker picker;
+        picker.setIncludeTime(true);
+        const QTimeZone utc("UTC");
+        picker.setTimeZone(utc);
+        const QDate date(2025,3,9);
+        const QDateTime start(date,QTime(2,30),utc), end(date,QTime(4,30),utc);
+        picker.setRange(start,end);
+        picker.show();
+        QSignalSpy changed(&picker,&DateRangePicker::rangeChanged);
+        picker.setTimeZone(newYork);
+        QCOMPARE(picker.timeZone(),utc);
+        QCOMPARE(picker.range().first,start); QCOMPARE(picker.range().second,end);
+        QCOMPARE(changed.count(),0);
+        auto* startEdit=picker.findChildren<QDateEdit*>().first();
+        QVERIFY(!startEdit->accessibleName().isEmpty());
+        QVERIFY(!startEdit->accessibleDescription().isEmpty());
+        picker.setRange(QDateTime(date,QTime(3,30),utc),end);
+        picker.setTimeZone(newYork);
+        QCOMPARE(changed.count(),2);
+        QCOMPARE(picker.range().first.time(),QTime(3,30));
+        QVERIFY(startEdit->accessibleDescription().isEmpty());
+    }
+    void dateRangeFocusAndTranslatedPresetKeys()
+    {
+        struct Translator : QTranslator {
+            bool isEmpty() const override { return false; }
+            QString translate(const char*,const char* source,const char*,int) const override {
+                const QString text=QString::fromUtf8(source);
+                if(text==QString("近7天")) return "Last seven days";
+                if(text==QString("昨天")) return "Yesterday";
+                return {};
+            }
+        } translator;
+        QWidget host;
+        auto* layout=new QVBoxLayout(&host);
+        auto* picker=new DateRangePicker(&host);
+        auto* next=new QLineEdit(&host);
+        layout->addWidget(picker); layout->addWidget(next);
+        picker->setTimeZone(QTimeZone("UTC")); picker->setIncludeTime(true);
+        host.show(); host.activateWindow();
+        auto dates=picker->findChildren<QDateEdit*>(QString(),Qt::FindDirectChildrenOnly);
+        auto times=picker->findChildren<QTimeEdit*>(QString(),Qt::FindDirectChildrenOnly);
+        auto combos=picker->findChildren<QComboBox*>(QString(),Qt::FindDirectChildrenOnly);
+        QCOMPARE(dates.size(),2); QCOMPARE(times.size(),2); QCOMPARE(combos.size(),2);
+        dates.first()->setFocus(); QTest::qWait(10);
+        for(QWidget* expected:QList<QWidget*>({dates.last(),times.first(),times.last(),combos.first(),combos.last(),next})) {
+            // Qt date/time editors traverse their internal sections before leaving the editor.
+            QWidget* previous=QApplication::focusWidget();
+            for(int i=0;i<5 && QApplication::focusWidget()==previous;++i)
+                QTest::keyClick(host.windowHandle(),Qt::Key_Tab);
+            QCOMPARE(QApplication::focusWidget(),expected);
+        }
+        auto* preset=combos.first();
+        preset->setCurrentIndex(preset->findText("近7天"));
+        const auto oldRange=picker->range(); const int key=preset->currentData().toInt();
+        QSignalSpy changes(picker,&DateRangePicker::rangeChanged);
+        QVERIFY(qApp->installTranslator(&translator));
+        QCoreApplication::sendPostedEvents(nullptr,QEvent::LanguageChange);
+        QCOMPARE(preset->currentText(),QString("Last seven days")); QCOMPARE(preset->currentData().toInt(),key);
+        QCOMPARE(picker->range(),oldRange); QCOMPARE(changes.count(),0);
+        preset->setCurrentIndex(preset->findText("Yesterday"));
+        QCOMPARE(picker->range().first.date(),QDateTime::currentDateTimeUtc().date().addDays(-1));
+        QCOMPARE(changes.count(),1);
+        qApp->removeTranslator(&translator);
     }
 
 };

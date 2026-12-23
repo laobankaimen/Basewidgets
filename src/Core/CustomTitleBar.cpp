@@ -9,6 +9,7 @@
 #include <basewidgets/Inputs/ElidedLabel.h>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QKeyEvent>
 #include <QApplication>
 #include <QScreen>
 #include <QStyle>
@@ -175,7 +176,11 @@ QString CustomTitleBar::searchText() const { return m_searchEdit->text(); }
 void CustomTitleBar::syncSearch(const QString& text)
 {
     const bool changed=m_searchEdit->text()!=text || m_popupSearchEdit->text()!=text;
-    { const QSignalBlocker a(m_searchEdit),b(m_popupSearchEdit); m_searchEdit->setText(text); m_popupSearchEdit->setText(text); }
+    QLineEdit* source = qobject_cast<QLineEdit*>(sender());
+    { const QSignalBlocker a(m_searchEdit),b(m_popupSearchEdit);
+      if (source != m_searchEdit && m_searchEdit->text()!=text) m_searchEdit->setText(text);
+      if (source != m_popupSearchEdit && m_popupSearchEdit->text()!=text) m_popupSearchEdit->setText(text);
+    }
     if(changed)emit searchTextChanged(text);
 }
 void CustomTitleBar::setUserInfo(const QString& name,const QPixmap& avatar,const QString& detail)
@@ -219,7 +224,7 @@ void CustomTitleBar::initUI()
     m_notifications=new NotificationBell(this); m_notifications->setObjectName("TitleBarNotificationButton"); m_notifications->installEventFilter(this);
     m_notificationsOverflow=new QAction(tr("消息中心"),this);
     connect(m_notifications,&QToolButton::clicked,this,&CustomTitleBar::notificationsRequested);
-    connect(m_notificationsOverflow,&QAction::triggered,this,&CustomTitleBar::notificationsRequested);
+    connect(m_notificationsOverflow,&QAction::triggered,this,[this] { if (m_notificationsVisible && m_notifications->isEnabled()) emit notificationsRequested(); });
     connect(m_notifications,&NotificationBell::unreadCountChanged,this,[this](int) { layoutChildren(); });
     m_searchButton=button("TitleBarSearchButton",tr("搜索 (Ctrl+K)"));
     m_more=button("TitleBarMoreButton",tr("更多操作")); m_moreMenu=new QMenu(m_more); m_more->setMenu(m_moreMenu); m_more->setPopupMode(QToolButton::InstantPopup);
@@ -229,10 +234,13 @@ void CustomTitleBar::initUI()
     auto* layout=new QVBoxLayout(m_searchPopup); layout->setContentsMargins(10,10,10,10);
     m_popupSearchEdit=new LineEdit(m_searchPopup); m_popupSearchEdit->setObjectName("TitleBarPopupSearchEdit"); m_popupSearchEdit->setClearButtonEnabled(true);
     m_popupSearchEdit->setAccessibleName(tr("全局搜索")); layout->addWidget(m_popupSearchEdit);
+    m_popupSearchEdit->installEventFilter(this);
+    m_searchEdit->installEventFilter(this);
+    m_settings->installEventFilter(this); m_user->installEventFilter(this); m_searchButton->installEventFilter(this);
     setSearchPlaceholderText(tr("搜索数据 / 任务"));
     m_settingsOverflow=new QAction(tr("设置"),this); m_userOverflow=new QAction(tr("用户"),this); m_searchOverflow=new QAction(tr("搜索"),this);
-    connect(m_settingsOverflow,&QAction::triggered,this,[this] { if(!m_settings->menu())emit settingsRequested(); });
-    connect(m_userOverflow,&QAction::triggered,this,[this] { if(!m_user->menu())emit userRequested(); });
+    connect(m_settingsOverflow,&QAction::triggered,this,[this] { if(m_settingsVisible && m_settings->isEnabled() && !m_settings->menu())emit settingsRequested(); });
+    connect(m_userOverflow,&QAction::triggered,this,[this] { if(m_userVisible && m_user->isEnabled() && !m_user->menu())emit userRequested(); });
     connect(m_searchOverflow,&QAction::triggered,this,&CustomTitleBar::focusSearch);
     m_searchShortcut=new QShortcut(QKeySequence("Ctrl+K"),this);
     connect(m_searchShortcut,&QShortcut::activated,this,&CustomTitleBar::focusSearch);
@@ -240,7 +248,7 @@ void CustomTitleBar::initUI()
     connect(m_searchEdit,&QLineEdit::textChanged,this,&CustomTitleBar::syncSearch);
     connect(m_popupSearchEdit,&QLineEdit::textChanged,this,&CustomTitleBar::syncSearch);
     connect(m_searchEdit,&QLineEdit::returnPressed,this,[this] { emit searchSubmitted(searchText()); });
-    connect(m_popupSearchEdit,&QLineEdit::returnPressed,this,[this] { m_searchPopup->hide(); m_searchButton->setFocus(); emit searchSubmitted(searchText()); });
+    connect(m_popupSearchEdit,&QLineEdit::returnPressed,this,[this] { m_searchPopup->hide(); (m_searchButton->isVisible()?m_searchButton:m_more)->setFocus(); emit searchSubmitted(searchText()); });
     connect(m_settings,&QToolButton::clicked,this,&CustomTitleBar::settingsRequested);
     connect(m_user,&QToolButton::clicked,this,&CustomTitleBar::userRequested);
     connect(m_btnMin,&QToolButton::clicked,this,[this] {
@@ -284,6 +292,14 @@ void CustomTitleBar::layoutChildren()
 {
     if(!m_btnClose || m_layoutActive)return;
     m_layoutActive=true;
+    const bool editingInline=m_searchEdit && m_searchEdit->hasFocus();
+    const bool editingPopup=m_searchPopup && m_searchPopup->isVisible();
+    const auto transferSelection=[](QLineEdit* from,QLineEdit* to) {
+        const int cursor=from->cursorPosition(), start=from->selectionStart();
+        if (start>=0) to->setSelection(cursor==start?start+from->selectedText().size():start,
+                                        cursor==start?-from->selectedText().size():from->selectedText().size());
+        else to->setCursorPosition(cursor);
+    };
     const bool extended=m_profile==Profile::MainWindow;
     const int h=height(),buttonWidth=44,spacing=4,top=6,actionHeight=qMax(24,h-12);
     int right=width();
@@ -306,6 +322,7 @@ void CustomTitleBar::layoutChildren()
     const bool overflowSettings=settings && (width()<500 || (centered&&width()<800));
     const bool overflowUser=user && (width()<360 || (centered&&width()<700));
     const bool overflowSearch=search && (width()<300 || (centered&&width()<500));
+    m_searchOverflow->setEnabled(m_searchButton->isEnabled());
     m_settingsOverflow->setMenu(m_settings->menu()); m_settingsOverflow->setEnabled(m_settings->isEnabled());
     m_userOverflow->setMenu(m_user->menu()); m_userOverflow->setEnabled(m_user->isEnabled());
     m_userOverflow->setText(m_userName.isEmpty()?tr("用户"):tr("用户：%1").arg(m_userName));
@@ -365,7 +382,13 @@ void CustomTitleBar::layoutChildren()
     placeRight(m_searchEdit,qMin(220,qMax(160,right-left-286)),inlineSearch);
     placeRight(m_searchButton,36,search&&!inlineSearch&&!overflowSearch);
     if(!search)m_searchPopup->hide();
-    m_searchShortcut->setEnabled(search&&!m_searchShortcut->key().isEmpty());
+    m_searchShortcut->setEnabled(search&&m_searchButton->isEnabled()&&!m_searchShortcut->key().isEmpty());
+    if (search && editingPopup && inlineSearch) {
+        transferSelection(m_popupSearchEdit,m_searchEdit);
+        m_searchPopup->hide(); m_searchEdit->setFocus(Qt::OtherFocusReason);
+    } else if (search && editingInline && !inlineSearch) {
+        focusSearch(); transferSelection(m_searchEdit,m_popupSearchEdit);
+    }
     right=qMax(left,right-8);
     if(centered) {
         const int symmetric=qMax(left,width()-right);
@@ -395,7 +418,7 @@ void CustomTitleBar::layoutChildren()
 }
 void CustomTitleBar::focusSearch()
 {
-    if(!m_searchVisible || m_profile!=Profile::MainWindow || !isVisible() || !isEnabled())return;
+    if(!m_searchVisible || m_profile!=Profile::MainWindow || !isVisible() || !isEnabled() || !m_searchButton->isEnabled())return;
     if(!m_searchEdit->isHidden()) { m_searchEdit->setFocus(Qt::ShortcutFocusReason); m_searchEdit->selectAll(); return; }
     QScreen* target=m_window?WindowPlacement::screenFor(m_window):WindowPlacement::screenFor(this);
     const QRect available=target?target->availableGeometry():QRect(mapToGlobal(QPoint()),QSize(360,100));
@@ -441,7 +464,14 @@ void CustomTitleBar::paintEvent(QPaintEvent*)
 }
 bool CustomTitleBar::eventFilter(QObject* watched,QEvent* event)
 {
-    if(watched==m_notifications&&event->type()==QEvent::EnabledChange)layoutChildren();
+    if((watched==m_notifications || watched==m_settings || watched==m_user || watched==m_searchButton)
+       && event->type()==QEvent::EnabledChange) layoutChildren();
+    if ((watched==m_popupSearchEdit || watched==m_searchEdit) && event->type()==QEvent::KeyPress) {
+        auto* key=static_cast<QKeyEvent*>(event);
+        if (key->key()==Qt::Key_Escape && watched==m_popupSearchEdit) {
+            m_searchPopup->hide(); (m_searchButton->isVisible()?m_searchButton:m_more)->setFocus(); return true;
+        }
+    }
     if(watched==m_window) {
         if(event->type()==QEvent::WindowStateChange)updateForWindowState();
         else if(event->type()==QEvent::ScreenChangeInternal)updateIcons();

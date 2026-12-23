@@ -738,9 +738,16 @@ private slots:
     {
         NavigationList list; list.addButton("First",4); list.addButton("Second",9);
         list.resize(200,160); list.show(); QTest::qWait(20);
-        QSignalSpy clicks(&list,&NavigationList::buttonClicked);
+        QSignalSpy clicks(&list,&NavigationList::buttonActivated);
         QTest::mouseClick(list.viewport(),Qt::LeftButton,Qt::NoModifier,list.visualItemRect(list.item(1)).center());
         QCOMPARE(clicks.count(),1); QCOMPARE(clicks.first().at(0).toInt(),9);
+        list.setCurrentButton(4); QCOMPARE(clicks.count(),1);
+        QTest::keyClick(&list,Qt::Key_Down); QCOMPARE(list.getCurrentButton(),9); QCOMPARE(clicks.count(),1);
+        QTest::keyClick(&list,Qt::Key_Return);
+        QCOMPARE(clicks.count(),2); QCOMPARE(clicks.last(),QVariantList({9,QString("Second"),1}));
+        QTest::keyClick(&list,Qt::Key_Space); QCOMPARE(clicks.count(),3);
+        list.item(0)->setFlags(list.item(0)->flags() & ~Qt::ItemIsEnabled);
+        QTest::keyClick(&list,Qt::Key_Up); QCOMPARE(list.getCurrentButton(),9);
         delete list.takeItem(0); list.setCurrentButton(4); QCOMPARE(list.getCurrentButton(),-1);
         list.clear(); list.addButton("Fresh",4); list.setCurrentButton(4); QCOMPARE(list.getCurrentButton(),4);
     }

@@ -11,8 +11,10 @@ namespace basewidgets {
  */
 class ACSS_UI_EXPORT FilterChip : public QAbstractButton {
     Q_OBJECT
+    Q_PROPERTY(QString text READ text WRITE setText)
 public:
     explicit FilterChip(const QString& text=QString(), QWidget* parent=nullptr);
+    void setText(const QString& text);
     void setRemovable(bool removable);
     bool isRemovable() const { return m_removable; }
     void setTone(FeedbackTone tone);

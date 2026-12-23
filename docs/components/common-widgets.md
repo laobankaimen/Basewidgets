@@ -43,7 +43,7 @@ state->setDotVisible(true); // 默认 true；可关闭圆点，仅保留文字
 
 ## 延迟搜索 SearchEdit
 
-继承 LineEdit，可继续使用 completer、validator、选择和输入法。自带主题 SVG 搜索图标和清除按钮。`textChanged`（包括程序 `setText/clear`）在停止输入 300 ms 后合并发出一次请求；Enter 或点击搜索图标立即提交，取消待发的重复请求。
+继承 LineEdit，可继续使用 completer、validator、选择和输入法。自带主题 SVG 搜索图标和清除按钮。`textChanged`（包括程序 `setText/clear`）在停止输入 300 ms 后合并发出一次请求；Enter 或点击搜索图标立即提交，取消待发的重复请求。搜索框消费 Enter，避免同时触发父对话框的默认按钮。
 
 ```cpp
 #include <basewidgets/Inputs/SearchEdit.h>
@@ -132,7 +132,7 @@ QObject::connect(chip, &basewidgets::FilterChip::removeRequested, parent, [chip]
 });
 ```
 
-Space/Enter 切换，Delete 请求移除。右侧 × 可独立 Tab 聚焦，不会顺带切换标签。removeRequested 只通知业务，不自动隐藏或删除；接收者可以删除对象。启用/隐藏/移除后，业务应把焦点移到适当的相邻条件或筛选入口。
+Space/Enter 切换，Delete 请求移除。右侧 × 可独立 Tab 聚焦，Enter/Space 发出一次移除请求，辅助名称包含条件全文。removeRequested 只通知业务，不自动隐藏或删除，也不切换选中状态；接收者可以立即删除对象。启用/隐藏/移除后，业务可把焦点移到适当的相邻条件或筛选入口。
 
 `setTone(FeedbackTone::Success)` 等语义色来自主题。正文保持可读颜色，选中线、勾与浅底色表达状态；不靠大面积实色区分条件。
 
@@ -150,7 +150,7 @@ QObject::connect(message, &basewidgets::MessageBanner::actionRequested,
                  parent, [] { /* 打开业务记录页。 */ });
 ```
 
-FeedbackTone 提供 Neutral/Info/Success/Warning/Danger。消息带语义图形、文字和细侧线，正文自动换行；动作单独成行避免窄窗口挤压。所有文字按纯文本显示，不解释业务返回的 HTML。
+FeedbackTone 提供 Neutral/Info/Success/Warning/Danger。消息带语义图形、文字和细侧线，正文自动换行；动作单独成行避免窄窗口挤压，过长文字中间省略，提示和辅助名称保留全文。所有文字按纯文本显示，不解释业务返回的 HTML。
 
 默认可关闭，关闭时 hide 并发 dismissed，可再次 show；重复关闭不会重复发信号。setDismissible(false) 隐藏关闭按钮并禁止 dismiss；setActionText("") 隐藏动作。没有自动消失计时器、模态事件循环或焦点抢占。
 
@@ -169,10 +169,10 @@ basewidgets::Toast::show(window(), "录音索引已保存。",
 
 - 不激活窗口、不抢键盘焦点；提示本身为 `NoFocus`，动作和关闭按钮可通过 Tab 访问、空格触发，适合连续操作后的非阻塞反馈。
 - 倒计时按“已显示时长”累计：鼠标位于任意一条提示上，或提示内部有键盘焦点时，整组提示暂停；离开后从剩余时间继续。这样在瞄准或点击关闭按钮时，上一条不会突然消失导致提示位移而误点。关闭或宿主窗口隐藏时停止计时，`dismissed()` 只发一次。
-- 提示按创建顺序堆叠，最新一条在最底部，间距 10 逻辑像素；宿主 resize 时统一重排。最多同时显示 6 条；数量或可用高度不足时先关闭旧提示，避免重叠。嵌套宿主分别管理自己的提示。
+- 提示按 `showMessage()` 实际展示顺序堆叠（重用对象时刷新展示顺序），最新一条在最底部，间距 10 逻辑像素；宿主 resize 时统一重排。最多同时显示 6 条；数量或可用高度不足时先关闭旧提示，避免重叠。嵌套宿主分别管理自己的提示。
 - 宽度不超过宿主可用宽度及 520 逻辑像素，长文本自动换行；超过宿主可用高度的正文截断显示，tooltip 和可访问名称保留全文。宿主连单条提示的按钮高度也无法容纳时关闭提示。
 - 颜色、语义符号和边框跟随主题；浮层不做透明度/缩放动画，避免自绘页面掉帧。
-- 可选单行动作：`setActionText("撤销")` 后点击发出 `actionTriggered()`，默认点击后关闭（`setDismissOnAction(false)` 可保留）；窄窗口中动作移到正文下方。控件不执行业务动作，撤销/跳转由调用方接线。
+- 可选单行动作：`setActionText("撤销")` 后点击发出 `actionTriggered()`，默认点击后关闭（`setDismissOnAction(false)` 可保留）；窄窗口中动作移到正文下方，过长文字中间省略，提示和辅助名称保留全文。控件不执行业务动作，撤销/跳转由调用方接线。
 - 只显示纯文本，不解释 HTML；业务不要用它承载需要确认的告警，需确认时改用 MessageBanner 或对话框。
 
 ## 空状态
@@ -189,7 +189,7 @@ QObject::connect(empty, &basewidgets::EmptyState::actionRequested,
                  parent, [] { /* 清除业务筛选并重新查询。 */ });
 ```
 
-默认托盘图形由 QPainter 绘制，无额外图片依赖；setIcon(QIcon) 可传业务图标，空 QIcon 恢复默认图形。标题与说明可换行，两个动作分行排列；空字符串隐藏对应动作。控件不创建或导入数据，业务应在结果变为非空时切换回实际列表。
+默认托盘图形由 QPainter 绘制，无额外图片依赖；setIcon(QIcon) 可传业务图标，空 QIcon 恢复默认图形。标题与说明可换行，两个动作分行排列，过长文字中间省略并保留完整提示与辅助名称；空字符串隐藏对应动作。控件不创建或导入数据，业务应在结果变为非空时切换回实际列表。
 
 ## 消息铃铛与关于页
 

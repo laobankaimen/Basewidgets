@@ -50,13 +50,14 @@ void AdvancedTable::initUi()
 
     // 顶部筛选、列选择、列可见性与导出
     auto* topRow = new QHBoxLayout();
-    m_filterLabel = new Label("过滤：", this);
+    m_filterLabel = new Label(tr("过滤："), this);
     m_filterEdit = new LineEdit(this);
-    m_filterEdit->setPlaceholderText("输入关键字，支持任意列匹配");
-    m_columnLabel = new Label("列：", this);
+    m_filterEdit->setObjectName("AdvancedTableFilter");
+    m_filterEdit->setPlaceholderText(tr("输入关键字，支持任意列匹配"));
+    m_columnLabel = new Label(tr("列："), this);
     m_columnCombo = new ComboBox(this);
     m_columnsBtn = new ToolButton(this);
-    m_columnsBtn->setText("列可见性");
+    m_columnsBtn->setText(tr("列可见性"));
     m_columnsMenu = new QMenu(m_columnsBtn);
     m_columnsBtn->setMenu(m_columnsMenu);
     m_columnsBtn->setPopupMode(QToolButton::InstantPopup);
@@ -107,7 +108,7 @@ void AdvancedTable::initUi()
     m_pagination->setObjectName("AdvancedTablePagination");
     m_pagination->setPageSizeOptions({10, 20, 50, 100});
     m_pagination->setPageSize(20);
-    m_exportBtn = new PushButton("导出CSV", this);
+    m_exportBtn = new PushButton(tr("导出CSV"), this);
     m_exportBtn->setObjectName("ExportCsvBtn");
     m_exportBtn->setAppearance(ButtonAppearance::Outline);
     m_exportBtn->setMinimumWidth(88);
@@ -121,6 +122,13 @@ void AdvancedTable::initUi()
     m_topBar = new QWidget(this);
     m_topBar->setLayout(topRow);
     outer->addWidget(m_topBar);
+    m_filterStatus=new Label(this);
+    m_filterStatus->setObjectName("AdvancedTableFilterStatus");
+    m_filterStatus->setTextFormat(Qt::PlainText);
+    m_filterStatus->setWordWrap(true);
+    m_filterStatus->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+    m_filterStatus->hide();
+    outer->addWidget(m_filterStatus);
     outer->addWidget(m_tableView,1);
     m_bottomBar = new QWidget(this);
     m_bottomBar->setProperty("pagination", true);
@@ -136,14 +144,25 @@ void AdvancedTable::bindSignals()
     m_filterTimer->setSingleShot(true);
     m_filterTimer->setInterval(250);
     QObject::connect(m_filterEdit, &LineEdit::textChanged, [this](const QString&){
+        m_filterPending=true;
+        m_filterError.clear();
+        updateFilterStatus();
         m_filterTimer->start();
     });
+    connect(m_filterEdit,&QLineEdit::returnPressed,this,&AdvancedTable::applyFilter);
     QObject::connect(m_filterTimer, &QTimer::timeout, [this](){
         applyFilter();
     });
 
     QObject::connect(m_columnCombo, static_cast<void(ComboBox::*)(int)>(&ComboBox::currentIndexChanged), [this](int idx){
-        m_sortFilter->setFilterKeyColumn(idx - 1);
+        if (m_filterPending || !m_filterError.isEmpty()) applyFilter();
+        else {
+            m_filterPending=true;
+            m_sortFilter->setFilterKeyColumn(idx-1);
+            m_filterPending=m_filterTimer->isActive();
+            updateFilterStatus();
+            emit filterChanged(m_filterEdit->text(),idx-1);
+        }
     });
     // 分页控件只发页码/页大小变化，模型仍由本控件持有。
     QObject::connect(m_pagination, &Pagination::currentPageChanged, this, [this](int page) {
@@ -187,6 +206,9 @@ void AdvancedTable::bindSignals()
     });
 
     connect(m_paged,&QAbstractItemModel::modelReset,this,&AdvancedTable::refreshCheckedRows);
+    connect(m_sortFilter,&QAbstractItemModel::rowsInserted,this,&AdvancedTable::updateFilterStatus);
+    connect(m_sortFilter,&QAbstractItemModel::rowsRemoved,this,&AdvancedTable::updateFilterStatus);
+    connect(m_sortFilter,&QAbstractItemModel::modelReset,this,&AdvancedTable::updateFilterStatus);
     connect(m_paged,&QAbstractItemModel::dataChanged,this,[this] { refreshCheckedRows(); });
     refreshCheckedRows();
     updatePageInfo();

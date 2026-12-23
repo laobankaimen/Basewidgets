@@ -122,7 +122,7 @@ public:
 
     // 导出当前过滤结果到 CSV 文件（不含表头或含表头由参数决定）
     bool exportCsvToFile(const QString& filePath, bool includeHeader = true) const;
-    /** 导出失败返回 false，可选 error 接收原因；字段按 CSV 规则转义。 */
+    /** 导出失败返回 false，可选 error 接收原因；待应用/非法筛选时拒绝导出，字段按 CSV 规则转义。 */
     bool exportCsv(const CsvExportOptions& options, QString* error = nullptr) const;
     void setExportDelimiter(const QString& delim);
     QString exportDelimiter() const;
@@ -173,6 +173,7 @@ signals:
 
 protected:
     void applyStylesheet();
+    void changeEvent(QEvent* event) override;
 
 private:
     void initUi();
@@ -181,6 +182,7 @@ private:
     void applyFilter();
     void showContextMenu(const QPoint& pos);
     void updatePageInfo();
+    void updateFilterStatus();
     bool commitPins(const QModelIndexList& top, const QModelIndexList& bottom);
     void scheduleColumnRefresh();
     void refreshCheckedRows();
@@ -192,6 +194,7 @@ private:
     QWidget* m_topBar = nullptr;
     QWidget* m_bottomBar = nullptr;
     Label* m_filterLabel = nullptr;
+    Label* m_filterStatus = nullptr;
     LineEdit* m_filterEdit = nullptr;
     Label* m_columnLabel = nullptr;
     ComboBox* m_columnCombo = nullptr;
@@ -218,6 +221,8 @@ private:
     PresentationMode m_mode = PresentationMode::Paged;
     bool m_defaultContextMenu = true;
     bool m_columnRefreshPending = false;
+    bool m_filterPending = false;
+    QString m_filterError;
     bool m_rowChecksVisible = true;
     QVector<QPersistentModelIndex> m_checkedRows;
 

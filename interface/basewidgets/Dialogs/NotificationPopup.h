@@ -22,7 +22,9 @@ protected:
     void mousePressEvent(QMouseEvent*) override;
     void mouseDoubleClickEvent(QMouseEvent*) override;
     void hideEvent(QHideEvent*) override;
+    bool eventFilter(QObject*,QEvent*) override;
 private:
+    void reposition();
     NotificationPanel* m_panel=nullptr;
     QPointer<QWidget> m_anchor;
 };

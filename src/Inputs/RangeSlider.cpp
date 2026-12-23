@@ -262,6 +262,12 @@ void RangeSlider::mousePressEvent(QMouseEvent* event)
 void RangeSlider::mouseMoveEvent(QMouseEvent* event)
 {
     if (m_pressed && isEnabled()) {
+        if (!(event->buttons() & Qt::LeftButton)) {
+            m_pressed = false;
+            update();
+            event->ignore();
+            return;
+        }
         if (m_lower == m_upper) m_active = m_dragging = nearestHandle(event->pos());
         event->accept();
         moveHandle(m_dragging, positionToValue(m_orientation == Qt::Horizontal ? event->pos().x()
@@ -417,6 +423,16 @@ void RangeSlider::changeEvent(QEvent* event)
     QWidget::changeEvent(event);
     if (event->type() == QEvent::EnabledChange && !isEnabled()) m_pressed = false;
     if (event->type() == QEvent::EnabledChange || event->type() == QEvent::FontChange) update();
+}
+
+bool RangeSlider::event(QEvent* event)
+{
+    if (m_pressed && (event->type() == QEvent::Hide || event->type() == QEvent::UngrabMouse ||
+                      event->type() == QEvent::WindowDeactivate)) {
+        m_pressed = false;
+        update();
+    }
+    return QWidget::event(event);
 }
 
 void RangeSlider::updateAccessibleText()

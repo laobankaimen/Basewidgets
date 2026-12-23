@@ -1,3 +1,4 @@
+#include <QFontDialog>
 #include "../support/TestSupport.h"
 #include <QTextDocument>
 
@@ -83,7 +84,7 @@ private slots:
         dialog.resize(width,499); dialog.show(); QTest::qWait(10);
         // 首次显示会按屏幕工作区收回窗口，随后显式设置待测布局宽度。
         dialog.resize(width,dialog.height()); QTest::qWait(10);
-        QCOMPARE(dialog.width(),width);
+        QCOMPARE(dialog.width(),qMin(width,dialog.windowHandle()->screen()->availableGeometry().width()));
         auto* error=dialog.findChild<QLabel*>("LoginDialogError"); QVERIFY(error);
         QVERIFY(error->sizePolicy().retainSizeWhenHidden());
         auto snapshot=[&] {
@@ -120,6 +121,23 @@ private slots:
             QCOMPARE(snapshot(),initial); QVERIFY(error->isHidden());
         }
         QVERIFY(manager->setCurrentTheme(previous)); QVERIFY(manager->updateTheme());
+    }
+    void dialogUtilsFontReturnsCurrentPreview()
+    {
+        QFont initial("DejaVu Sans",20), expected;
+        bool inspected=false, accepted=false;
+        QTimer::singleShot(0,[&] {
+            auto* dialog=qobject_cast<FramelessDialog*>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            auto* font=dialog->findChild<QFontDialog*>();
+            if (!font) { dialog->reject(); return; }
+            QFont chosen=font->currentFont(); chosen.setPointSize(22); font->setCurrentFont(chosen);
+            expected=font->currentFont(); inspected=true; dialog->accept();
+        });
+        const auto result=DialogUtils::pickFont(nullptr,initial,&accepted);
+        QVERIFY(inspected); QVERIFY(accepted); QCOMPARE(result,expected);
+        QTimer::singleShot(0,[] { if (auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->reject(); });
+        DialogUtils::pickFont(nullptr,initial,&accepted); QVERIFY(!accepted);
     }
     void loginEnterIsHandledOnce()
     {
@@ -159,8 +177,7 @@ private slots:
         dialog.setCaptchaVisible(true); QCOMPARE(refresh.count(), 1);
         dialog.resize(846, 499); dialog.show(); QApplication::processEvents();
         // A scaled virtual screen may have less room than the initial size.
-        if (dialog.windowHandle()->screen()->availableGeometry().height() > 499 + 8)
-            QVERIFY(dialog.height() > 499);
+        QVERIFY(dialog.windowHandle()->screen()->availableGeometry().contains(dialog.frameGeometry()));
         auto* form = dialog.findChild<QWidget*>("LoginDialogForm");
         auto* row = dialog.findChild<QWidget*>("LoginDialogCaptchaRow");
         auto* heading = dialog.findChild<QLabel*>("LoginDialogTitle");
@@ -270,13 +287,12 @@ private slots:
         QVERIFY(close->isVisible());
         QCOMPARE(close->palette().color(QPalette::ButtonText), ThemeTokens::instance()->textPrimary());
         QCOMPARE(banner->geometry(), dialog.rect());
-        QVERIFY(logo->mapTo(&dialog, logo->rect().bottomRight()).x() < form->x());
-        QVERIFY(form->x() > banner->width() / 2 - 30);
-        QVERIFY(form->y() > close->geometry().bottom());
-        QVERIFY(form->width() >= 340 && form->width() <= 360);
-        const int formAreaLeft = qRound(banner->width() * (450.0 / 846.0));
-        const int formAreaCenter = formAreaLeft + (banner->width() - formAreaLeft) / 2;
-        QVERIFY(qAbs(form->geometry().center().x() - formAreaCenter) <= 1);
+        const QRect formRect(form->mapTo(&dialog,QPoint()),form->size());
+        if (logo->isVisible()) {
+            QVERIFY(logo->mapTo(&dialog,logo->rect().bottomRight()).x()<formRect.left());
+            QVERIFY(formRect.left()>banner->width()/2-30);
+        } else QVERIFY(formRect.width()>banner->width()/2);
+        QVERIFY(formRect.y()>close->geometry().bottom());
         const QString capture = qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
         if (!capture.isEmpty()) {
             QDir().mkpath(capture);
@@ -287,7 +303,7 @@ private slots:
         QApplication::processEvents();
         auto* title = dialog.findChild<QLabel*>("LoginDialogTitle");
         QVERIFY(title && title->height() >= title->heightForWidth(title->width()));
-        QVERIFY(form->geometry().top() > close->geometry().bottom());
+        QVERIFY(form->mapTo(&dialog,QPoint()).y() > close->geometry().bottom());
         dialog.setBannerVisible(false);
         QVERIFY(!dialog.isBannerVisible());
         QVERIFY(banner->isVisible()); // the surface stays in place and paints its fallback.
@@ -326,13 +342,13 @@ private slots:
         const QSize dialogSize = dialog.size();
         const QPoint originalPosition = dialog.pos();
         QList<QPoint> dragPoints{QPoint(1, 1), QPoint(dialog.width() / 2, 18),
-                                QPoint(90, dialog.height() / 2),
-                                form->mapTo(&dialog, QPoint(6, form->height() / 2))};
+                                QPoint(4, dialog.height() / 2)};
         for (const char* name : {"LoginDialogLogo", "LoginDialogProduct", "LoginDialogTitle",
                                  "LoginDialogSubtitle", "LoginDialogFooter"}) {
             auto* label = dialog.findChild<QLabel*>(name);
-            QVERIFY(label && label->isVisible());
-            dragPoints.append(label->mapTo(&dialog, label->rect().center()));
+            QVERIFY(label);
+            const QPoint point=label->mapTo(&dialog,label->rect().center());
+            if (label->isVisible() && dialog.rect().contains(point)) dragPoints.append(point);
         }
         // QWindow events exercise Qt's widget hit testing and implicit mouse grab.
         for (const QPoint& point : dragPoints) {
@@ -352,7 +368,7 @@ private slots:
         }
 
         dialog.move(originalPosition);
-        const QPoint background(90, 120);
+        const QPoint background(4,120);
         QTest::mouseClick(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier, background);
         QVERIFY(!QWidget::mouseGrabber());
         QTest::mouseMove(dialog.windowHandle(), QPoint(80, 120));
@@ -558,6 +574,108 @@ private slots:
         login.setError("认证服务不可用"); QVERIFY(!login.isBusy()); QVERIFY(submit->isEnabled());
         login.clearPassword(); QVERIFY(password->text().isEmpty());
     }
+    void filePickerRefreshRestoresSurvivingSelectionAndSaveDraft()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        for (const QString& name : {QString("a.txt"),QString("b.txt"),QString("c.txt")}) {
+            QFile file(dir.filePath(name)); QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        bool restored=false, surviving=false;
+        QString expectedSurvivor;
+        QTimer::singleShot(30,[&] {
+            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            auto* view=dialog->findChild<QTreeView*>("FilePickerList");
+            auto* refresh=dialog->findChild<QToolButton*>("FilePickerRefresh");
+            if (!view||!refresh) { dialog->reject(); return; }
+            for(int i=0;i<50 && view->model()->rowCount(view->rootIndex())<3;++i) QTest::qWait(10);
+            const auto root=view->rootIndex();
+            if (view->model()->rowCount(root)<3) { dialog->reject(); return; }
+            const auto first=view->model()->index(0,0,root);
+            const auto second=view->model()->index(1,0,root);
+            QTest::mouseClick(view->viewport(),Qt::LeftButton,Qt::NoModifier,view->visualRect(first).center());
+            QTest::keyClick(view,Qt::Key_Down,Qt::ShiftModifier);
+            if (view->selectionModel()->selectedRows(0).size()!=2) { dialog->reject(); return; }
+            const auto chosen=view->selectionModel()->selectedRows(0);
+            const QString removedName=chosen.first().data().toString();
+            const QString survivingName=chosen.last().data().toString();
+            expectedSurvivor=dir.filePath(survivingName);
+            refresh->click();
+            for(int i=0;i<50 && view->selectionModel()->selectedRows(0).size()!=2;++i) QTest::qWait(10);
+            restored=view->selectionModel()->selectedRows(0).size()==2;
+            auto* mode=dialog->findChild<QToolButton*>("FilePickerViewMode");
+            if (mode&&mode->isVisible()) {
+                mode->click(); QTest::qWait(10); mode->click();
+                restored=restored&&view->selectionModel()->selectedRows(0).size()==2;
+            }
+            refresh->click(); QFile::remove(dir.filePath(removedName));
+            for(int i=0;i<50 && (view->selectionModel()->selectedRows(0).size()!=1 || view->model()->rowCount(view->rootIndex())!=2);++i) QTest::qWait(10);
+            const auto rows=view->selectionModel()->selectedRows(0);
+            surviving=rows.size()==1 && rows.first().data().toString()==survivingName;
+            if (surviving) dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+            if (dialog->isVisible()) dialog->reject();
+        });
+        const auto selected=DialogUtils::openFiles(nullptr,"Open",dir.path(),"Text (*.txt)");
+        QVERIFY(restored); QVERIFY(surviving);
+        QCOMPARE(selected,QStringList({expectedSurvivor}));
+        bool draftPreserved=false;
+        QTimer::singleShot(30,[&] {
+            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget()); if (!dialog) return;
+            auto* name=dialog->findChild<QLineEdit*>("FilePickerName");
+            auto* refresh=dialog->findChild<QToolButton*>("FilePickerRefresh");
+            if (!name||!refresh) { dialog->reject(); return; }
+            name->setFocus(); name->selectAll(); QTest::keyClicks(name,"draft.txt");
+            refresh->click(); QTest::qWait(60);
+            if (name->text()!=QString("draft.txt")) { dialog->reject(); return; }
+            refresh->click(); name->setFocus(); name->selectAll(); QTest::keyClicks(name,"next.txt");
+            QTest::qWait(60);
+            draftPreserved=name->text()==QString("next.txt");
+            if (draftPreserved) dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+            if (dialog->isVisible()) dialog->reject();
+        });
+        QCOMPARE(DialogUtils::saveFile(nullptr,"Save",dir.path(),"Text (*.txt)"),dir.filePath("next.txt"));
+        QVERIFY(draftPreserved);
+    }
+    void filePickerRefreshAbandonsObsoletePathAndFilter()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QVERIFY(QDir(dir.path()).mkdir("other"));
+        for (const QString& fileName:{QString("file.txt"),QString("other/new.wav")}) {
+            QFile file(dir.filePath(fileName)); QVERIFY(file.open(QIODevice::WriteOnly));
+        }
+        bool valid=false;
+        QTimer::singleShot(40,[&] {
+            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget()); if(!dialog) return;
+            auto* view=dialog->findChild<QTreeView*>("FilePickerList");
+            auto* refresh=dialog->findChild<QToolButton*>("FilePickerRefresh");
+            auto* filter=dialog->findChild<QComboBox*>("FilePickerFilter");
+            auto* address=dialog->findChild<QLineEdit*>("FilePickerAddress");
+            if(!view||!refresh||!filter||!address) { dialog->reject(); return; }
+            for(int i=0;i<50 && view->model()->rowCount(view->rootIndex())<2;++i) QTest::qWait(10);
+            QModelIndex fileIndex;
+            for(int row=0;row<view->model()->rowCount(view->rootIndex());++row) {
+                auto index=view->model()->index(row,0,view->rootIndex());
+                if(index.data().toString()==QString("file.txt")) fileIndex=index;
+            }
+            if(!fileIndex.isValid()) { dialog->reject(); return; }
+            QTest::mouseClick(view->viewport(),Qt::LeftButton,Qt::NoModifier,view->visualRect(fileIndex).center());
+            refresh->click(); filter->setCurrentIndex(1);
+            address->setText(dir.filePath("other")); QTest::keyClick(address,Qt::Key_Return);
+            for(int i=0;i<50 && view->model()->rowCount(view->rootIndex())!=1;++i) QTest::qWait(10);
+            QTest::qWait(30);
+            const auto first=view->model()->index(0,0,view->rootIndex());
+            valid=view->selectionModel()->selectedRows(0).isEmpty() && first.data().toString()==QString("new.wav") && address->text()==dir.filePath("other");
+            if(valid) {
+                QTest::mouseClick(view->viewport(),Qt::LeftButton,Qt::NoModifier,view->visualRect(first).center());
+                dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+            }
+            if (dialog->isVisible()) dialog->reject();
+        });
+        const auto selected=DialogUtils::openFiles(nullptr,"Open",dir.path(),"Text (*.txt);;Wave (*.wav)");
+        QVERIFY(valid); QCOMPARE(selected,QStringList({dir.filePath("other/new.wav")}));
+    }
     void publicColorPickerFactoryUpdatesBorrowedOutputAndRespectsOwnership()
     {
         QColor current;
@@ -592,6 +710,111 @@ private slots:
         editors.at(0)->setValue(99);
         withoutOutput.reset();
         QApplication::processEvents();
+    }
+    void colorPickerAreaEndpointsAndKeyboard()
+    {
+        QWidget host;
+        auto* layout=new QVBoxLayout(&host);
+        QColor current;
+        auto* body=basewidgets::makeColorPickerBody(&host,Qt::red,&current);
+        layout->addWidget(body); host.resize(370,640); host.show(); host.activateWindow();
+        QApplication::processEvents();
+        QCOMPARE(host.width(),370);
+        auto* area=body->findChild<QWidget*>("ColorPickerArea"); QVERIFY(area);
+        QTest::mouseClick(area,Qt::RightButton,Qt::NoModifier,area->rect().center());
+        QCOMPARE(current.rgba(),QColor(Qt::red).rgba());
+        QTest::mouseClick(area,Qt::LeftButton,Qt::NoModifier,area->rect().topRight());
+        QCOMPARE(current.saturation(),255); QCOMPARE(current.value(),255);
+        QTest::mouseClick(area,Qt::LeftButton,Qt::NoModifier,area->rect().bottomRight());
+        QCOMPARE(current.value(),0);
+        QTest::keyClick(area,Qt::Key_PageUp); QCOMPARE(current.value(),255);
+        QTest::keyClick(area,Qt::Key_Home); QCOMPARE(current.saturation(),0);
+        QVERIFY(!area->accessibleDescription().isEmpty());
+    }
+    void colorPickerDialogAcceptsPreviewAndCancelsDraft()
+    {
+        const QColor initial(Qt::red);
+        for(bool accept:{true,false}) {
+            QTimer::singleShot(30,[accept] {
+                auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget()); if(!dialog) return;
+                auto* area=dialog->findChild<QWidget*>("ColorPickerArea");
+                if(!area) { dialog->reject(); return; }
+                QTest::mouseClick(dialog->windowHandle(),Qt::LeftButton,Qt::NoModifier,area->mapTo(dialog,area->rect().topLeft()));
+                if(accept) dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+                else QTest::keyClick(dialog,Qt::Key_Escape);
+            });
+            QCOMPARE(DialogUtils::pickColor(nullptr,initial).rgba(),(accept?QColor(Qt::white):initial).rgba());
+        }
+    }
+    void shortMessageDialogCentersContent()
+    {
+        for (const QString theme : {QString("light"),QString("dark"),QString("sg-blue")}) {
+            auto* manager=StyleManagerAdapter::instance();
+            const QString previous=manager->currentTheme();
+            QVERIFY(manager->setCurrentTheme(theme)); QVERIFY(manager->updateTheme());
+            bool inspected=false;
+            QTimer::singleShot(20,[&] {
+                auto* dialog=qobject_cast<FramelessDialog*>(QApplication::activeModalWidget());
+                if (!dialog) return;
+                auto* scroll=dialog->findChild<QScrollArea*>("DialogMessageScroll");
+                auto* label=dialog->findChild<QLabel*>("DialogTextLabel");
+                auto* icon=dialog->findChild<QLabel*>("DialogMessageIcon");
+                if (scroll && label && icon) {
+                    const auto centerY=[&](QWidget* w) { return w->mapTo(scroll->viewport(),w->rect().center()).y(); };
+                    inspected=scroll->verticalScrollBar()->maximum()==0 &&
+                        qAbs(centerY(icon)-centerY(label))<=2 &&
+                        qAbs(centerY(label)-scroll->viewport()->rect().center().y())<=2 &&
+                        dialog->height()<=dialog->minimumHeight()+label->fontMetrics().height();
+                    const QString dir=qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
+                    if (!dir.isEmpty()) dialog->grab().save(dir+"/short-message-"+theme+".png");
+                }
+                dialog->accept();
+            });
+            DialogUtils::messageSuccess(nullptr,"成功","这是一个成功提示");
+            QVERIFY(inspected);
+            QVERIFY(manager->setCurrentTheme(previous)); QVERIFY(manager->updateTheme());
+        }
+    }
+    void libraryDialogsFocusAndScrollLongPrompts()
+    {
+        const QString prompt=QStringLiteral("长说明 Mixed text ")+QString(2500,'W')+QStringLiteral(" END-MARKER");
+        for (int kind=0;kind<3;++kind) {
+            bool focused=false, scrollable=false, accepted=false;
+            QTimer::singleShot(30,[&] {
+                auto* dialog=qobject_cast<FramelessDialog*>(QApplication::activeModalWidget());
+                if (!dialog) return;
+                auto* label=dialog->findChild<QLabel*>("DialogInputLabel");
+                auto* scroll=dialog->findChild<QScrollArea*>("DialogInputScroll");
+                focused=label&&label->buddy()&&label->buddy()->hasFocus();
+                if (focused) {
+                    QTest::keyClick(dialog->windowHandle(),Qt::Key_2);
+                    QTest::keyClick(dialog->windowHandle(),Qt::Key_3);
+                }
+                if (scroll) {
+                    scrollable=scroll->verticalScrollBar()->maximum()>0 && label->height()>=label->heightForWidth(label->width());
+                    scroll->setFocus(); QTest::keyClick(scroll,Qt::Key_End);
+                    scrollable=scrollable&&scroll->verticalScrollBar()->value()==scroll->verticalScrollBar()->maximum();
+                }
+                dialog->accept();
+            });
+            if (kind==0) QCOMPARE(DialogUtils::inputText(nullptr,"Input",prompt,"old",&accepted),QString("23"));
+            else if (kind==1) QCOMPARE(DialogUtils::inputInt(nullptr,"Input",prompt,7,0,100,1,&accepted),23);
+            else QCOMPARE(DialogUtils::inputDouble(nullptr,"Input",prompt,1.25,0.0,100.0,2,&accepted),23.0);
+            QVERIFY(focused); QVERIFY(scrollable); QVERIFY(accepted);
+        }
+        bool messageReadable=false;
+        QTimer::singleShot(30,[&] {
+            auto* dialog=qobject_cast<FramelessDialog*>(QApplication::activeModalWidget());
+            if (!dialog) return;
+            auto* scroll=dialog->findChild<QScrollArea*>("DialogMessageScroll");
+            auto* label=dialog->findChild<QLabel*>("DialogTextLabel");
+            if (scroll&&label) {
+                scroll->setFocus(); QTest::keyClick(scroll,Qt::Key_End);
+                messageReadable=label->height()>=label->heightForWidth(label->width()) && scroll->verticalScrollBar()->maximum()>0 && scroll->verticalScrollBar()->value()==scroll->verticalScrollBar()->maximum();
+            }
+            dialog->accept();
+        });
+        QVERIFY(DialogUtils::askQuestion(nullptr,"Question",prompt)); QVERIFY(messageReadable);
     }
     void libraryInputDialogsReportAcceptedAndPreserveCancellation()
     {

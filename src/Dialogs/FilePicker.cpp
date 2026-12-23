@@ -37,6 +37,8 @@
 #include <QStyle>
 #include <QAction>
 #include <QMenu>
+#include <QScrollBar>
+#include <QSet>
 
 namespace basewidgets {
 
@@ -122,6 +124,7 @@ void FilePickerWidget::setupUi(const QString& initialDir, const QString& filter)
 
     // Address Bar
     addrEdit = new QLineEdit(this);
+    addrEdit->setObjectName("FilePickerAddress");
     addrEdit->setPlaceholderText(tr("输入文件夹路径…"));
     addrEdit->setFixedHeight(30);
     addrEdit->setMinimumWidth(80);
@@ -130,6 +133,7 @@ void FilePickerWidget::setupUi(const QString& initialDir, const QString& filter)
     
     // View Mode Toggle
     btnViewMode = createNavBtn("View", "table_list");
+    btnViewMode->setObjectName("FilePickerViewMode");
     btnViewMode->setCheckable(true);
     btnViewMode->setToolTip(tr("视图切换"));
 
@@ -336,6 +340,7 @@ void FilePickerWidget::setupUi(const QString& initialDir, const QString& filter)
 
     // Filter
     connect(m_filterCombo, &QComboBox::currentTextChanged, this, [this](const QString& text){
+        ++m_refreshGeneration;
         QStringList tokens = parseNameFilter(text);
         m_model->setNameFilters(tokens);
     });
@@ -375,7 +380,15 @@ void FilePickerWidget::setupUi(const QString& initialDir, const QString& filter)
     // the GUI for seconds. Drives remain reachable through the editable location.
     addPlace(tr("文件系统"),QDir::rootPath(),QStyle::SP_DriveHDIcon);
     connectModelSignals();
-    connect(m_nameEdit,&QLineEdit::textEdited,this,[this] { m_selectedPaths.clear(); m_selectedPath.clear(); });
+    connect(m_nameEdit,&QLineEdit::textEdited,this,[this](const QString& text) {
+        ++m_refreshGeneration;
+        const QString draft=text;
+        const int cursor=m_nameEdit->cursorPosition();
+        m_treeView->selectionModel()->clearSelection();
+        m_nameEdit->setText(draft);
+        m_nameEdit->setCursorPosition(cursor);
+        m_selectedPaths.clear(); m_selectedPath.clear();
+    });
     addrEdit->setAccessibleName(tr("当前位置"));
     m_nameEdit->setAccessibleName(tr("文件名"));
     m_filterCombo->setAccessibleName(tr("文件类型"));
@@ -397,6 +410,7 @@ void FilePickerWidget::connectModelSignals()
         if(path==m_model->rootPath())m_statusLabel->setText(tr("%1 个项目").arg(m_model->rowCount(m_treeView->rootIndex())));
     });
     connect(m_treeView->selectionModel(),&QItemSelectionModel::selectionChanged,this,[this] {
+        ++m_refreshGeneration;
         const auto rows=m_treeView->selectionModel()->selectedRows(0);
         if(rows.isEmpty()) { m_selectedPaths.clear(); m_selectedPath.clear(); if(m_mode!=SaveFile)m_nameEdit->clear(); return; }
         onViewClicked(rows.first());
@@ -406,8 +420,20 @@ void FilePickerWidget::connectModelSignals()
 void FilePickerWidget::reloadDirectory()
 {
     const QString path=m_model->rootPath();
+    if (!QFileInfo(path).isDir()) {
+        ++m_refreshGeneration;
+        m_statusLabel->setText(tr("文件夹不存在：%1").arg(path));
+        return;
+    }
     auto* oldModel=m_model;
     auto* oldSelection=m_treeView->selectionModel();
+    QSet<QString> selectedPaths;
+    for (const auto& index:oldSelection->selectedRows(0)) selectedPaths.insert(oldModel->filePath(index));
+    const QString currentPath=oldModel->filePath(oldSelection->currentIndex());
+    const int listScroll=m_treeView->verticalScrollBar()->value();
+    const int iconScroll=m_iconView->verticalScrollBar()->value();
+    const QString draft=m_nameEdit->text();
+    const bool keepDraft=m_mode==SaveFile && (m_selectedPath.isEmpty() || draft!=QFileInfo(m_selectedPath).fileName());
     disconnect(oldModel,nullptr,this,nullptr);
     disconnect(oldSelection,nullptr,this,nullptr);
     m_model=new PickerFileModel(this);
@@ -422,6 +448,31 @@ void FilePickerWidget::reloadDirectory()
     connectModelSignals(); setRoot(path);
     m_statusLabel->setText(tr("正在刷新…"));
     oldModel->deleteLater();
+    const auto generation=m_refreshGeneration;
+    auto* model=m_model;
+    connect(model,&QFileSystemModel::directoryLoaded,this,
+            [this,model,path,generation,selectedPaths,currentPath,listScroll,iconScroll,draft,keepDraft](const QString& loadedPath) {
+        if (model!=m_model || generation!=m_refreshGeneration || loadedPath!=path) return;
+        ++m_refreshGeneration;
+        const auto root=m_treeView->rootIndex();
+        QModelIndex current;
+        QItemSelection restored;
+        for (int row=0;row<model->rowCount(root);++row) {
+            const auto index=model->index(row,0,root);
+            const QString itemPath=model->filePath(index);
+            if (!QFileInfo::exists(itemPath) || !(index.flags()&Qt::ItemIsEnabled) || !(index.flags()&Qt::ItemIsSelectable)) continue;
+            if (itemPath==currentPath) current=index;
+            if (selectedPaths.contains(itemPath)) restored.select(index,index);
+        }
+        auto* selection=m_treeView->selectionModel();
+        if (current.isValid()) selection->setCurrentIndex(current,QItemSelectionModel::NoUpdate);
+        if (!restored.isEmpty()) selection->select(restored,QItemSelectionModel::ClearAndSelect|QItemSelectionModel::Rows);
+        else if (!selectedPaths.isEmpty() && !keepDraft) m_nameEdit->clear();
+        if (keepDraft) m_nameEdit->setText(draft);
+        m_treeView->doItemsLayout(); m_iconView->doItemsLayout();
+        m_treeView->verticalScrollBar()->setValue(listScroll);
+        m_iconView->verticalScrollBar()->setValue(iconScroll);
+    });
 }
 
 void FilePickerWidget::onPathChanged(const QString& path)
@@ -470,6 +521,7 @@ void FilePickerWidget::updateView()
 
 void FilePickerWidget::setRoot(const QString& path)
 {
+    ++m_refreshGeneration;
     // Map the file system path to the model index
     m_treeView->selectionModel()->clearSelection();
     m_selectedPath.clear(); m_selectedPaths.clear();

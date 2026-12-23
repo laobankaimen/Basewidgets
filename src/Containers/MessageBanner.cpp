@@ -9,13 +9,14 @@
 namespace basewidgets {
 MessageBanner::MessageBanner(QWidget* parent) : StyledWidget(parent),
     m_title(new QLabel(this)),m_message(new QLabel(this)),m_symbol(new feedbackPainting::ToneSymbol(this)),
-    m_action(new PushButton(this)),m_close(new feedbackPainting::CloseButton(this))
+    m_action(new feedbackPainting::ActionButton(this)),m_close(new feedbackPainting::CloseButton(this))
 {
     setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Preferred);
     m_title->setTextFormat(Qt::PlainText); m_message->setTextFormat(Qt::PlainText);
     m_title->setWordWrap(true); m_message->setWordWrap(true);
-    m_title->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
-    m_message->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+    QSizePolicy wrapping(QSizePolicy::Ignored,QSizePolicy::Preferred); wrapping.setHeightForWidth(true);
+    m_title->setSizePolicy(wrapping);
+    m_message->setSizePolicy(wrapping);
     QFont heading; heading.setBold(true); m_title->setFont(heading);
     m_action->setObjectName("MessageBannerAction"); m_action->setAppearance(ButtonAppearance::Subtle); m_action->hide();
     m_close->setObjectName("MessageBannerClose"); m_close->setAccessibleName(tr("关闭提示")); m_close->setToolTip(tr("关闭提示"));
@@ -35,7 +36,7 @@ QString MessageBanner::title() const { return m_title->text(); }
 void MessageBanner::setMessage(const QString& text) { m_message->setText(text); m_message->setVisible(!text.isEmpty()); setAccessibleDescription(text); updateGeometry(); }
 QString MessageBanner::message() const { return m_message->text(); }
 void MessageBanner::setTone(FeedbackTone tone) { m_tone=tone; static_cast<feedbackPainting::ToneSymbol*>(m_symbol)->tone=tone; updateColors(); }
-void MessageBanner::setActionText(const QString& text) { m_action->setText(text); m_action->setVisible(!text.isEmpty()); updateGeometry(); }
+void MessageBanner::setActionText(const QString& text) { static_cast<feedbackPainting::ActionButton*>(m_action)->setActionText(text); updateGeometry(); }
 QString MessageBanner::actionText() const { return m_action->text(); }
 void MessageBanner::setDismissible(bool enabled) { m_dismissible=enabled; m_close->setVisible(enabled); updateGeometry(); }
 void MessageBanner::dismiss() { if(!m_dismissible||isHidden())return; hide(); emit dismissed(); }

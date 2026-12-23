@@ -117,7 +117,10 @@ private slots:
         const QString badgeText="很长的状态描述，用于检查省略与无障碍原文"; badge->setText(badgeText); QCOMPARE(badge->accessibleName(),badgeText); QCOMPARE(badge->toolTip(),badgeText);
         status->setCurrentIndex(0); QCOMPARE(badge->tone(),FeedbackTone::Success);
         auto* advanced=page.findChild<CollapsibleSection*>("CommonDemoAdvancedSection"); QVERIFY(advanced); advanced->setExpanded(false); advanced->setExpanded(true);
-        QCOMPARE(page.findChildren<QScrollArea*>().size(),1); // 页面共享一个外层滚动区
+        int pageScrolls=0;
+        for (auto* scroll:page.findChildren<QScrollArea*>())
+            if (scroll->window()==page.window()) ++pageScrolls;
+        QCOMPARE(pageScrolls,1); // 页面共享一个外层滚动区，消息浮层有自己的阅读区域。
         auto* manager=StyleManagerAdapter::instance(); const QString capture=qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
         for(const QString& theme:manager->themes()) {
             QVERIFY(manager->setCurrentTheme(theme)); QVERIFY(manager->updateTheme());

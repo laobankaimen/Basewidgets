@@ -8,6 +8,7 @@
 #include <basewidgets/Dialogs/ColorPicker.h>
 
 #include <basewidgets/Core/StyleManagerAdapter.h>
+#include <basewidgets/Containers/ResponsiveGridLayout.h>
 
 #include <QColor>
 #include <QPainterPath>
@@ -74,7 +75,6 @@ void ColorPickerWidget::setupUi(const QColor& initial)
     mainLayout->setContentsMargins(5, 5, 5, 5);
     mainLayout->setSpacing(10);
 
-    setFixedWidth(600); // Try a fixed width to ensure compactness
 
     // 1. Color Area (S-V)
     m_svArea = new ColorArea(this);
@@ -86,35 +86,36 @@ void ColorPickerWidget::setupUi(const QColor& initial)
 
     // 3. Mode & Inputs
     m_inputContainer = new QWidget(this);
-    auto* inputLayout = new QHBoxLayout(m_inputContainer);
+    auto* inputLayout = new QVBoxLayout(m_inputContainer);
+    auto* modeLayout = new QHBoxLayout;
+    inputLayout->addLayout(modeLayout);
     inputLayout->setContentsMargins(0, 0, 0, 0);
     inputLayout->setSpacing(8);
 
     m_modeCombo = new QComboBox(this);
     m_modeCombo->addItems({"RGB", "HEX"});
-    m_modeCombo->setFixedWidth(80);
-    inputLayout->addWidget(m_modeCombo);
+    m_modeCombo->setAccessibleName(tr("颜色输入格式"));
+    modeLayout->addWidget(m_modeCombo);
 
     // RGB Inputs - Fix stretch
     m_rgbWidget = new QWidget(this);
-    auto* rgbLayout = new QHBoxLayout(m_rgbWidget);
+    auto* rgbLayout = new ResponsiveGridLayout(m_rgbWidget,80,3);
     rgbLayout->setContentsMargins(0, 0, 0, 0);
     rgbLayout->setSpacing(5);
     
-    auto createSpin = [&](QSpinBox** sp) {
+    auto createSpin = [&](QSpinBox** sp,const QString& channel,const QString& name) {
         *sp = new QSpinBox(this);
         (*sp)->setRange(0, 255);
         (*sp)->setAlignment(Qt::AlignCenter);
         (*sp)->setProperty("hideButton", QVariant(true));
         (*sp)->setButtonSymbols(QAbstractSpinBox::NoButtons);
-        (*sp)->setFixedWidth(80);
+        (*sp)->setPrefix(channel+QStringLiteral(" "));
+        (*sp)->setAccessibleName(name);
         rgbLayout->addWidget(*sp);
     };
-    createSpin(&m_rSpin);
-    createSpin(&m_gSpin);
-    createSpin(&m_bSpin);
-
-    rgbLayout->addStretch(); 
+    createSpin(&m_rSpin,"R",tr("红色通道"));
+    createSpin(&m_gSpin,"G",tr("绿色通道"));
+    createSpin(&m_bSpin,"B",tr("蓝色通道"));
     
     inputLayout->addWidget(m_rgbWidget);
 
@@ -124,21 +125,20 @@ void ColorPickerWidget::setupUi(const QColor& initial)
     hexLayout->setContentsMargins(0, 0, 0, 0);
     m_hexEdit = new QLineEdit(this);
     m_hexEdit->setAlignment(Qt::AlignCenter);
-    m_hexEdit->setFixedWidth(100); // Constrain width
+    m_hexEdit->setAccessibleName(tr("十六进制颜色"));
     hexLayout->addWidget(m_hexEdit);
-    hexLayout->addStretch();
+
     
     inputLayout->addWidget(m_hexWidget);
     m_hexWidget->setVisible(false);
 
-    inputLayout->addStretch(); // Push everything to left, except "Pick" button
+    modeLayout->addStretch();
 
     // Screen Pick Button
     QPushButton* screenPickBtn = new QPushButton(this);
     //screenPickBtn->setIcon(QIcon::fromTheme("color-picker"));
     screenPickBtn->setText(tr("取色"));
-    screenPickBtn->setFixedWidth(60);
-    inputLayout->addWidget(screenPickBtn);
+    modeLayout->addWidget(screenPickBtn);
 
     mainLayout->addWidget(m_inputContainer);
 
@@ -150,6 +150,7 @@ void ColorPickerWidget::setupUi(const QColor& initial)
     
     auto* btnAdd = new QToolButton(this);
     btnAdd->setToolTip(tr("添加当前颜色"));
+    btnAdd->setAccessibleName(btnAdd->toolTip());
     btnAdd->setAutoRaise(true);
     // Make button larger and text larger
     btnAdd->setFixedSize(30, 30);
@@ -162,11 +163,11 @@ void ColorPickerWidget::setupUi(const QColor& initial)
     mainLayout->addLayout(recentLblRow);
 
     m_recentColorsWidget = new QWidget(this);
-    m_recentLayout = new QHBoxLayout(m_recentColorsWidget);
+    m_recentLayout = new ResponsiveGridLayout(m_recentColorsWidget,30,16);
     m_recentLayout->setContentsMargins(0, 0, 0, 0);
     m_recentLayout->setSpacing(4);
     // Align Center to center the color blocks
-    m_recentLayout->setAlignment(Qt::AlignCenter); 
+
     mainLayout->addWidget(m_recentColorsWidget);
 
     rebuildRecentColors();
@@ -399,7 +400,7 @@ void ColorPickerWidget::rebuildRecentColors()
         m_recentLayout->addWidget(btn);
     }
 
-    m_recentLayout->addStretch(); 
+
 }
 
 void ColorPickerWidget::createPresetColors(QWidget* parent, QVBoxLayout* layout)
@@ -414,13 +415,10 @@ void ColorPickerWidget::createPresetColors(QWidget* parent, QVBoxLayout* layout)
         QColor("#8BC34A"), QColor("#CDDC39"), QColor("#FFEB3B"), QColor("#FFC107"), QColor("#FF9800")
     };
     
-    QGridLayout* grid = new QGridLayout();
+    auto* grid = new ResponsiveGridLayout(nullptr,30,16);
     grid->setSpacing(6); // Increased spacing
     grid->setContentsMargins(0, 0, 0, 0);
-    grid->setAlignment(Qt::AlignLeft | Qt::AlignVCenter); // Ensure grid itself is aligned
     
-    int row = 0, col = 0;
-    int maxCols = 16; // 16 columns * (30+6) = ~576px, fits in 600px nicely
     int btnSize = 30;
 
     for (const QColor& c : presets) {
@@ -442,13 +440,7 @@ void ColorPickerWidget::createPresetColors(QWidget* parent, QVBoxLayout* layout)
              emit colorChanged(m_color);
         });
         
-        grid->addWidget(btn, row, col);
-        
-        col++;
-        if (col >= maxCols) {
-            col = 0;
-            row++;
-        }
+        grid->addWidget(btn);
     }
     
     layout->addLayout(grid);

@@ -9,11 +9,14 @@
 
 #include <QColor>
 #include <QHBoxLayout>
+#include <QVBoxLayout>
 #include <QIcon>
 #include <QLabel>
 #include <QPixmap>
 #include <QVariant>
 #include <QWidget>
+#include <QScrollArea>
+#include "DialogTextLabel_p.h"
 
 namespace basewidgets {
 
@@ -42,25 +45,46 @@ QPixmap makeBadgeIcon(const QString& shape)
 
 QWidget* createMessageBody(QWidget* parent, const QString& text, const QString& shape)
 {
-    auto* body = new QWidget(parent);
+    auto* body = new QWidget;
     body->setProperty("bwMsgContent", QVariant(true));
     body->setProperty("msgContent", QVariant(true));
 
-    auto* layout = new QHBoxLayout(body);
+    auto* centerLayout = new QVBoxLayout(body);
+    centerLayout->setContentsMargins(0, 0, 0, 0);
+    centerLayout->setSpacing(0);
+    centerLayout->addStretch();
+    auto* layout = new QHBoxLayout;
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(10);
 
     auto* iconLabel = new QLabel(body);
     iconLabel->setPixmap(makeBadgeIcon(shape));
 
-    auto* textLabel = new QLabel(text, body);
+    auto* textLabel = new DialogTextLabel(text, body);
     textLabel->setTextFormat(Qt::PlainText); // User messages are text, not implicit HTML.
     textLabel->setWordWrap(true);
     textLabel->setObjectName("DialogTextLabel");
+    textLabel->setAlignment(Qt::AlignLeading | Qt::AlignVCenter);
+    iconLabel->setObjectName("DialogMessageIcon");
 
-    layout->addWidget(iconLabel);
+    layout->addWidget(iconLabel,0,Qt::AlignTop);
     layout->addWidget(textLabel, 1);
-    return body;
+    centerLayout->addLayout(layout);
+    centerLayout->addStretch();
+
+    auto* scroll = new DialogPromptScrollArea(parent);
+    scroll->setProperty("bwMsgContent", QVariant(true));
+    scroll->setProperty("msgContent", QVariant(true));
+    scroll->setObjectName("DialogMessageScroll");
+    scroll->setFocusPolicy(Qt::StrongFocus);
+    scroll->setAccessibleName(text);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(body);
+    scroll->setMinimumHeight(32);
+    scroll->setMaximumHeight(320);
+    return scroll;
 }
 
 } // namespace

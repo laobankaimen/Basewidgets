@@ -3,13 +3,51 @@
 #include <basewidgets/Views/ListView.h>
 #include <QAbstractItemView>
 #include <QAbstractProxyModel>
+#include <QSortFilterProxyModel>
 #include <QApplication>
 #include <QCompleter>
 #include <QEvent>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QTimer>
 
 namespace basewidgets {
+
+namespace {
+class SelectableOptions final : public QSortFilterProxyModel {
+public:
+    using QSortFilterProxyModel::QSortFilterProxyModel;
+    int column=0;
+    void setOptionColumn(int value) { column=value; invalidateFilter(); }
+protected:
+    bool filterAcceptsRow(int row,const QModelIndex& parent) const override
+    {
+        const auto flags=sourceModel()->index(row,column,parent).flags();
+        return (flags&Qt::ItemIsEnabled) && (flags&Qt::ItemIsSelectable);
+    }
+};
+}
+
+class SearchCompletion final : public QCompleter {
+public:
+    explicit SearchCompletion(SearchableComboBox* owner) : QCompleter(owner), combo(owner) {}
+protected:
+    bool eventFilter(QObject* watched,QEvent* event) override
+    {
+        if (event->type()==QEvent::KeyPress) {
+            auto* key=static_cast<QKeyEvent*>(event);
+            if (key->key()==Qt::Key_Return || key->key()==Qt::Key_Enter) {
+                combo->commitTypedText(true); return true;
+            }
+            if (key->key()==Qt::Key_Escape) {
+                popup()->hide(); combo->restoreSelection(); return true;
+            }
+        }
+        return QCompleter::eventFilter(watched,event);
+    }
+private:
+    SearchableComboBox* combo;
+};
 
 SearchableComboBox::SearchableComboBox(QWidget* parent) : ComboBox(parent)
 {
@@ -38,7 +76,8 @@ void SearchableComboBox::ensureCompleter()
         }
     }
     if (!m_completer) {
-        m_completer = new QCompleter(this);
+        m_completer = new SearchCompletion(this);
+        m_selectableModel = new SelectableOptions(this);
         m_completer->setWidget(m_edit);
         m_edit->setCompleter(m_completer);
         m_completer->setCompletionMode(QCompleter::PopupCompletion);
@@ -47,13 +86,21 @@ void SearchableComboBox::ensureCompleter()
         popup->setObjectName("SearchableComboBoxPopup");
         popup->setEditTriggers(QAbstractItemView::NoEditTriggers);
         popup->setUniformItemSizes(true);
+        popup->installEventFilter(this);
         m_completer->setPopup(popup);
+        popup->installEventFilter(this);
         // 候选索引属于补全代理，必须映射到 combo 的模型，不能按文字查找重名项。
         connect(m_completer, QOverload<const QModelIndex&>::of(&QCompleter::activated), this,
                 [this](const QModelIndex& index) {
-                    activateIndex(completionSourceIndex(index));
+                    const auto source = completionSourceIndex(index);
+                    if (!isSelectable(source)) {
+                        restoreSelection();
+                        return;
+                    }
+                    activateIndex(source);
                 });
     }
+    m_edit->installEventFilter(this); // Intercept commit before the completer and combo default paths.
     syncCompleterModel();
     if (!m_editingConnected && m_edit) {
         connect(m_edit, &QLineEdit::editingFinished, this, [this] { commitTypedText(false); });
@@ -77,7 +124,9 @@ void SearchableComboBox::setEditable(bool editable)
 void SearchableComboBox::syncCompleterModel()
 {
     if (!m_completer) return;
-    if (m_completer->model() != model()) m_completer->setModel(model());
+    if (m_selectableModel->sourceModel()!=model()) m_selectableModel->setSourceModel(model());
+    static_cast<SelectableOptions*>(m_selectableModel)->setOptionColumn(modelColumn());
+    if (m_completer->model()!=m_selectableModel) m_completer->setModel(m_selectableModel);
     m_completer->setCompletionColumn(modelColumn());
     m_completer->setCaseSensitivity(m_caseSensitive ? Qt::CaseSensitive : Qt::CaseInsensitive);
     m_completer->setFilterMode(m_filterMode == FilterMode::Contains ? Qt::MatchContains : Qt::MatchStartsWith);
@@ -181,6 +230,8 @@ void SearchableComboBox::activateIndex(const QModelIndex& index)
     if (m_completer->popup()) m_completer->popup()->hide();
     setCurrentIndex(row);
     if (!guard) return;
+    if (currentText()!=text) setEditText(text);
+    if (!guard) return;
     emit activated(row);
     if (guard) emit activated(text);
 #if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
@@ -209,13 +260,19 @@ void SearchableComboBox::commitTypedText(bool force)
     const auto current = model()->index(currentIndex(), modelColumn(), rootModelIndex());
     if (!selected.isValid() && isSelectable(current)
         && QString::compare(typed, itemText(currentIndex()), sensitivity) == 0) selected = current;
-    for (int pass = 0; pass < 2 && !selected.isValid(); ++pass) {
-        for (int row = 0; row < count(); ++row) {
-            const auto candidate = model()->index(row, modelColumn(), rootModelIndex());
-            const bool matches = pass == 0 ? QString::compare(itemText(row), typed, sensitivity) == 0
-                : !typed.isEmpty() && itemText(row).startsWith(typed, sensitivity);
-            if (matches && isSelectable(candidate)) { selected = candidate; break; }
+    for (int pass=0; pass<2 && !selected.isValid(); ++pass) {
+        QModelIndex match;
+        bool ambiguous=false;
+        for (int row=0; row<count(); ++row) {
+            const auto candidate=model()->index(row,modelColumn(),rootModelIndex());
+            const bool matches=pass==0 ? QString::compare(itemText(row),typed,sensitivity)==0
+                : !typed.isEmpty() && itemText(row).startsWith(typed,sensitivity);
+            if (!matches || !isSelectable(candidate)) continue;
+            if (match.isValid()) { ambiguous=true; break; }
+            match=candidate;
         }
+        if (ambiguous) break;
+        selected=match;
     }
     if (m_completer->popup()) m_completer->popup()->hide();
     if (selected.isValid()) {
@@ -224,21 +281,41 @@ void SearchableComboBox::commitTypedText(bool force)
     } else if (m_restoreOnInvalid) {
         const QPointer<SearchableComboBox> guard(this);
         restoreSelection();
-        if (guard && !typed.isEmpty() && typed != currentText()) emit inputRejected(typed);
+        if (guard && typed != currentText()) emit inputRejected(typed);
     }
 }
 
 void SearchableComboBox::restoreSelection()
 {
     // currentIndex 始终是最后一次提交的选项；编辑框输入不会改变它。
-    if (currentIndex() >= 0 && currentIndex() < count()) setCurrentIndex(currentIndex());
+    if (currentIndex() >= 0 && currentIndex() < count()) setEditText(itemText(currentIndex()));
     else clearEditText();
 }
 
 bool SearchableComboBox::eventFilter(QObject* watched, QEvent* event)
 {
+    if (m_completer && watched == m_completer->popup() && event->type() == QEvent::KeyPress) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        if (key->key() == Qt::Key_Tab || key->key()==Qt::Key_Backtab) {
+            commitTypedText(false);
+            m_completer->popup()->hide();
+            return false;
+        }
+        if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
+            commitTypedText(true);
+            return true;
+        }
+        if (key->key() == Qt::Key_Escape) {
+            restoreSelection();
+            m_completer->popup()->hide();
+            return true;
+        }
+    }
     if (watched == m_edit) {
         switch (event->type()) {
+        case QEvent::FocusOut:
+            QTimer::singleShot(0,this,[this] { commitTypedText(false); });
+            break;
         case QEvent::FocusIn:
             ensureCompleter();
             break;
@@ -248,6 +325,9 @@ bool SearchableComboBox::eventFilter(QObject* watched, QEvent* event)
                 if (m_completer && m_completer->popup()) m_completer->popup()->hide();
                 restoreSelection();
                 return true;
+            }
+            if (key->key()==Qt::Key_Tab || key->key()==Qt::Key_Backtab) {
+                if (m_completer->popup()) m_completer->popup()->hide();
             }
             if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
                 commitTypedText(true);

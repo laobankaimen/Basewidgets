@@ -8,6 +8,7 @@
 #include "TableRowChecks_p.h"
 
 #include <QScrollBar>
+#include <QEvent>
 #include <QStyle>
 #include <basewidgets/Inputs/Label.h>
 #include <basewidgets/Inputs/LineEdit.h>
@@ -116,7 +117,8 @@ QAbstractItemModel* AdvancedTable::sourceModel() const
 void AdvancedTable::rebuildColumnUi()
 {
     m_columnsMenu->clear();
-    const int oldColumn=m_sortFilter->filterKeyColumn();
+    const int oldColumn=qMax(-1,m_columnCombo->currentIndex()-1);
+    const int appliedColumn=m_sortFilter->filterKeyColumn();
     const auto headers=currentHeaderLabels();
     for (int c=0;c<headers.size();++c) {
         auto* action=m_columnsMenu->addAction(headers[c]);
@@ -127,13 +129,13 @@ void AdvancedTable::rebuildColumnUi()
     m_columnCombo->clear(); m_columnCombo->addItem(tr("全部列")); m_columnCombo->addItems(headers);
     const int column=oldColumn>=headers.size() ? -1 : oldColumn;
     m_columnCombo->setCurrentIndex(column+1);
-    m_sortFilter->setFilterKeyColumn(column);
+    if (appliedColumn>=headers.size())m_sortFilter->setFilterKeyColumn(-1);
 }
 
 void AdvancedTable::updatePageInfo()
 {
     const bool paginated=m_paged->paginationEnabled();
-    m_exportBtn->setEnabled(m_source && m_source->columnCount()>0);
+    updateFilterStatus();
     // 只有多页时才显示“x/y 页”；空结果或单页保留简洁的总条数摘要。
     const bool multiPage = paginated && m_paged->pageCount() > 1;
     const QString summary = multiPage
@@ -153,17 +155,52 @@ void AdvancedTable::updatePageInfo()
     m_pagination->setSummaryToolTip(tooltip);
 }
 
+void AdvancedTable::updateFilterStatus()
+{
+    QString status;
+    if (m_filterPending) status=tr("筛选等待应用，按回车立即应用。表格仍显示上次筛选结果。");
+    else if (!m_filterError.isEmpty()) status=tr("筛选无效：%1。表格仍显示上次筛选结果。").arg(m_filterError);
+    else if (!m_source || m_source->rowCount()==0) status=tr("暂无数据");
+    else if (m_sortFilter->rowCount()==0) status=tr("无匹配记录");
+    m_filterStatus->setText(status);
+    m_filterStatus->setVisible(!status.isEmpty());
+    m_filterEdit->setAccessibleDescription(status);
+    m_filterEdit->setToolTip(status);
+    m_exportBtn->setEnabled(!m_filterPending && m_filterError.isEmpty() && m_source && m_source->columnCount()>0);
+}
+
+void AdvancedTable::changeEvent(QEvent* event)
+{
+    StyledWidget::changeEvent(event);
+    if (event->type()!=QEvent::LanguageChange || !m_filterStatus) return;
+    m_filterLabel->setText(tr("过滤："));
+    m_filterEdit->setPlaceholderText(tr("输入关键字，支持任意列匹配"));
+    m_filterEdit->setAccessibleName(tr("过滤"));
+    m_columnLabel->setText(tr("列："));
+    m_columnCombo->setAccessibleName(tr("过滤列"));
+    m_columnsBtn->setText(tr("列可见性"));
+    m_exportBtn->setText(tr("导出CSV"));
+    // Column visibility states follow the source and view when labels change.
+    rebuildColumnUi();
+    updatePageInfo();
+}
+
 void AdvancedTable::applyFilter()
 {
+    m_filterTimer->stop();
+    m_filterPending=true;
     auto options=m_filterRe.patternOptions();
     options.setFlag(QRegularExpression::CaseInsensitiveOption,m_filterCs==Qt::CaseInsensitive);
     const QString text=m_filterEdit->text();
     const QRegularExpression candidate(m_filterMode==FilterMode::RegularExpression?text:QRegularExpression::escape(text),options);
     if (!candidate.isValid()) {
-        m_filterEdit->setToolTip(candidate.errorString()); emit filterRejected(candidate.errorString()); return;
+        m_filterPending=false; m_filterError=candidate.errorString(); updateFilterStatus(); emit filterRejected(candidate.errorString()); return;
     }
-    m_filterRe=candidate; m_filterEdit->setToolTip(QString());
+    m_filterRe=candidate; m_filterError.clear();
+    m_sortFilter->setFilterKeyColumn(qMax(-1,m_columnCombo->currentIndex()-1));
     static_cast<TableFilterProxy*>(m_sortFilter)->setExpression(candidate);
+    m_filterPending=m_filterTimer->isActive();
+    updateFilterStatus();
     emit filterChanged(text,m_sortFilter->filterKeyColumn());
 }
 
@@ -173,7 +210,7 @@ QStringList AdvancedTable::currentHeaderLabels() const
     if (!m_source) return headers;
     for (int c = 0; c < m_source->columnCount(); ++c) {
         QString h = m_source->headerData(c, Qt::Horizontal, Qt::DisplayRole).toString();
-        if (h.isEmpty()) h = QString("列%1").arg(c + 1);
+        if (h.isEmpty()) h = tr("列%1").arg(c + 1);
         headers << h;
     }
     return headers;
@@ -213,11 +250,11 @@ void AdvancedTable::setFilterText(const QString& text)
 void AdvancedTable::setFilterColumn(int column)
 {
     if (column < -1 || (column >= 0 && (!m_source || column >= m_source->columnCount()))) return;
-    m_sortFilter->setFilterKeyColumn(column);
-    // 同步下拉
+    // 筛选表达式和筛选列一同应用；非法输入不会改变生效范围。
     int comboIndex = column + 1; // -1 => 0
     if (comboIndex >= 0 && comboIndex < m_columnCombo->count()) {
-        m_columnCombo->setCurrentIndex(comboIndex);
+        if (m_columnCombo->currentIndex()!=comboIndex)m_columnCombo->setCurrentIndex(comboIndex);
+        else if (m_filterPending || !m_filterError.isEmpty())applyFilter();
     }
 }
 
@@ -255,11 +292,12 @@ Qt::CaseSensitivity AdvancedTable::filterCaseSensitivity() const
 void AdvancedTable::setFilterRegExp(const QRegExp& exp)
 {
     // Keep Qt 5's QRegExp dialect (including wildcard/fixed-string modes) at this legacy entry point.
-    if(!exp.isValid()) { emit filterRejected(exp.errorString()); return; }
+    if(!exp.isValid()) { m_filterTimer->stop(); m_filterPending=false; m_filterError=exp.errorString(); updateFilterStatus(); emit filterRejected(m_filterError); return; }
     m_filterMode=exp.patternSyntax()==QRegExp::FixedString?FilterMode::Literal:FilterMode::RegularExpression;
     m_filterCs=exp.caseSensitivity(); m_filterTimer->stop();
     { const QSignalBlocker block(m_filterEdit); m_filterEdit->setText(exp.pattern()); }
-    m_filterEdit->setToolTip(QString());
+    m_filterPending=true; m_filterError.clear();
+    m_sortFilter->setFilterKeyColumn(qMax(-1,m_columnCombo->currentIndex()-1));
     static_cast<TableFilterProxy*>(m_sortFilter)->useLegacyFilter();
     m_sortFilter->setFilterRegExp(exp);
     QString pattern=exp.pattern();
@@ -277,6 +315,8 @@ void AdvancedTable::setFilterRegExp(const QRegExp& exp)
 #endif
     }
     m_filterRe=QRegularExpression(pattern,m_filterCs==Qt::CaseInsensitive?QRegularExpression::CaseInsensitiveOption:QRegularExpression::NoPatternOption);
+    m_filterPending=m_filterTimer->isActive();
+    updateFilterStatus();
     emit filterChanged(exp.pattern(),m_sortFilter->filterKeyColumn());
 }
 #endif
@@ -295,13 +335,16 @@ AdvancedTable::FilterMode AdvancedTable::filterMode() const
 
 void AdvancedTable::setFilterRegularExpression(const QRegularExpression& re)
 {
-    if (!re.isValid()) { emit filterRejected(re.errorString()); return; }
+    if (!re.isValid()) { m_filterTimer->stop(); m_filterPending=false; m_filterError=re.errorString(); updateFilterStatus(); emit filterRejected(m_filterError); return; }
     m_filterMode = FilterMode::RegularExpression; m_filterRe = re;
     m_filterCs=re.patternOptions().testFlag(QRegularExpression::CaseInsensitiveOption)?Qt::CaseInsensitive:Qt::CaseSensitive;
     m_filterTimer->stop();
     { const QSignalBlocker block(m_filterEdit); m_filterEdit->setText(re.pattern()); }
-    m_filterEdit->setToolTip(QString());
+    m_filterPending=true; m_filterError.clear();
+    m_sortFilter->setFilterKeyColumn(qMax(-1,m_columnCombo->currentIndex()-1));
     static_cast<TableFilterProxy*>(m_sortFilter)->setExpression(re);
+    m_filterPending=m_filterTimer->isActive();
+    updateFilterStatus();
     emit filterChanged(re.pattern(),m_sortFilter->filterKeyColumn());
 }
 
@@ -326,6 +369,10 @@ AdvancedTable::PaginationConfig AdvancedTable::paginationConfig() const
 
 bool AdvancedTable::exportCsv(const CsvExportOptions& options, QString* error) const
 {
+    if (m_filterPending || !m_filterError.isEmpty()) {
+        if (error) *error=tr("请先应用有效筛选");
+        return false;
+    }
     if (options.filePath.isEmpty()) {
         if (error) *error = tr("文件路径为空");
         return false;

@@ -7,6 +7,9 @@ class QListView;
 class QSortFilterProxyModel;
 class QStackedWidget;
 class QPlainTextEdit;
+class QEvent;
+class QKeyEvent;
+class QAction;
 namespace basewidgets {
 class CheckBox;
 class PushButton;
@@ -31,6 +34,11 @@ public slots:
 signals:
     void messageActivated(const QString& id);
     void actionRequested(const QString& id); ///< 仅通知业务，不隐式跳转/执行/删除消息。
+    void closeRequested();
+protected:
+    void changeEvent(QEvent* event) override;
+    void keyPressEvent(QKeyEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
 private:
     void refresh();
     NotificationModel* m_owned=nullptr;
@@ -43,6 +51,11 @@ private:
     QPlainTextEdit* m_body=nullptr;
     CheckBox* m_unread=nullptr;
     PushButton *m_markAll=nullptr,*m_clear=nullptr,*m_action=nullptr;
+    QAction* m_clearAllAction=nullptr;
     QString m_current;
+    QString m_returnMessageId;
+    int m_returnRow=-1;
+    int m_returnScroll=0;
+    bool m_customTitle=false;
 };
 }

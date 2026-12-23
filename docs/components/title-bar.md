@@ -124,7 +124,7 @@ accountMenu->addAction("个人信息");
 bar->userButton()->setMenu(accountMenu);
 ```
 
-搜索在宽窗口显示输入框，窄窗口变为图标，点击或快捷键打开输入浮层。两处文本通过 `setSearchText/searchText` 与同一对信号同步；Enter 提交，浮层 Escape 关闭。禁用搜索或切换为 SecondaryWindow/Dialog profile 后搜索快捷键也禁用。浮层按当前窗口屏幕工作区限制位置；Wayland 的最终全局位置仍由合成器决定。
+搜索在宽窗口显示输入框，窄窗口变为图标，点击或快捷键打开输入浮层。两处文本通过 `setSearchText/searchText` 与同一对信号同步；正在编辑的输入框保留光标与撤销记录，内联与浮层切换时迁移当前选区和焦点。Enter 提交一次，浮层 Escape 关闭并聚焦当前可见入口。折入“更多”的通知、设置、用户和搜索入口实时同步原按钮启用状态，禁用期间不能触发。禁用搜索或切换为 SecondaryWindow/Dialog profile 后搜索快捷键也禁用。浮层按当前窗口屏幕工作区限制位置；Wayland 的最终全局位置仍由合成器决定。
 
 `searchEdit()` 返回内嵌输入框，可设置 completer 等。注意窄屏浮层拥有独立输入框：文本通过公共 API 同步，但给内嵌框设置的自定义 completer/validator 不会自动复制到浮层。需要统一业务验证时在 `searchSubmitted` 中处理。
 

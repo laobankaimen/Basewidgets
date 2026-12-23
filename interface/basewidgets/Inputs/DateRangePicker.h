@@ -12,6 +12,7 @@
 #include <QTimeZone>
 
 class QGridLayout;
+class QLabel;
 
 namespace basewidgets {
 
@@ -35,7 +36,7 @@ public:
     void setPresetRangesEnabled(bool enabled);
     bool presetRangesEnabled() const { return m_presetsEnabled; }
 
-    // Interpret the displayed dates/times as wall-clock values in this zone.
+    // 保持显示的墙钟时间；时区无效或当地时间不存在时拒绝更新。
     void setTimeZone(const QTimeZone& zone);
     QTimeZone timeZone() const { return m_zone; }
 
@@ -59,13 +60,20 @@ signals:
 
 protected:
     void applyStylesheet();
+    void changeEvent(QEvent* event) override;
 
 private:
     void attachToManager();
     void rebuildPresets();
     void notifyRangeChanged(bool startEdited);
-    void applyPreset(const QString& presetKey);
+    void applyPreset(int presetKey);
     void updateTimeZoneCombo(const QStringList& ids);
+    QPair<QDateTime,QDateTime> rangeInZone(const QTimeZone& zone) const;
+    void rememberRange(int preset);
+    void restoreEditors();
+    void syncZoneCombo();
+    void setRangeError(bool error);
+    void updateAccessibleNames();
 
 private slots:
     void onStylesheetChanged();
@@ -79,6 +87,11 @@ private:
     ComboBox* m_presets = nullptr;
     ComboBox* m_zoneCombo = nullptr;
     QGridLayout* m_layout = nullptr;
+    QLabel* m_error = nullptr;
+    QStringList m_zoneIds;
+    QDate m_validStartDate, m_validEndDate;
+    QTime m_validStartTime, m_validEndTime;
+    int m_validPreset = 0;
     bool m_presetsEnabled = true;
     QTimeZone m_zone = QTimeZone::systemTimeZone();
     bool m_includeTime = false;

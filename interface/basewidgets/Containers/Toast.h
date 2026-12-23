@@ -46,7 +46,7 @@ public:
     void setDismissOnAction(bool enabled);
     bool dismissesOnAction() const { return m_dismissOnAction; }
 
-    /** 显示在宿主底部并开始计时；重复调用只刷新文字与计时。 */
+    /** 显示在宿主底部并开始计时；重复调用刷新文字、计时和显示顺序。 */
     void showMessage(const QString& text, FeedbackTone tone = FeedbackTone::Info, int durationMs = 3000);
 
 public slots:
@@ -90,7 +90,7 @@ private:
     int m_durationMs = 3000;
     bool m_dismissible = true;
     bool m_dismissOnAction = true;
-    static int s_order;
+    static quint64 s_order;
 };
 
 } // namespace basewidgets

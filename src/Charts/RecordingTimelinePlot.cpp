@@ -1,6 +1,8 @@
 #include <basewidgets/Charts/RecordingTimelinePlot.h>
 #include <basewidgets/Core/ThemeTokens.h>
 #include <QSet>
+#include <QHelpEvent>
+#include <QToolTip>
 #include <cmath>
 namespace basewidgets {
 RecordingTimelinePlot::RecordingTimelinePlot(QWidget* parent) : StyledPlot(parent)
@@ -11,11 +13,11 @@ RecordingTimelinePlot::RecordingTimelinePlot(QWidget* parent) : StyledPlot(paren
     connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,this,&RecordingTimelinePlot::colorItems);
     captureResetView();
     connect(this,&StyledPlot::coordinateClicked,this,[this](double x,double y,Qt::KeyboardModifiers) {
-        for(int i=m_records.size()-1;i>=0;--i) {
-            const int row=m_channels.indexOf(m_records[i].channel)+1;
-            if(x>=m_records[i].startSeconds && x<=m_records[i].endSeconds && std::abs(y-row)<=.32) {
-                selectRecord(m_records[i].id); emit recordSelected(m_records[i].id); return;
-            }
+        const int index=hitRecord(x,y);
+        if(index>=0) {
+            const QString id=m_records[index].id;
+            selectRecord(id);
+            emit recordSelected(id);
         }
     });
 }
@@ -34,7 +36,9 @@ bool RecordingTimelinePlot::setRecords(const QVector<RecordingInterval>& records
     }
     for(auto* item:m_rectangles) removeItem(item);
     for(auto* item:m_labels) removeItem(item);
-    m_labels.clear(); m_rectangles.clear(); m_records=records; m_channels=channels; if(!ids.contains(m_selected)) { m_selected.clear(); setToolTip(QString()); }
+    m_labels.clear(); m_rectangles.clear(); m_records=records; m_channels=channels;
+    if(!ids.contains(m_selected)) m_selected.clear();
+    refreshSelectionDescription();
     auto ticker=QSharedPointer<QCPAxisTickerText>(new QCPAxisTickerText);
     for(int i=0;i<channels.size();++i) ticker->addTick(i+1,channels[i]);
     yAxis->setTicker(ticker); yAxis->setRange(.5,std::max(1,channels.size())+.5);
@@ -60,9 +64,55 @@ bool RecordingTimelinePlot::selectRecord(const QString& id)
 {
     bool found=id.isEmpty(); for(const auto& record:m_records) if(record.id==id) found=true;
     if(!found) return false;
-    m_selected=id; if(id.isEmpty()) setToolTip(QString()); colorItems();
-    for(const auto& record:m_records) if(record.id==id) setToolTip(QString("%1\n%2\n%3 s").arg(record.label,record.channel).arg(record.endSeconds-record.startSeconds,0,'f',3));
+    m_selected=id;
+    refreshSelectionDescription();
+    colorItems();
     replot(); return true;
+}
+int RecordingTimelinePlot::hitRecord(double x,double y) const
+{
+    for(int i=m_records.size()-1;i>=0;--i) {
+        const auto& record=m_records[i];
+        const int row=m_channels.indexOf(record.channel)+1;
+        if(x>=record.startSeconds && x<=record.endSeconds && std::abs(y-row)<=.32) return i;
+    }
+    return -1;
+}
+QString RecordingTimelinePlot::description(const RecordingInterval& record) const
+{
+    return QStringLiteral("%1\n%2\n%3 s")
+        .arg(record.label.isEmpty()?record.id:record.label,record.channel)
+        .arg(record.endSeconds-record.startSeconds,0,'f',3);
+}
+void RecordingTimelinePlot::refreshSelectionDescription()
+{
+    QString text;
+    for(const auto& record:m_records) if(record.id==m_selected) {
+        text=description(record);
+        break;
+    }
+    setAccessibleDescription(text);
+    // Also expose the selected snapshot through the QWidget property to clients.
+    // Hover tooltips use the record under the pointer independently.
+    setToolTip(text);
+    QToolTip::hideText();
+}
+bool RecordingTimelinePlot::event(QEvent* event)
+{
+    if(event->type()==QEvent::ToolTip) {
+        auto* help=static_cast<QHelpEvent*>(event);
+        const QPoint pixel=help->pos();
+        const int index=axisRect()->rect().contains(pixel)
+            ? hitRecord(xAxis->pixelToCoord(pixel.x()),yAxis->pixelToCoord(pixel.y())) : -1;
+        if(index>=0)
+            QToolTip::showText(help->globalPos(),description(m_records[index]).toHtmlEscaped().replace("\n","<br>"),this);
+        else {
+            QToolTip::hideText();
+            event->ignore();
+        }
+        return true;
+    }
+    return StyledPlot::event(event);
 }
 void RecordingTimelinePlot::colorItems()
 {
@@ -82,6 +132,7 @@ void RecordingTimelinePlot::layoutLabels()
         const double left=std::max(record.startSeconds,xAxis->range().lower),right=std::min(record.endSeconds,xAxis->range().upper);
         const double pixels=right>left ? std::abs(xAxis->coordToPixel(right)-xAxis->coordToPixel(left)) : 0;
         const double rowHeight=std::abs(yAxis->coordToPixel(row+.32)-yAxis->coordToPixel(row-.32));
+        m_labels[i]->setFont(font());
         const QFontMetrics metrics(m_labels[i]->font());
         m_labels[i]->setVisible(pixels>40 && rowHeight>metrics.height()+3);
         m_labels[i]->position->setCoords((left+right)/2,row);

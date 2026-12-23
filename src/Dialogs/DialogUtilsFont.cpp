@@ -113,7 +113,10 @@ QFont DialogUtils::pickFont(QWidget* parent, const QFont& initial, bool* okOut, 
 
     const bool ok = (dlg.exec() == QDialog::Accepted);
     if (okOut) *okOut = ok;
-    return ok ? fd->selectedFont() : QFont();
+    // The embedded dialog has no native button box. `selectedFont()` is only
+    // updated by QFontDialog's own accept path, while the preview and
+    // `currentFont()` already reflect changes made by the user.
+    return ok ? fd->currentFont() : QFont();
 }
 
 } // namespace basewidgets

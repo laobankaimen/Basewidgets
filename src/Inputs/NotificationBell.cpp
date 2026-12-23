@@ -3,6 +3,7 @@
 #include <basewidgets/Core/ThemeTokens.h>
 #include <basewidgets/Core/StyleManagerAdapter.h>
 #include <QPainter>
+#include <QEvent>
 #include "../Core/ColorUtils_p.h"
 namespace basewidgets {
 NotificationBell::NotificationBell(QWidget* parent) : ToolButton(parent)
@@ -32,6 +33,15 @@ void NotificationBell::setUnreadCount(int count)
 {
     count=qMax(0,count); if(m_unread==count)return; m_unread=count;
     setToolTip(count?tr("消息：%1 条未读").arg(count):tr("消息：暂无未读")); setAccessibleName(toolTip()); update(); emit unreadCountChanged(count);
+}
+void NotificationBell::changeEvent(QEvent* event)
+{
+    ToolButton::changeEvent(event);
+    if (event->type()==QEvent::LanguageChange) {
+        const QString label=m_unread?tr("消息：%1 条未读").arg(m_unread):tr("消息：暂无未读");
+        setToolTip(label);
+        setAccessibleName(label);
+    }
 }
 void NotificationBell::setDotOnly(bool enabled) { m_dotOnly=enabled; update(); }
 QSize NotificationBell::sizeHint() const { const int side=qMax(36,fontMetrics().height()+14); return QSize(side,side); }

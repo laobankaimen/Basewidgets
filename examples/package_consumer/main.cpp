@@ -7,6 +7,10 @@
 #include <basewidgets/Inputs/PushButton.h>
 #include <basewidgets/Inputs/RangeSlider.h>
 #include <basewidgets/Inputs/SearchableComboBox.h>
+#include <basewidgets/Inputs/MultiSelectComboBox.h>
+#include <basewidgets/Views/TreeTable.h>
+#include <QStandardItemModel>
+#include <QAbstractProxyModel>
 #include <basewidgets/Dialogs/LoginDialog.h>
 #include <basewidgets/Containers/Toast.h>
 
@@ -30,6 +34,16 @@ int main(int argc, char* argv[])
         basewidgets::SearchableComboBox combo;
         combo.addItem(QStringLiteral("Station"), 42);
         if (combo.currentData().toInt() != 42) return 3;
+        basewidgets::MultiSelectComboBox multiple;
+        multiple.setOptions({QStringLiteral("Station A"),QStringLiteral("Station B")});
+        multiple.setSelectedOptions({QStringLiteral("Station B")});
+        if (multiple.selectedOptions()!=QStringList{QStringLiteral("Station B")}) return 7;
+        QStandardItemModel records;
+        auto* group=new QStandardItem(QStringLiteral("Group"));
+        records.appendRow(group); group->appendRow(new QStandardItem(QStringLiteral("5")));
+        basewidgets::TreeTable tree; tree.setModel(&records); tree.setColumnAggregation(0,basewidgets::TreeTable::Sum);
+        auto* proxy=qobject_cast<QAbstractProxyModel*>(tree.model());
+        if (!proxy || tree.sourceModel()!=&records || group->rowCount()!=1 || proxy->rowCount(proxy->mapFromSource(group->index()))!=2) return 8;
         basewidgets::LoginDialog login;
         int refreshes = 0;
         QObject::connect(&login, &basewidgets::LoginDialog::captchaRefreshRequested, &login, [&] { ++refreshes; });

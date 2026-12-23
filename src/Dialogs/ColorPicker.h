@@ -24,6 +24,7 @@ namespace basewidgets {
 
 class ColorArea;
 class HueSlider;
+class ResponsiveGridLayout;
 
 class ColorPickerWidget : public QWidget
 {
@@ -61,7 +62,7 @@ private:
     
     // Recent & Preset
     QWidget* m_recentColorsWidget = nullptr;
-    QHBoxLayout* m_recentLayout = nullptr;
+    ResponsiveGridLayout* m_recentLayout = nullptr;
     QButtonGroup* m_colorGroup = nullptr;
     
     // Internal state

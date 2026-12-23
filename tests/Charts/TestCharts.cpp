@@ -1,3 +1,5 @@
+#include <QHelpEvent>
+#include <QToolTip>
 #include "../support/TestSupport.h"
 
 class ChartsTests : public QObject {
@@ -139,6 +141,112 @@ private slots:
         QCOMPARE(selected.count(),1); QCOMPARE(selected.first().first().toString(),QString("a"));
         plot.setUtcTimeAxis(true); QVERIFY(plot.xAxis->label().contains("UTC"));
         QVERIFY(plot.setRecords({})); QCOMPARE(plot.itemCount(),0); QVERIFY(plot.selectedRecordId().isEmpty());
+    }
+    void recordingTimelineRefreshesSelectedSnapshotAndHover()
+    {
+        RecordingTimelinePlot plot;
+        QVERIFY(plot.setRecords({{"x","A","Old",0,3}}));
+        QVERIFY(plot.selectRecord("x"));
+        QSignalSpy selected(&plot,&RecordingTimelinePlot::recordSelected);
+        QVERIFY(plot.setRecords({{"x","B","New",0,6},{"y","B","",2,4}}));
+        QCOMPARE(plot.selectedRecordId(),QString("x"));
+        QVERIFY(plot.toolTip().contains("New\nB\n6.000"));
+        QCOMPARE(plot.accessibleDescription(),plot.toolTip());
+        QCOMPARE(selected.count(),0);
+        plot.resize(660,300); plot.show(); plot.replot(QCustomPlot::rpImmediateRefresh);
+        const auto point=[&](double x,double y) {
+            return QPoint(qRound(plot.xAxis->coordToPixel(x)),qRound(plot.yAxis->coordToPixel(y)));
+        };
+        const QPoint overlap=point(3,1);
+        QHelpEvent hover(QEvent::ToolTip,overlap,plot.mapToGlobal(overlap));
+        QApplication::sendEvent(&plot,&hover);
+        QVERIFY(QToolTip::text().contains("y"));
+        QTest::mouseClick(&plot,Qt::LeftButton,Qt::NoModifier,overlap);
+        QCOMPARE(selected.count(),1);
+        QCOMPARE(selected.first().first().toString(),QString("y"));
+        QVERIFY(plot.setRecords({{"x","B","New",0,6}}));
+        QVERIFY(plot.selectedRecordId().isEmpty());
+        QVERIFY(plot.accessibleDescription().isEmpty());
+        QCOMPARE(selected.count(),1);
+        QToolTip::hideText();
+    }
+    void livePlotsOnlyPauseForEffectiveNavigation()
+    {
+        RateHistoryPlot rate;
+        QVERIFY(rate.configure(16,10,"MiB/s",2)); rate.addSeries("rx");
+        QVERIFY(rate.appendValues(10,{1})); QVERIFY(rate.appendValues(11,{2}));
+        AcousticWaveformPlot wave; QVERIFY(wave.configure(4,32));
+        QCOMPARE(wave.addChannel("wave"),0); QVERIFY(wave.appendSamples(0,10,{1,2,3,4}));
+        BearingHistoryPlot heatmap; QVERIFY(heatmap.configure(-90,90,3,4,1));
+        QVERIFY(heatmap.appendFrame(10,{-50,-20,-5})); QVERIFY(heatmap.appendFrame(11,{-50,-20,-5}));
+        for(auto* plot:{static_cast<StyledPlot*>(&rate),static_cast<StyledPlot*>(&wave),static_cast<StyledPlot*>(&heatmap)}) {
+            plot->resize(680,360); plot->show(); plot->activateWindow(); plot->setFocus();
+            plot->replot(QCustomPlot::rpImmediateRefresh); QApplication::processEvents();
+            const QPoint start=plot->axisRect()->rect().center()-QPoint(40,30);
+            const QPoint finish=start+QPoint(80,60);
+            QSignalSpy navigation(plot,&StyledPlot::userNavigationStarted);
+            auto* window=plot->windowHandle();
+            QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,start);
+            QCOMPARE(navigation.count(),0);
+            QTest::mousePress(window,Qt::LeftButton,Qt::ShiftModifier,start);
+            QTest::mouseMove(window,finish);
+            QTest::keyClick(plot,Qt::Key_Escape);
+            QTest::mouseRelease(window,Qt::LeftButton,Qt::ShiftModifier,finish);
+            QCOMPARE(navigation.count(),0);
+            plot->setInteractionMode(StyledPlot::InteractionMode::RectangleSelect);
+            QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,start);
+            QTest::mouseMove(window,finish);
+            QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,finish);
+            QCOMPARE(navigation.count(),0);
+            plot->setInteractionMode(StyledPlot::InteractionMode::Pan);
+            QTest::mousePress(window,Qt::LeftButton,Qt::ShiftModifier,start);
+            QTest::mouseMove(window,start+QPoint(2,2));
+            QTest::mouseRelease(window,Qt::LeftButton,Qt::ShiftModifier,start+QPoint(2,2));
+            QCOMPARE(navigation.count(),0);
+        }
+        QVERIFY(rate.followsLatest()); QVERIFY(wave.followsLatest());
+        QVERIFY(rate.appendValues(12,{3})); QCOMPARE(rate.xAxis->range().upper,12.);
+        QVERIFY(wave.appendSamples(0,11,{3,4,5,6})); QCOMPARE(wave.xAxis->range().upper,11.75);
+        QVERIFY(heatmap.appendFrame(12,{-50,-20,-5})); QCOMPARE(heatmap.yAxis->range().upper,12.5);
+        for(auto* plot:{static_cast<StyledPlot*>(&rate),static_cast<StyledPlot*>(&wave),static_cast<StyledPlot*>(&heatmap)}) {
+            plot->replot(QCustomPlot::rpImmediateRefresh);
+            const QPoint start=plot->axisRect()->rect().center()-QPoint(40,30);
+            const QPoint finish=start+QPoint(80,60);
+            QSignalSpy navigation(plot,&StyledPlot::userNavigationStarted);
+            auto* window=plot->windowHandle();
+            QTest::mousePress(window,Qt::LeftButton,Qt::ShiftModifier,start);
+            QTest::mouseMove(window,finish);
+            QTest::mouseRelease(window,Qt::LeftButton,Qt::ShiftModifier,finish);
+            QCOMPARE(navigation.count(),1);
+            QTest::keyClick(plot,Qt::Key_Home);
+            navigation.clear();
+            QTest::mousePress(window,Qt::LeftButton,Qt::NoModifier,start);
+            QTest::mouseMove(window,start+QPoint(20,10));
+            QTest::mouseMove(window,finish);
+            QTest::mouseRelease(window,Qt::LeftButton,Qt::NoModifier,finish);
+            QCOMPARE(navigation.count(),1);
+            QTest::keyClick(plot,Qt::Key_Home);
+        }
+        QVERIFY(rate.followsLatest()); QVERIFY(wave.followsLatest());
+        const QPoint at=rate.axisRect()->rect().center();
+        auto wheel=[&](const QPoint& delta,Qt::ScrollPhase phase=Qt::NoScrollPhase) {
+            QWheelEvent event(QPointF(at),QPointF(rate.mapToGlobal(at)),QPoint(),delta,Qt::NoButton,Qt::NoModifier,phase,false);
+            QApplication::sendEvent(&rate,&event);
+            return event.isAccepted();
+        };
+        QSignalSpy navigation(&rate,&StyledPlot::userNavigationStarted);
+        rate.setInteraction(QCP::iRangeZoom,false); QVERIFY(!wheel(QPoint(0,120)));
+        rate.setInteraction(QCP::iRangeZoom,true); QVERIFY(!wheel(QPoint(120,0)));
+        const auto axes=rate.navigationAxes();
+        rate.setNavigationAxes({}); QVERIFY(!wheel(QPoint(0,120)));
+        QCOMPARE(navigation.count(),0); QVERIFY(rate.followsLatest());
+        rate.setNavigationAxes(axes); QVERIFY(wheel(QPoint(0,120)));
+        QCOMPARE(navigation.count(),1); QVERIFY(!rate.followsLatest());
+        rate.resetView(); navigation.clear();
+        QVERIFY(wheel(QPoint(0,120),Qt::ScrollBegin));
+        QVERIFY(wheel(QPoint(0,120),Qt::ScrollUpdate));
+        QVERIFY(!wheel(QPoint(),Qt::ScrollEnd));
+        QCOMPARE(navigation.count(),1);
     }
     void sharedPlotNavigationAndMenu()
     {

@@ -26,14 +26,15 @@ protected:
 };
 }
 EmptyState::EmptyState(QWidget* parent) : StyledWidget(parent),m_title(new QLabel(this)),m_description(new QLabel(this)),
-    m_art(new EmptyArtwork(this)),m_action(new PushButton(this)),m_secondary(new PushButton(this))
+    m_art(new EmptyArtwork(this)),m_action(new feedbackPainting::ActionButton(this)),m_secondary(new feedbackPainting::ActionButton(this))
 {
     setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Preferred);
     auto* layout=new QVBoxLayout(this); layout->setContentsMargins(20,20,20,20); layout->setSpacing(10);
     layout->addStretch(); layout->addWidget(m_art,0,Qt::AlignHCenter);
     for(auto* label:{m_title,m_description}) {
         label->setTextFormat(Qt::PlainText); label->setWordWrap(true); label->setAlignment(Qt::AlignCenter);
-        label->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred); layout->addWidget(label);
+        QSizePolicy wrapping(QSizePolicy::Ignored,QSizePolicy::Preferred); wrapping.setHeightForWidth(true);
+        label->setSizePolicy(wrapping); layout->addWidget(label);
     }
     QFont heading; heading.setBold(true); m_title->setFont(heading);
     m_action->setObjectName("EmptyStateAction"); m_action->setAppearance(ButtonAppearance::Primary);
@@ -50,9 +51,9 @@ void EmptyState::setDescription(const QString& text) { m_description->setText(te
 QString EmptyState::description() const { return m_description->text(); }
 void EmptyState::setIcon(const QIcon& icon) { static_cast<EmptyArtwork*>(m_art)->icon=icon; m_art->update(); }
 QIcon EmptyState::icon() const { return static_cast<EmptyArtwork*>(m_art)->icon; }
-void EmptyState::setActionText(const QString& text) { m_action->setText(text); m_action->setVisible(!text.isEmpty()); updateGeometry(); }
+void EmptyState::setActionText(const QString& text) { static_cast<feedbackPainting::ActionButton*>(m_action)->setActionText(text); updateGeometry(); }
 QString EmptyState::actionText() const { return m_action->text(); }
-void EmptyState::setSecondaryActionText(const QString& text) { m_secondary->setText(text); m_secondary->setVisible(!text.isEmpty()); updateGeometry(); }
+void EmptyState::setSecondaryActionText(const QString& text) { static_cast<feedbackPainting::ActionButton*>(m_secondary)->setActionText(text); updateGeometry(); }
 QString EmptyState::secondaryActionText() const { return m_secondary->text(); }
 void EmptyState::updateColors()
 {

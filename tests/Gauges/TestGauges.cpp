@@ -3,6 +3,21 @@
 class GaugesTests : public QObject {
     Q_OBJECT
     QTemporaryDir output;
+    static QRect firstColorRun(const QImage& image,const QColor& color)
+    {
+        // The first matching row belongs to the bar, before the legend swatch.
+        for(int y=0;y<image.height();++y) {
+            int left=-1;
+            for(int x=0;x<image.width();++x){
+                if(image.pixelColor(x,y)==color && left<0) left=x;
+                if(left>=0 && (image.pixelColor(x,y)!=color || x==image.width()-1)) {
+                    if(x-left>20) return QRect(left,y,x-left,1);
+                    left=-1;
+                }
+            }
+        }
+        return {};
+    }
 private slots:
     void initTestCase()
     {
@@ -160,12 +175,18 @@ private slots:
     }
     void storageCapacityValidationAndClicks()
     {
-        StorageCapacityMeter meter; QVERIFY(meter.setCapacity(1024,{{"raw",256,{}},{"processed",256,{}}})); QCOMPARE(meter.usedBytes(),quint64(512)); QCOMPARE(meter.freeBytes(),quint64(512));
+        StorageCapacityMeter meter; QVERIFY(meter.setCapacity(1024,{{"raw",256,QColor("#dc12ce")},{"processed",256,{}}})); QCOMPARE(meter.usedBytes(),quint64(512)); QCOMPARE(meter.freeBytes(),quint64(512));
         QVERIFY(!meter.setCapacity(100,{{"bad",101,{}}})); QCOMPARE(meter.totalBytes(),quint64(1024));
         const quint64 largest=std::numeric_limits<quint64>::max(); QVERIFY(!meter.setCapacity(largest,{{"a",largest-10,{}},{"b",11,{}}}));
         meter.resize(400,230); meter.show(); QSignalSpy selected(&meter,&StorageCapacityMeter::segmentSelected);
-        QTest::mouseClick(&meter,Qt::LeftButton,Qt::NoModifier,QPoint(40,95)); QCOMPARE(selected.count(),1); QCOMPARE(selected.first().at(0).toInt(),0);
-        QTest::mouseClick(&meter,Qt::LeftButton,Qt::NoModifier,QPoint(370,95)); QCOMPARE(selected.last().at(0).toInt(),-1);
+        // Use the actual painted segment geometry, which shifts with fonts.
+        const auto image=render(meter);
+        const auto segment=firstColorRun(image,QColor("#dc12ce"));
+        QVERIFY(segment.isValid());
+        const QPoint at=segment.center();
+        QVERIFY(meter.rect().contains(at));
+        QTest::mouseClick(&meter,Qt::LeftButton,Qt::NoModifier,at); QCOMPARE(selected.count(),1); QCOMPARE(selected.first().at(0).toInt(),0);
+        QTest::mouseClick(&meter,Qt::LeftButton,Qt::NoModifier,QPoint(meter.width()-30,at.y())); QCOMPARE(selected.last().at(0).toInt(),-1);
         QVERIFY(!meter.setWarningPercent(101)); QVERIFY(meter.setWarningPercent(80));
     }
     void taskQueueDashboardValidationAndInteraction()
@@ -218,6 +239,70 @@ private slots:
         snapshot.missing=1; QVERIFY(!quality.setSnapshot(snapshot));
         QVERIFY(quality.setSnapshot({})); QVERIFY(quality.hasSnapshot()); QVERIFY(std::isnan(quality.passPercent()));
         quality.clear(); QVERIFY(!quality.hasSnapshot());
+    }
+    void clickableGaugesCancelWhenTargetChanges()
+    {
+        StorageCapacityMeter meter; QVERIFY(meter.setCapacity(100,{{"A",30,QColor("#dc12ce")},{"B",30,{}}}));
+        meter.resize(400,230); meter.show(); QSignalSpy storage(&meter,&StorageCapacityMeter::segmentSelected);
+        QTest::keyClick(&meter,Qt::Key_Home);
+        const auto barSegment=firstColorRun(render(meter),QColor("#dc12ce")); QVERIFY(barSegment.isValid());
+        const auto at=barSegment.center();
+        QTest::mousePress(&meter,Qt::LeftButton,Qt::NoModifier,at); QCOMPARE(storage.count(),0);
+        QTest::mouseRelease(&meter,Qt::LeftButton,Qt::NoModifier,QPoint(10,10)); QCOMPARE(storage.count(),0);
+        QTest::mouseClick(&meter,Qt::LeftButton,Qt::NoModifier,at); QCOMPARE(storage.count(),1);
+        TaskQueueDashboard tasks; tasks.resize(420,380);
+        QVERIFY(tasks.setQueues({{"a","First",1,2,3,4},{"b","Second",5,6,7,8}})); tasks.show();
+        QSignalSpy states(&tasks,&TaskQueueDashboard::stateActivated);
+        const QPoint first(50,105);
+        QTest::mousePress(&tasks,Qt::LeftButton,Qt::NoModifier,first); QCOMPARE(states.count(),0);
+        QVERIFY(tasks.setQueues({{"b","Second",5,6,7,8},{"a","First",1,2,3,4}}));
+        QTest::mouseRelease(&tasks,Qt::LeftButton,Qt::NoModifier,first); QCOMPARE(states.count(),0);
+        QTest::mousePress(&tasks,Qt::LeftButton,Qt::NoModifier,first);
+        QTest::mouseRelease(&tasks,Qt::LeftButton,Qt::NoModifier,QPoint(10,10)); QCOMPARE(states.count(),0);
+        QTest::mouseClick(&tasks,Qt::RightButton,Qt::NoModifier,first); QCOMPARE(states.count(),0);
+        QTest::mouseClick(&tasks,Qt::LeftButton,Qt::NoModifier,first); QCOMPARE(states.count(),1);
+        QCOMPARE(states.first().first().toString(),QString("b"));
+        DataQualityDashboard quality; quality.resize(420,380); QVERIFY(quality.setSnapshot({100,1,2,3,4})); quality.show();
+        QSignalSpy categories(&quality,&DataQualityDashboard::categoryActivated);
+        QTest::mousePress(&quality,Qt::LeftButton,Qt::NoModifier,QPoint(50,175)); QCOMPARE(categories.count(),0);
+        quality.clear();
+        QTest::mouseRelease(&quality,Qt::LeftButton,Qt::NoModifier,QPoint(50,175)); QCOMPARE(categories.count(),0);
+        QVERIFY(quality.setSnapshot({100,1,2,3,4}));
+        QTest::mousePress(&quality,Qt::LeftButton,Qt::NoModifier,QPoint(50,175));
+        quality.setEnabled(false); quality.setEnabled(true);
+        QTest::mouseRelease(&quality,Qt::LeftButton,Qt::NoModifier,QPoint(50,175)); QCOMPARE(categories.count(),0);
+        QTest::mouseClick(&quality,Qt::LeftButton,Qt::NoModifier,QPoint(50,175)); QCOMPARE(categories.count(),1);
+    }
+    void storageLegendKeepsSmallSegmentsReachable()
+    {
+        StorageCapacityMeter meter;
+        QVector<StorageSegment> segments;
+        for(int i=0;i<16;++i) segments.append({QStringLiteral("Very long common prefix category %1").arg(i),quint64(i),{}});
+        QVERIFY(meter.setCapacity(1000000,segments));
+        meter.resize(260,210); meter.show(); meter.activateWindow(); meter.setFocus();
+        QApplication::processEvents();
+        auto* scrollbar=meter.findChild<QScrollBar*>(); QVERIFY(scrollbar&&scrollbar->isVisible());
+        QSignalSpy selected(&meter,&StorageCapacityMeter::segmentSelected);
+        QTest::keyClick(&meter,Qt::Key_Home); QTest::keyClick(&meter,Qt::Key_Space);
+        QCOMPARE(selected.last().at(0).toInt(),0); QCOMPARE(selected.last().at(2).toULongLong(),quint64(0));
+        QTest::keyClick(&meter,Qt::Key_End); QTest::keyClick(&meter,Qt::Key_Up); QTest::keyClick(&meter,Qt::Key_Return);
+        QCOMPARE(selected.last().at(0).toInt(),15); QCOMPARE(selected.last().at(1).toString(),segments.last().name);
+        QVERIFY(scrollbar->value()>0);
+        QTest::keyClick(&meter,Qt::Key_End); QTest::keyClick(&meter,Qt::Key_Space);
+        QCOMPARE(selected.last().at(0).toInt(),-1); QCOMPARE(selected.last().at(2).toULongLong(),meter.freeBytes());
+        QCOMPARE(scrollbar->value(),scrollbar->maximum());
+        const int beforeClick=selected.count();
+        QTest::mouseClick(&meter,Qt::LeftButton,Qt::NoModifier,QPoint(meter.width()/2,scrollbar->geometry().bottom()-6));
+        QCOMPARE(selected.count(),beforeClick+1); QCOMPARE(selected.last().at(0).toInt(),-1);
+        QFont large=meter.font(); large.setPixelSize(22); meter.setFont(large); meter.setLayoutDirection(Qt::RightToLeft);
+        QApplication::processEvents();
+        QTest::keyClick(&meter,Qt::Key_Home); QTest::keyClick(&meter,Qt::Key_Space);
+        QCOMPARE(selected.last().at(0).toInt(),0); QCOMPARE(scrollbar->value(),0);
+        QVERIFY(meter.accessibleDescription().contains(segments.first().name));
+        QTest::keyClick(&meter,Qt::Key_End); QTest::keyClick(&meter,Qt::Key_Return);
+        QCOMPARE(selected.last().at(0).toInt(),-1);
+        QVERIFY(meter.setCapacity(0,{})); const int count=selected.count();
+        QTest::keyClick(&meter,Qt::Key_Return); QCOMPARE(selected.count(),count);
     }
     void dashboardRendering()
     {

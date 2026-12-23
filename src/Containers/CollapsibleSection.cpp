@@ -33,7 +33,9 @@ CollapsibleSection::CollapsibleSection(const QString& title,QWidget* parent) : S
     m_header->setToolButtonStyle(Qt::ToolButtonTextBesideIcon); m_header->setCheckable(true); m_header->setChecked(true);
     m_header->setFocusPolicy(Qt::StrongFocus); m_header->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Fixed);
     m_content=new QWidget(this); m_layout=new QVBoxLayout(m_content); m_layout->setContentsMargins(8,0,8,6); m_layout->setSpacing(6);
-    outer->addWidget(m_header); outer->addWidget(m_content); setFocusProxy(m_header); setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Maximum);
+    outer->addWidget(m_header); outer->addWidget(m_content); setFocusProxy(m_header);
+    QSizePolicy policy(QSizePolicy::Preferred,QSizePolicy::Preferred); policy.setHeightForWidth(true);
+    setSizePolicy(policy); m_content->setSizePolicy(policy);
     connect(m_header,&QToolButton::toggled,this,&CollapsibleSection::setExpanded); setTitle(title); updateArrow();
 }
 void CollapsibleSection::setTitle(const QString& title) { m_header->setText(title); m_header->setToolTip(title); m_header->setAccessibleName(title); updateGeometry(); }

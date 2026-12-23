@@ -45,6 +45,57 @@ private slots:
         QCOMPARE(grid->sizeHint(), QSize(24, 24));
     }
 
+    void latestToastOrderFollowsShowMessage()
+    {
+        QWidget host; host.resize(330,120); host.show();
+        Toast a(&host),b(&host);
+        QSignalSpy dismissedA(&a,&Toast::dismissed),dismissedB(&b,&Toast::dismissed);
+        b.showMessage("B",FeedbackTone::Info,0);
+        a.showMessage("A",FeedbackTone::Info,0);
+        QVERIFY(a.isVisible()); QVERIFY(b.isHidden()); QCOMPARE(dismissedA.count(),0); QCOMPARE(dismissedB.count(),1);
+        b.showMessage("B again",FeedbackTone::Info,0);
+        QVERIFY(b.isVisible()); QVERIFY(a.isHidden()); QCOMPARE(dismissedA.count(),1);
+        b.showMessage("B updated",FeedbackTone::Info,0);
+        QCOMPARE(dismissedB.count(),1); QVERIFY(b.isVisible());
+    }
+    void narrowFeedbackActionsDoNotExpandHost()
+    {
+        const QString longAction=QStringLiteral("Action with long descriptive prefix and distinctive suffix ").repeated(3);
+        QWidget host; QVBoxLayout layout(&host);
+        auto* banner=new MessageBanner(&host); banner->setMessage(QStringLiteral("LongEnglishWordWithoutSpace").repeated(12)); banner->setActionText(longAction);
+        auto* empty=new EmptyState(&host); empty->setActionText(longAction);
+        layout.addWidget(banner); layout.addWidget(empty);
+        host.resize(330,800); host.show(); QTest::qWait(20);
+        QCOMPARE(host.width(),330);
+        auto* action=banner->findChild<QPushButton*>("MessageBannerAction");
+        auto* close=banner->findChild<QAbstractButton*>("MessageBannerClose");
+        QVERIFY(banner->rect().contains(action->geometry())); QVERIFY(!action->geometry().intersects(close->geometry()));
+        QCOMPARE(action->toolTip(),longAction);
+        auto* emptyAction=empty->findChild<QPushButton*>("EmptyStateAction");
+        QVERIFY(empty->rect().contains(emptyAction->geometry())); QCOMPARE(emptyAction->accessibleName(),longAction);
+        Toast toast(&host); toast.setActionText(longAction); toast.showMessage("Message",FeedbackTone::Info,0);
+        auto* toastAction=toast.findChild<QPushButton*>("ToastAction");
+        QVERIFY(toast.isVisible()); QVERIFY(toast.rect().contains(toastAction->geometry()));
+        QCOMPARE(toastAction->toolTip(),longAction);
+    }
+    void aboutLongLicenseAndCopyVisibility()
+    {
+        AboutWidget about; AboutInfo info;
+        info.productName="Test"; info.license=QStringLiteral("Long wording of the license agreement 混合文字\n").repeated(90)+"END-OF-LICENSE";
+        QVERIFY(about.setInfo(info)); about.resize(350,440); about.show(); QTest::qWait(20);
+        auto* section=about.findChild<CollapsibleSection*>("AboutLicense"); QVERIFY(section);
+        auto* scroll=about.findChild<QScrollArea*>("AboutScroll"); QVERIFY(scroll);
+        section->setExpanded(true); QTest::qWait(40);
+        auto* license=section->contentWidget()->findChild<QLabel*>(); QVERIFY(license);
+        QVERIFY(license->height()>=license->heightForWidth(license->width()));
+        scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+        QVERIFY(scroll->viewport()->rect().contains(license->mapTo(scroll->viewport(),QPoint(0,license->height()-1))));
+        const int offset=scroll->verticalScrollBar()->value();
+        about.setCopyButtonVisible(false); QTest::qWait(20);
+        QVERIFY(section->isExpanded()); QVERIFY(scroll->verticalScrollBar()->value()>0);
+        QVERIFY(qAbs(scroll->verticalScrollBar()->value()-offset)<100);
+        QCOMPARE(license->text(),info.license);
+    }
     void toastStacksAndDismisses()
     {
         QWidget host; host.resize(800,600); host.show(); QApplication::processEvents();

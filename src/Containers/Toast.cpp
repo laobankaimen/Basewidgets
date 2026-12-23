@@ -19,11 +19,10 @@ constexpr int kMaxVisible = 6;   // 同时显示的提示数量；超出时先�
 constexpr int kTickMs = 150;     // 倒计时检查间隔；只做计时，不触发重排。
 }
 
-int Toast::s_order = 0;
+quint64 Toast::s_order = 0;
 
 Toast::Toast(QWidget* host) : StyledWidget(host), m_host(host)
 {
-    setProperty("toastOrder", ++s_order);
     init();
 }
 
@@ -54,11 +53,12 @@ void Toast::init()
     m_message->setObjectName("ToastMessage");
     m_message->setWordWrap(true);
     m_message->setTextFormat(Qt::PlainText);
-    m_message->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    QSizePolicy wrapping(QSizePolicy::Ignored,QSizePolicy::Preferred); wrapping.setHeightForWidth(true);
+    m_message->setSizePolicy(wrapping);
     m_message->setFocusPolicy(Qt::NoFocus);
 
     m_symbol = new feedbackPainting::ToneSymbol(this);
-    m_action = new PushButton(this);
+    m_action = new feedbackPainting::ActionButton(this);
     m_action->setObjectName("ToastAction");
     m_action->setAppearance(ButtonAppearance::Subtle);
     m_action->setFocusPolicy(Qt::StrongFocus);
@@ -137,10 +137,7 @@ void Toast::setDismissible(bool dismissible)
 
 void Toast::setActionText(const QString& text)
 {
-    m_action->setText(text);
-    m_action->setVisible(!text.isEmpty());
-    m_action->setAccessibleName(text);
-    m_action->setToolTip(text);
+    static_cast<feedbackPainting::ActionButton*>(m_action)->setActionText(text);
     updateGeometry();
     if (isVisible()) place();
 }
@@ -164,6 +161,7 @@ void Toast::showMessage(const QString& text, FeedbackTone tone, int durationMs)
     setTone(tone);
     m_close->setVisible(m_dismissible);
     if (!m_host) return;
+    setProperty("toastOrder",QVariant::fromValue(++s_order));
     QWidget::show();
     raise();
     startTimer();
@@ -288,7 +286,7 @@ void Toast::restack(QWidget* host)
         totalHeight += toast->height() + kSpacing;
     }
     std::sort(visible.begin(), visible.end(), [](const QPointer<Toast>& a, const QPointer<Toast>& b) {
-        return a->property("toastOrder").toInt() < b->property("toastOrder").toInt();
+        return a->property("toastOrder").toULongLong() < b->property("toastOrder").toULongLong();
     });
     const int available = qMax(0, host->height() - 2 * kMargin);
     while (!visible.isEmpty() && (visible.size() > kMaxVisible || totalHeight - kSpacing > available)) {
@@ -334,8 +332,9 @@ bool Toast::eventFilter(QObject* watched, QEvent* event)
         if (event->type() == QEvent::Resize) {
             scheduleRestack(m_host);
         } else if (event->type() == QEvent::Hide) {
+            const QPointer<QObject> guard(watched);
             dismiss(); // 宿主隐藏时一并结束提示，避免下次显示残留旧消息。
-            return false;
+            return guard.isNull();
         }
     }
     return StyledWidget::eventFilter(watched, event);

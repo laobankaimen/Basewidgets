@@ -1,6 +1,7 @@
 find_package(Qt5 5.11 REQUIRED COMPONENTS Test)
 add_library(basewidgets_test_suites STATIC
     TestSuites.cpp
+    Typography/TestTypography.cpp
     Core/TestCore.cpp
     Inputs/TestInputs.cpp
     Containers/TestContainers.cpp
@@ -18,7 +19,7 @@ if(UI_BUILD_TESTS)
     if(WIN32)
         add_custom_command(TARGET basewidgets_tests POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:BaseWidgets> $<TARGET_FILE_DIR:basewidgets_tests>)
     endif()
-    foreach(suite Core Inputs Containers Dialogs Views Charts Gauges Acoustics)
+    foreach(suite Typography Core Inputs Containers Dialogs Views Charts Gauges Acoustics)
         add_test(NAME basewidgets.${suite} COMMAND basewidgets_tests ${suite})
         set_tests_properties(basewidgets.${suite} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endforeach()

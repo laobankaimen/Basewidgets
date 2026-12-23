@@ -24,7 +24,12 @@ public:
     QString selectedRecordId() const { return m_selected; }
 signals:
     void recordSelected(const QString& id);
+protected:
+    bool event(QEvent* event) override;
 private:
+    int hitRecord(double x,double y) const;
+    QString description(const RecordingInterval& record) const;
+    void refreshSelectionDescription();
     void colorItems();
     void layoutLabels();
     QVector<RecordingInterval> m_records;

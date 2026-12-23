@@ -89,7 +89,7 @@ private:
     void updateSummary();
     void updatePageMetrics();
     void updateEllipsisColors();
-    int visiblePageSlots() const;
+    int visiblePageSlots(int available) const;
     PushButton* takePageButton();
     Label* takeEllipsis();
 
@@ -107,9 +107,7 @@ private:
     bool m_firstLastVisible = true;
 
     QVBoxLayout* m_root = nullptr;
-    QHBoxLayout* m_row1 = nullptr;
-    QHBoxLayout* m_row2 = nullptr;
-    bool m_twoRows = false;
+    QList<QHBoxLayout*> m_rows;
     bool m_rebuilding = false; ///< 子控件显隐会同步触发布局 resize，阻止重入建页。
     QWidget* m_pageNumbers = nullptr;
     QHBoxLayout* m_pageLayout = nullptr;

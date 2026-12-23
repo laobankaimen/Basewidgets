@@ -7,6 +7,7 @@
 
 #include <QListWidgetItem>
 #include <QStyledItemDelegate>
+#include <QKeyEvent>
 
 
 using namespace acss;
@@ -35,7 +36,7 @@ namespace basewidgets {
         setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Expanding);
         setItemDelegate(new NavigationDelegate(this));
         connect(this,&QListWidget::itemClicked,this,[this](QListWidgetItem* item) {
-            emit buttonClicked(m_items.key(item,-1),item->text(),row(item));
+            activateButton(item);
         });
         connect(model(),&QAbstractItemModel::modelAboutToBeReset,this,[this] { m_items.clear(); });
         connect(model(),&QAbstractItemModel::rowsAboutToBeRemoved,this,[this](const QModelIndex&,int first,int last) {
@@ -47,6 +48,21 @@ namespace basewidgets {
                 }
             }
         });
+    }
+
+    void NavigationList::activateButton(QListWidgetItem* item) {
+        if (!item || !(item->flags() & Qt::ItemIsEnabled) || !(item->flags() & Qt::ItemIsSelectable)) return;
+        const int id=m_items.key(item,-1);
+        if (id!=-1) emit buttonActivated(id,item->text(),row(item));
+    }
+
+    void NavigationList::keyPressEvent(QKeyEvent* event) {
+        if (event->key()==Qt::Key_Return || event->key()==Qt::Key_Enter || event->key()==Qt::Key_Space) {
+            event->accept();
+            if (!event->isAutoRepeat()) activateButton(currentItem());
+            return;
+        }
+        QListWidget::keyPressEvent(event);
     }
 
     NavigationList::~NavigationList()

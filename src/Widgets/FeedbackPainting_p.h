@@ -4,10 +4,13 @@
 #include <basewidgets/Core/FeedbackTone.h>
 #include "../Core/ColorUtils_p.h"
 #include <QAbstractButton>
+#include <basewidgets/Inputs/PushButton.h>
+#include <QStylePainter>
 #include <QPainter>
 #include <QPainterPath>
 #include <QStyleOptionButton>
 #include <QStyle>
+#include <QKeyEvent>
 namespace basewidgets { namespace feedbackPainting {
 inline QColor toneColor(FeedbackTone tone)
 {
@@ -24,6 +27,31 @@ inline QColor blend(const QColor& base,const QColor& accent,qreal amount)
 {
     return colorUtils::blend(base,accent,amount);
 }
+// Keep the full action text for accessibility and tooltips. At constrained
+// widths draw a middle ellipsis so similarly prefixed actions remain distinct.
+class ActionButton : public PushButton {
+public:
+    explicit ActionButton(QWidget* parent):PushButton(parent) {
+        setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Fixed);
+    }
+    QSize minimumSizeHint() const override {
+        return QSize(36,PushButton::minimumSizeHint().height());
+    }
+    void setActionText(const QString& text) {
+        setText(text);
+        setAccessibleName(text);
+        setToolTip(text);
+        setVisible(!text.isEmpty());
+    }
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QStylePainter painter(this);
+        QStyleOptionButton option; initStyleOption(&option);
+        const QRect area=style()->subElementRect(QStyle::SE_PushButtonContents,&option,this);
+        option.text=fontMetrics().elidedText(text(),Qt::ElideMiddle,qMax(0,area.width()-12));
+        painter.drawControl(QStyle::CE_PushButton,option);
+    }
+};
 class CloseButton : public QAbstractButton {
 public:
     explicit CloseButton(QWidget* parent) : QAbstractButton(parent) {
@@ -32,6 +60,21 @@ public:
     }
     QSize sizeHint() const override { const int side=qMax(24,fontMetrics().height()+8); return QSize(side,side); }
 protected:
+    void keyPressEvent(QKeyEvent* event) override {
+        if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+            event->accept();
+            if (isEnabled() && !event->isAutoRepeat()) click();
+            return;
+        }
+        QAbstractButton::keyPressEvent(event);
+    }
+    void keyReleaseEvent(QKeyEvent* event) override {
+        if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+            event->accept();
+            return;
+        }
+        QAbstractButton::keyReleaseEvent(event);
+    }
     void paintEvent(QPaintEvent*) override {
         auto* t=ThemeTokens::instance(); QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
         const QRectF area=QRectF(rect()).adjusted(1,1,-1,-1);

@@ -47,6 +47,7 @@ void FormField::init()
     header->setSpacing(4);
     m_label = new Label(this);
     m_label->setObjectName("FormFieldLabel");
+    m_label->setTextFormat(Qt::PlainText);
     m_label->setWordWrap(true);
     m_required = new Label(QStringLiteral("*"), this);
     m_required->setObjectName("FormFieldRequired");
@@ -66,8 +67,9 @@ void FormField::init()
 
     m_hint = new Label(this);
     m_hint->setObjectName("FormFieldHint");
+    m_hint->setTextFormat(Qt::PlainText);
     m_hint->setWordWrap(true);
-    m_hint->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_hint->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
     m_hint->hide();
     root->addWidget(m_hint);
 
@@ -85,6 +87,7 @@ void FormField::setField(QWidget* field)
         m_field->deleteLater();
     }
     m_field = field;
+    m_appliedAccessibleName.clear();
     m_errorDescriptionActive = false;
     m_previousDescription.clear();
     if (m_field) {
@@ -147,6 +150,7 @@ QString FormField::helpText() const
 void FormField::setError(const QString& message)
 {
     if (m_error == message) return;
+    const QString previousError = m_error;
     const bool hadError = !m_error.isEmpty();
     m_error = message;
     if (m_field) {
@@ -155,10 +159,13 @@ void FormField::setError(const QString& message)
             m_field->setAccessibleDescription(m_error);
             m_errorDescriptionActive = true;
         } else if (hadError && m_error.isEmpty()) {
-            m_field->setAccessibleDescription(m_previousDescription);
+            if (m_field->accessibleDescription() == previousError)
+                m_field->setAccessibleDescription(m_previousDescription);
             m_previousDescription.clear();
             m_errorDescriptionActive = false;
         } else if (m_errorDescriptionActive) {
+            if (m_field->accessibleDescription() != previousError)
+                m_previousDescription = m_field->accessibleDescription();
             m_field->setAccessibleDescription(m_error);
         }
     }
@@ -226,10 +233,16 @@ void FormField::updateAccessibility()
 {
     m_label->setBuddy(m_field);
     if (!m_field) return;
-    QString name = m_label->text();
-    name.remove(QLatin1Char('&'));
-    if (name.isEmpty()) return;
-    if (isRequired()) name += tr("，必填");
+    QString name;
+    const QString text = m_label->text();
+    for (int i=0; i<text.size(); ++i) {
+        if (text.at(i) == QLatin1Char('&') && i+1 < text.size()) {
+            if (text.at(i+1) == QLatin1Char('&')) name += text.at(++i);
+        } else {
+            name += text.at(i);
+        }
+    }
+    if (!name.isEmpty() && isRequired()) name += tr("，必填");
     if (m_field->accessibleName().isEmpty() || m_field->accessibleName() == m_appliedAccessibleName) {
         m_field->setAccessibleName(name);
         m_appliedAccessibleName = name;

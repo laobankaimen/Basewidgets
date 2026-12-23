@@ -10,10 +10,28 @@
 #include <QGridLayout>
 #include <QCalendarWidget>
 #include <QSignalBlocker>
+#include <QEvent>
+#include <QLabel>
+#include <basewidgets/Core/ThemeTokens.h>
 
 using namespace acss;
 
 namespace basewidgets {
+namespace {
+enum Preset { Today, Yesterday, LastWeek, LastMonth, ThisWeek, ThisMonth, PreviousMonth, ThisQuarter, Custom };
+
+QDateTime wallClock(const QDate& date, const QTime& time, const QTimeZone& zone)
+{
+    const QDateTime result(date,time,zone);
+    return result.date()==date && result.time()==time ? result : QDateTime();
+}
+
+bool validRange(const QPair<QDateTime,QDateTime>& range)
+{
+    return range.first.isValid() && range.second.isValid();
+}
+}
+
 
 DateRangePicker::DateRangePicker(QWidget* parent)
     : StyledWidget(parent)
@@ -31,12 +49,31 @@ DateRangePicker::DateRangePicker(QWidget* parent)
     m_layout->addWidget(m_start,0,0); m_layout->addWidget(m_end,0,1);
     m_layout->addWidget(m_startTime,1,0); m_layout->addWidget(m_endTime,1,1);
     m_layout->addWidget(m_presets,2,0); m_layout->addWidget(m_zoneCombo,2,1);
+    m_error = new QLabel(this);
+    m_error->setWordWrap(true);
+    m_error->setTextFormat(Qt::PlainText);
+    m_error->hide();
+    m_layout->addWidget(m_error,3,0,1,2);
+    setTabOrder(m_start,m_end);
+    setTabOrder(m_end,m_startTime);
+    setTabOrder(m_startTime,m_endTime);
+    setTabOrder(m_endTime,m_presets);
+    setTabOrder(m_presets,m_zoneCombo);
+    updateAccessibleNames();
+    connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,this,[this] {
+        QPalette palette=m_error->palette();
+        palette.setColor(QPalette::WindowText,ThemeTokens::instance()->danger());
+        m_error->setPalette(palette);
+    });
+    QPalette palette=m_error->palette();
+    palette.setColor(QPalette::WindowText,ThemeTokens::instance()->danger());
+    m_error->setPalette(palette);
 
     rebuildPresets();
     // 默认时区列表（常用 + 示例）
     updateTimeZoneCombo({"本地时区", "UTC", "Asia/Shanghai", "Asia/Tokyo", "Europe/London", "Europe/Berlin", "America/Los_Angeles", "America/New_York"});
-    connect(m_presets, QOverload<int>::of(&ComboBox::currentIndexChanged), [this](int){
-        applyPreset(m_presets->currentText());
+    connect(m_presets, QOverload<int>::of(&ComboBox::currentIndexChanged), this, [this](int index){
+        if (index>=0) applyPreset(m_presets->itemData(index).toInt());
     });
     connect(m_start,&QDateEdit::dateChanged,this,[this] { notifyRangeChanged(true); });
     connect(m_end,&QDateEdit::dateChanged,this,[this] { notifyRangeChanged(false); });
@@ -47,7 +84,7 @@ DateRangePicker::DateRangePicker(QWidget* parent)
     });
     setIncludeTime(false);
     setFirstDayOfWeek(m_firstDay);
-    applyPreset("今天");
+    applyPreset(Today);
 }
 
 DateRangePicker::DateRangePicker(acss::QtAdvancedStylesheet* manager, QWidget* parent)
@@ -90,20 +127,50 @@ void DateRangePicker::setPresetRangesEnabled(bool enabled)
 
 void DateRangePicker::setTimeZone(const QTimeZone& zone)
 {
-    if (!zone.isValid() || m_zone==zone) return;
+    if (!zone.isValid() || m_zone==zone) {
+        syncZoneCombo();
+        return;
+    }
+    const auto selected = rangeInZone(zone);
+    if (!validRange(selected) || selected.second<selected.first) {
+        syncZoneCombo();
+        setRangeError(true);
+        return;
+    }
     m_zone = zone;
-    const QSignalBlocker block(m_zoneCombo);
-    int index = m_zoneCombo->findData(zone.id());
-    if (index<0) { m_zoneCombo->addItem(QString::fromUtf8(zone.id()),zone.id()); index=m_zoneCombo->count()-1; }
-    m_zoneCombo->setCurrentIndex(index);
-    const auto selected = range();
+    syncZoneCombo();
+    setRangeError(false);
     emit rangeChanged(selected.first,selected.second);
+}
+
+QPair<QDateTime,QDateTime> DateRangePicker::rangeInZone(const QTimeZone& zone) const
+{
+    return {wallClock(m_start->date(),m_includeTime ? m_startTime->time() : QTime(0,0),zone),
+            wallClock(m_end->date(),m_includeTime ? m_endTime->time() : QTime(0,0),zone)};
 }
 
 QPair<QDateTime,QDateTime> DateRangePicker::range() const
 {
-    return {QDateTime(m_start->date(),m_includeTime ? m_startTime->time() : QTime(0,0),m_zone),
-            QDateTime(m_end->date(),m_includeTime ? m_endTime->time() : QTime(0,0),m_zone)};
+    return rangeInZone(m_zone);
+}
+
+void DateRangePicker::rememberRange(int preset)
+{
+    m_validStartDate=m_start->date(); m_validEndDate=m_end->date();
+    m_validStartTime=m_startTime->time(); m_validEndTime=m_endTime->time();
+    m_validPreset=preset;
+    const QSignalBlocker block(m_presets);
+    m_presets->setCurrentIndex(m_presets->findData(preset));
+    setRangeError(false);
+}
+
+void DateRangePicker::restoreEditors()
+{
+    const QSignalBlocker a(m_start), b(m_end), c(m_startTime), d(m_endTime), preset(m_presets);
+    m_start->setDate(m_validStartDate); m_end->setDate(m_validEndDate);
+    m_startTime->setTime(m_validStartTime); m_endTime->setTime(m_validEndTime);
+    m_presets->setCurrentIndex(m_presets->findData(m_validPreset));
+    setRangeError(true);
 }
 
 void DateRangePicker::setRange(const QDateTime& start, const QDateTime& end)
@@ -111,76 +178,136 @@ void DateRangePicker::setRange(const QDateTime& start, const QDateTime& end)
     if (!start.isValid() || !end.isValid()) return;
     QDateTime first = start.toTimeZone(m_zone), last = end.toTimeZone(m_zone);
     if (last<first) qSwap(first,last);
-    const QSignalBlocker a(m_start), b(m_end), c(m_startTime), d(m_endTime), preset(m_presets);
+    const QSignalBlocker a(m_start), b(m_end), c(m_startTime), d(m_endTime);
     m_start->setDate(first.date()); m_end->setDate(last.date());
     m_startTime->setTime(first.time()); m_endTime->setTime(last.time());
-    m_presets->setCurrentText("自定义");
-    const auto selected = range(); emit rangeChanged(selected.first,selected.second);
+    const auto selected = range();
+    if (!validRange(selected) || m_start->date()!=first.date() || m_end->date()!=last.date()) {
+        restoreEditors();
+        return;
+    }
+    rememberRange(Custom);
+    emit rangeChanged(selected.first,selected.second);
 }
 
 void DateRangePicker::notifyRangeChanged(bool startEdited)
 {
     const auto selected = range();
+    if (!validRange(selected)) {
+        restoreEditors();
+        return;
+    }
     if (selected.second<selected.first) {
         const auto endpoint = startEdited ? selected.first : selected.second;
         setRange(endpoint,endpoint);
     } else {
-        const QSignalBlocker preset(m_presets); m_presets->setCurrentText("自定义");
+        rememberRange(Custom);
         emit rangeChanged(selected.first,selected.second);
     }
 }
 
 void DateRangePicker::rebuildPresets()
 {
+    const QSignalBlocker block(m_presets);
     m_presets->clear();
-    m_presets->addItems({"今天", "昨天", "近7天", "近30天", "本周", "本月", "上月", "本季度", "自定义"});
+    const QStringList labels={tr("今天"),tr("昨天"),tr("近7天"),tr("近30天"),tr("本周"),tr("本月"),tr("上月"),tr("本季度"),tr("自定义")};
+    for (int i=0;i<labels.size();++i) m_presets->addItem(labels.at(i),i);
+    m_presets->setCurrentIndex(m_presets->findData(m_validPreset));
 }
 
-void DateRangePicker::applyPreset(const QString& presetKey)
+void DateRangePicker::applyPreset(int presetKey)
 {
-    if (presetKey=="自定义") return;
+    if (presetKey==Custom) {
+        m_validPreset=Custom;
+        return;
+    }
     const QDate today = QDateTime::currentDateTimeUtc().toTimeZone(m_zone).date();
     QDate startDate = today;
     QDate endDate = today;
-    if (presetKey == "今天") {
-        startDate = endDate = today;
-    } else if (presetKey == "昨天") {
-        startDate = endDate = today.addDays(-1);
-    } else if (presetKey == "近7天") {
-        startDate = today.addDays(-6);
-        endDate = today;
-    } else if (presetKey == "近30天") {
-        startDate = today.addDays(-29);
-        endDate = today;
-    } else if (presetKey == "本周") {
-        int delta = (static_cast<int>(m_firstDay) - static_cast<int>(today.dayOfWeek()));
-        if (delta > 0) delta -= 7; // 调整到过去的同一周起始
-        startDate = today.addDays(delta);
-        endDate = startDate.addDays(6);
-    } else if (presetKey == "本月") {
-        startDate = QDate(today.year(), today.month(), 1);
-        endDate = startDate.addMonths(1).addDays(-1);
-    } else if (presetKey == "上月") {
-        const QDate firstThis = QDate(today.year(), today.month(), 1);
-        endDate = firstThis.addDays(-1);
-        startDate = QDate(endDate.year(), endDate.month(), 1);
-    } else if (presetKey == "本季度") {
-        int q = (today.month() - 1) / 3; // 0-based
-        int startMonth = q * 3 + 1;
-        startDate = QDate(today.year(), startMonth, 1);
-        endDate = QDate(today.year(), startMonth + 2, 1).addMonths(1).addDays(-1);
+    switch (presetKey) {
+    case Yesterday: startDate=endDate=today.addDays(-1); break;
+    case LastWeek: startDate=today.addDays(-6); break;
+    case LastMonth: startDate=today.addDays(-29); break;
+    case ThisWeek: {
+        int delta = static_cast<int>(m_firstDay) - today.dayOfWeek();
+        if (delta>0) delta-=7;
+        startDate=today.addDays(delta);
+        endDate=startDate.addDays(6);
+        break;
     }
-    setRange(QDateTime(startDate,QTime(0,0),m_zone),QDateTime(endDate,QTime(0,0),m_zone));
-    const QSignalBlocker preset(m_presets); m_presets->setCurrentText(presetKey);
+    case ThisMonth:
+        startDate=QDate(today.year(),today.month(),1);
+        endDate=startDate.addMonths(1).addDays(-1);
+        break;
+    case PreviousMonth:
+        endDate=QDate(today.year(),today.month(),1).addDays(-1);
+        startDate=QDate(endDate.year(),endDate.month(),1);
+        break;
+    case ThisQuarter:
+        startDate=QDate(today.year(),((today.month()-1)/3)*3+1,1);
+        endDate=startDate.addMonths(3).addDays(-1);
+        break;
+    default: break;
+    }
+    const auto first=wallClock(startDate,QTime(0,0),m_zone);
+    const auto last=wallClock(endDate,QTime(0,0),m_zone);
+    if (!first.isValid() || !last.isValid()) {
+        restoreEditors();
+        return;
+    }
+    const QSignalBlocker a(m_start), b(m_end), c(m_startTime), d(m_endTime);
+    m_start->setDate(startDate); m_end->setDate(endDate);
+    m_startTime->setTime(QTime(0,0)); m_endTime->setTime(QTime(0,0));
+    rememberRange(presetKey);
+    const auto selected=range();
+    emit rangeChanged(selected.first,selected.second);
 }
 
 void DateRangePicker::setIncludeTime(bool enabled)
 {
-    const bool changed = m_includeTime != enabled;
-    m_includeTime = enabled;
+    if (m_includeTime==enabled) {
+        m_startTime->setVisible(enabled);
+        m_endTime->setVisible(enabled);
+        return;
+    }
+    m_includeTime=enabled;
+    const auto selected=range();
+    if (!validRange(selected)) {
+        m_includeTime=!enabled;
+        setRangeError(true);
+        return;
+    }
     m_startTime->setVisible(enabled);
     m_endTime->setVisible(enabled);
-    if (changed) notifyRangeChanged(true);
+    notifyRangeChanged(true);
+}
+
+void DateRangePicker::setRangeError(bool error)
+{
+    const QString text=error ? tr("所选时区中不存在该当地时间，请调整日期或时间。") : QString();
+    m_error->setText(text);
+    m_error->setVisible(error);
+    m_start->setAccessibleDescription(text); m_end->setAccessibleDescription(text);
+    m_startTime->setAccessibleDescription(text); m_endTime->setAccessibleDescription(text);
+    m_zoneCombo->setAccessibleDescription(text);
+}
+
+void DateRangePicker::updateAccessibleNames()
+{
+    m_start->setAccessibleName(tr("开始日期")); m_end->setAccessibleName(tr("结束日期"));
+    m_startTime->setAccessibleName(tr("开始时间")); m_endTime->setAccessibleName(tr("结束时间"));
+    m_presets->setAccessibleName(tr("日期范围预设")); m_zoneCombo->setAccessibleName(tr("时区"));
+}
+
+void DateRangePicker::changeEvent(QEvent* event)
+{
+    StyledWidget::changeEvent(event);
+    if (event->type()==QEvent::LanguageChange && m_error) {
+        rebuildPresets();
+        updateTimeZoneCombo(m_zoneIds);
+        updateAccessibleNames();
+        setRangeError(!m_error->isHidden());
+    }
 }
 
 void DateRangePicker::setFirstDayOfWeek(Qt::DayOfWeek day)
@@ -197,16 +324,26 @@ void DateRangePicker::setTimeZones(const QStringList& ids)
 
 void DateRangePicker::updateTimeZoneCombo(const QStringList& ids)
 {
+    m_zoneIds=ids;
     const QSignalBlocker block(m_zoneCombo);
     m_zoneCombo->clear();
-    for (const QString& id : ids) {
-        const QTimeZone zone = id=="本地时区" ? QTimeZone::systemTimeZone() : QTimeZone(id.toUtf8());
-        if (zone.isValid()) m_zoneCombo->addItem(id,zone.id());
+    for (const QString& id : m_zoneIds) {
+        const bool local=id==QStringLiteral("本地时区");
+        const QTimeZone zone=local?QTimeZone::systemTimeZone():QTimeZone(id.toUtf8());
+        if (zone.isValid()) m_zoneCombo->addItem(local?tr("本地时区"):id,zone.id());
     }
-    int index = m_zoneCombo->findData(m_zone.id());
-    if (index<0) { m_zoneCombo->addItem(QString::fromUtf8(m_zone.id()),m_zone.id()); index=m_zoneCombo->count()-1; }
+    syncZoneCombo();
+}
+
+void DateRangePicker::syncZoneCombo()
+{
+    const QSignalBlocker block(m_zoneCombo);
+    int index=m_zoneCombo->findData(m_zone.id());
+    if (index<0) {
+        m_zoneCombo->addItem(QString::fromUtf8(m_zone.id()),m_zone.id());
+        index=m_zoneCombo->count()-1;
+    }
     m_zoneCombo->setCurrentIndex(index);
 }
 
 } // namespace basewidgets
-

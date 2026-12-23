@@ -29,7 +29,7 @@ private:
 QLabel* label(const QString& text,QWidget* parent,bool secondary=false)
 {
     auto* result=new QLabel(text,parent); result->setTextFormat(Qt::PlainText); result->setWordWrap(true);
-    result->setTextInteractionFlags(Qt::TextSelectableByMouse|Qt::TextSelectableByKeyboard); result->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
+    result->setTextInteractionFlags(Qt::TextSelectableByMouse|Qt::TextSelectableByKeyboard); QSizePolicy wrapping(QSizePolicy::Ignored,QSizePolicy::Preferred); wrapping.setHeightForWidth(true); result->setSizePolicy(wrapping);
     if(secondary) {
         auto recolor=[result] { auto p=result->palette(); p.setColor(QPalette::WindowText,ThemeTokens::instance()->textSecondary()); result->setPalette(p); };
         recolor(); QObject::connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,result,recolor);
@@ -101,7 +101,11 @@ QString AboutWidget::informationText() const
     for(const auto& pair:m_info.details)if(!pair.first.isEmpty())add(pair.first,pair.second);
     return lines.join('\n');
 }
-void AboutWidget::setCopyButtonVisible(bool visible) { if(m_copyVisible==visible)return; m_copyVisible=visible; rebuild(); }
+void AboutWidget::setCopyButtonVisible(bool visible) {
+    if(m_copyVisible==visible)return;
+    m_copyVisible=visible;
+    if (auto* copy=m_page->findChild<QPushButton*>("AboutCopyInformation")) copy->setVisible(visible);
+}
 void AboutWidget::rebuild()
 {
     // Remove the old page immediately from layout, defer QObject destruction so a
@@ -138,9 +142,10 @@ void AboutWidget::rebuild()
         license->contentLayout()->addWidget(label(m_info.license,license->contentWidget())); license->setExpanded(false); layout->addWidget(license);
     }
     if(!m_info.copyright.isEmpty())layout->addWidget(label(m_info.copyright,body,true));
-    if(m_copyVisible) {
+    {
         auto* copy=new PushButton(tr("复制版本信息"),body); copy->setObjectName("AboutCopyInformation"); copy->setAppearance(ButtonAppearance::Subtle); layout->addWidget(copy,0,Qt::AlignLeading);
         connect(copy,&QPushButton::clicked,this,[this] { const QString text=informationText(); const QPointer<AboutWidget> self(this); QApplication::clipboard()->setText(text); if(self)emit informationCopied(text); });
+        copy->setVisible(m_copyVisible);
     }
     layout->addStretch(); scroll->setWidget(body);
 }

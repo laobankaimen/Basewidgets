@@ -4,6 +4,7 @@
 #include <QAction>
 #include <QTimer>
 #include <QKeyEvent>
+#include <QPointer>
 namespace basewidgets {
 SearchEdit::SearchEdit(QWidget* parent) : LineEdit(parent)
 {
@@ -32,6 +33,14 @@ void SearchEdit::requestSearch()
 void SearchEdit::keyPressEvent(QKeyEvent* event)
 {
     if(event->key()==Qt::Key_Escape&&!isReadOnly()&&!text().isEmpty()) { clear(); event->accept(); return; }
+    if(event->key()==Qt::Key_Return||event->key()==Qt::Key_Enter) {
+        const QPointer<SearchEdit> self(this);
+        // Let QLineEdit handle IME/completion and its validator before consuming the key.
+        LineEdit::keyPressEvent(event);
+        if (!self) return;
+        event->accept();
+        return;
+    }
     LineEdit::keyPressEvent(event);
 }
 void SearchEdit::changeEvent(QEvent* event)

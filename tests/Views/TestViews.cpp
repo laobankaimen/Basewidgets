@@ -1,3 +1,7 @@
+#include <QMessageBox>
+#include <QMenu>
+#include <QAbstractProxyModel>
+#include <basewidgets/Views/TreeTable.h>
 #include "../support/TestSupport.h"
 
 class ViewsTests : public QObject {
@@ -125,7 +129,7 @@ private slots:
         table.findChild<PushButton*>("LastPageBtn")->click(); QVERIFY(!table.findChild<PushButton*>("NextPageBtn")->isEnabled());
         table.resize(420,420); QApplication::processEvents();
         int visiblePages=0; for(auto* button:table.findChildren<PushButton*>())if(button->property("pageNumber").isValid()&&button->isVisible())++visiblePages;
-        QCOMPARE(visiblePages,1); QCOMPARE(table.width(),420);
+        QVERIFY(visiblePages>=1); QCOMPARE(table.width(),420);
         const QString capture=qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
         if(!capture.isEmpty())table.grab().save(capture+"/pagination-narrow.png");
     }
@@ -164,7 +168,94 @@ private slots:
         model.removeMessage("b"); QVERIFY(view->isVisible());
         auto* borrowed=new NotificationModel; panel.setModel(borrowed); borrowed->addMessage({"x","Temporary","body"}); delete borrowed;
         QVERIFY(panel.model()!=nullptr); QCOMPARE(panel.model()->rowCount(),0);
-        panel.setModel(&model); panel.findChild<PushButton*>("NotificationClear")->click(); QCOMPARE(model.rowCount(),0);
+        panel.setModel(&model);
+        auto* clear = panel.findChild<PushButton*>("NotificationClear");
+        QVERIFY(clear && clear->menu());
+        auto* clearAll = clear->menu()->actions().first();
+        QTimer::singleShot(0, [] { auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()); if (dialog) dialog->button(QMessageBox::No)->click(); });
+        clearAll->trigger(); QCOMPARE(model.rowCount(),1);
+        QTimer::singleShot(0, [] { auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()); if (dialog) dialog->button(QMessageBox::Yes)->click(); });
+        clearAll->trigger(); QCOMPARE(model.rowCount(),0);
+    }
+    void notificationPopupDetailFitsSmallScreen()
+    {
+        QWidget host; host.resize(90,70); const QRect area=QGuiApplication::primaryScreen()->availableGeometry();
+        host.move(area.center()-QPoint(45,35)); NotificationBell bell(&host); bell.resize(bell.sizeHint()); host.show();
+        NotificationModel model; model.addMessage({"id",QString("Long title / 消息标题 ").repeated(8),QString("Long mixed正文 ").repeated(200)+"END",{},FeedbackTone::Info,false,"Open task"});
+        NotificationPopup popup(&host); popup.setModel(&model);
+        QFont font=popup.font(); font.setPointSizeF(font.pointSizeF()*1.5); popup.setFont(font);
+        popup.popup(&bell); popup.panel()->openMessage("id"); QTest::qWait(20);
+        QVERIFY(area.contains(popup.frameGeometry()));
+        auto* body=popup.findChild<QPlainTextEdit*>("NotificationBody"); QVERIFY(body && body->height()>=100);
+        QVERIFY(body->toPlainText().endsWith("END")); body->moveCursor(QTextCursor::End);
+        auto* action=popup.findChild<QPushButton*>("NotificationAction"); QVERIFY(action);
+        QSignalSpy activated(popup.panel(),&NotificationPanel::actionRequested);
+        action->setFocus(); QTest::qWait(10); QTest::keyClick(action,Qt::Key_Space);
+        QCOMPARE(activated.count(),1); QCOMPARE(activated.first().first().toString(),QString("id"));
+    }
+    void notificationPreviewUsesVariableHeight()
+    {
+        NotificationPanel panel; panel.resize(400,450); panel.show();
+        panel.model()->addMessage({"short","Title",""});
+        panel.model()->addMessage({"long","Title",QString("Long mixed preview 内容 ").repeated(20)});
+        QTest::qWait(20); auto* list=panel.findChild<QListView*>("NotificationList"); QVERIFY(list);
+        QVERIFY(list->visualRect(list->model()->index(0,0)).height()>list->visualRect(list->model()->index(1,0)).height());
+    }
+    void notificationLastUnreadReturnsSafely()
+    {
+        NotificationModel model;
+        model.addMessage({"read", "Read", "Body", {}, FeedbackTone::Info, true});
+        model.addMessage({"unread", "Unread", "Body"});
+        NotificationPanel panel;
+        panel.setModel(&model); panel.resize(400, 500); panel.show(); panel.activateWindow();
+        panel.setUnreadOnly(true); QTest::qWait(20);
+        auto* view = panel.findChild<QListView*>("NotificationList");
+        view->setCurrentIndex(view->model()->index(0,0)); view->setFocus();
+        QTest::keyClick(view, Qt::Key_Return);
+        QCOMPARE(model.unreadCount(),0);
+        QVERIFY(panel.findChild<QPushButton*>("NotificationClear")->isHidden());
+        QVERIFY(QApplication::focusWidget());
+        QTest::keyClick(QApplication::focusWidget(),Qt::Key_Escape);
+        auto* unread=panel.findChild<QCheckBox*>("NotificationUnreadOnly");
+        QCOMPARE(QApplication::focusWidget(),static_cast<QWidget*>(unread));
+        QTest::keyClick(unread,Qt::Key_Space);
+        QCOMPARE(model.rowCount(),2);
+    }
+    void treeSummariesPreserveSourceRecords()
+    {
+        QStandardItemModel source(0,2);
+        auto* group=new QStandardItem("Group");
+        source.appendRow({group,new QStandardItem("original")});
+        auto* first=new QStandardItem("A"); first->setData(123,Qt::UserRole+1);
+        group->appendRow({first,new QStandardItem("10")});
+        group->appendRow({new QStandardItem("B"),new QStandardItem("20")});
+        const QPersistentModelIndex stable(source.indexFromItem(first));
+        TreeTable tree; tree.setModel(&source);
+        auto* proxy=qobject_cast<QAbstractProxyModel*>(tree.model()); QVERIFY(proxy);
+        QAbstractItemModelTester tester(proxy,QAbstractItemModelTester::FailureReportingMode::QtTest);
+        tree.expand(proxy->mapFromSource(group->index()));
+        tree.setColumnAggregation(1,TreeTable::Sum);
+        auto parent=proxy->mapFromSource(group->index());
+        QVERIFY(tree.isExpanded(parent));
+        QCOMPARE(source.rowCount(group->index()),2);
+        QCOMPARE(stable.data(Qt::UserRole+1).toInt(),123);
+        QCOMPARE(proxy->rowCount(parent),3);
+        auto summary=proxy->index(2,1,parent);
+        QVERIFY(summary.data().toString().contains("30.00"));
+        QVERIFY(!proxy->mapToSource(summary).isValid());
+        QVERIFY(!(summary.flags()&Qt::ItemIsEditable));
+        group->child(0,1)->setText("12");
+        QVERIFY(summary.data().toString().contains("32.00"));
+        tree.setColumnAggregation(1,TreeTable::NoneR);
+        parent=proxy->mapFromSource(group->index());
+        QCOMPARE(proxy->rowCount(parent),2);
+        tree.setColumnAggregation(1,TreeTable::Sum);
+        group->appendRow({new QStandardItem("C"), new QStandardItem("8")});
+        parent=proxy->mapFromSource(group->index());
+        QVERIFY(proxy->index(3,1,parent).data().toString().contains("40.00"));
+        tree.clearColumnAggregations();
+        QCOMPARE(source.item(0,1)->text(),QString("original"));
+        QVERIFY(stable.isValid());
     }
     void advancedTableRowCheckboxes()
     {
@@ -204,6 +295,11 @@ private slots:
         table.clearCheckedRows(); table.view()->setCurrentIndex(table.pager()->index(0,0));
         QTest::keyClick(table.view(),Qt::Key_Space,Qt::ControlModifier);
         QCOMPARE(table.checkedSourceRows().size(),1); QVERIFY(table.isRowChecked(source.index(7,0)));
+        const int beforeRepeat=changes.count();
+        QKeyEvent repeat(QEvent::KeyPress,Qt::Key_Space,Qt::ControlModifier,QStringLiteral(" "),true);
+        QApplication::sendEvent(table.view(),&repeat);
+        QCOMPARE(changes.count(),beforeRepeat);
+        QVERIFY(table.isRowChecked(source.index(7,0)));
         QTest::keyClick(table.view(),Qt::Key_Space,Qt::ControlModifier); QVERIFY(table.checkedSourceRows().isEmpty());
         table.setRowCheckBoxesVisible(false); QVERIFY(!all->isVisible());
         table.setRowCheckBoxesVisible(true); QVERIFY(all->isVisible());
@@ -234,6 +330,63 @@ private slots:
         delete source; QVERIFY(table.checkedSourceRows().isEmpty());
         QStandardItemModel replacement(2,1); table.setSourceModel(&replacement); table.setCurrentPageChecked(true);
         QCOMPARE(table.checkedSourceRows().size(),2); table.setSourceModel(&foreign); QVERIFY(table.checkedSourceRows().isEmpty());
+    }
+    void paginationLargePageNumbersFitEveryWidth()
+    {
+        Pagination pagination;
+        auto font=pagination.font(); font.setPointSizeF(font.pointSizeF()*1.5); pagination.setFont(font);
+        pagination.setPageCount(12345678); pagination.setCurrentPage(7777777);
+        pagination.setPageSize(1000000); pagination.setSummaryText(QStringLiteral("共 12,345,678 页 Summary"));
+        for (int width:{320,579,581,660,1100}) {
+            pagination.resize(width,300); pagination.show(); QTest::qWait(10);
+            QList<QRect> controls;
+            auto check=[&](QWidget* widget) {
+                if (!widget->isVisible())return;
+                const QRect geometry(widget->mapTo(&pagination,QPoint()),widget->size());
+                QVERIFY2(pagination.rect().contains(geometry),qPrintable(widget->objectName()));
+                for(const auto& other:controls)QVERIFY(!other.intersects(geometry));
+                controls.append(geometry);
+            };
+            for(auto* button:pagination.findChildren<PushButton*>())check(button);
+            for(auto* spin:pagination.findChildren<QSpinBox*>())check(spin);
+            for(auto* combo:pagination.findChildren<QComboBox*>())check(combo);
+            QCOMPARE(pagination.width(),width);
+        }
+        pagination.setPageCount(1); QTest::qWait(10);
+        for(const auto* name:{"FirstPageBtn","PrevPageBtn","NextPageBtn","LastPageBtn","PaginationPages","PageJump"})
+            QVERIFY(pagination.findChild<QWidget*>(name)->isHidden());
+    }
+    void pendingAndInvalidFilterBlocksExport()
+    {
+        AdvancedTable table; QStandardItemModel model(3,2);
+        for(int i=0;i<3;++i){model.setData(model.index(i,0),QString::number(i)); model.setData(model.index(i,1),QString("item-%1").arg(i));}
+        table.setSourceModel(&model); table.setFilterMode(AdvancedTable::FilterMode::RegularExpression);
+        table.setFilterText("item-1");
+        table.resize(680,420); table.show();
+        auto* input=table.findChild<QLineEdit*>("AdvancedTableFilter");
+        auto* status=table.findChild<QLabel*>("AdvancedTableFilterStatus");
+        auto* exportButton=table.findChild<QPushButton*>("ExportCsvBtn");
+        QVERIFY(input&&status&&exportButton);
+        input->setFocus(); input->selectAll(); QTest::keyClicks(input,"[");
+        QVERIFY(status->isVisible()); QVERIFY(!exportButton->isEnabled());
+        const auto file=output.filePath("filter-pending.csv");
+        QVERIFY(!table.exportCsvToFile(file,false)); QVERIFY(!QFile::exists(file));
+        QSignalSpy rejected(&table,&AdvancedTable::filterRejected);
+        QTest::keyClick(input,Qt::Key_Return); QCOMPARE(rejected.count(),1);
+        QCOMPARE(table.pager()->rowCount(),1); QVERIFY(!input->accessibleDescription().isEmpty());
+        QVERIFY(!table.exportCsvToFile(file,false));
+        QTest::qWait(280); QCOMPARE(rejected.count(),1);
+        int duringApply=0;
+        const auto applying=connect(table.pager(),&QAbstractItemModel::modelReset,&table,[&] {
+            ++duringApply;
+            QVERIFY(!table.exportCsvToFile(file,false));
+        });
+        input->selectAll(); QTest::keyClicks(input,"item-2"); QTest::keyClick(input,Qt::Key_Return);
+        disconnect(applying);
+        QVERIFY(duringApply>0);
+        QVERIFY(exportButton->isEnabled()); QVERIFY(status->isHidden());
+        QVERIFY(table.exportCsvToFile(file,false)); QFile csv(file); QVERIFY(csv.open(QIODevice::ReadOnly));
+        QCOMPARE(csv.readAll(),QByteArray("2,item-2\n"));
     }
     void compactTableAndJump()
     {

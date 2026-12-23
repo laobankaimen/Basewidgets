@@ -8,10 +8,15 @@
 #include <QTreeView>
 #include <QStandardItemModel>
 #include <QStandardItem>
+#include <QPointer>
+#include <QItemSelectionModel>
+#include <QPersistentModelIndex>
 #include <basewidgets/Styles/QtAdvancedStylesheet.h>
 #include <basewidgets/QtAdvancedUIExport.h>
 
 namespace basewidgets {
+
+class TreeSummaryProxy;
 
 class ACSS_UI_EXPORT TreeTable : public QTreeView
 {
@@ -21,6 +26,9 @@ public:
 
     explicit TreeTable(QWidget* parent = nullptr);
     ~TreeTable() override;
+    // 借用源模型；model() 返回视图代理，业务索引须通过代理映射。
+    void setModel(QAbstractItemModel* model) override;
+    QAbstractItemModel* sourceModel() const { return m_sourceModel; }
 
     void setStyleManager(acss::QtAdvancedStylesheet* manager);
     acss::QtAdvancedStylesheet* styleManager() const { return m_manager; }
@@ -44,15 +52,19 @@ protected:
 
 private:
     void attachToManager();
-    double aggregateChildren(const QModelIndex& parent, int column, Aggregation agg, int& count) const;
-    void removeExistingSummaryRows();
-    void appendSummaryRow(QStandardItemModel* m, QStandardItem* parentItem, int column, Aggregation agg);
+    void saveTreeState();
+    void restoreTreeState();
 
 private slots:
     void onStylesheetChanged();
 
 private:
     acss::QtAdvancedStylesheet* m_manager = nullptr;
+    QPointer<QAbstractItemModel> m_sourceModel;
+    TreeSummaryProxy* m_summaryProxy = nullptr;
+    QList<QPersistentModelIndex> m_expandedBeforeReset;
+    QList<QPersistentModelIndex> m_selectedBeforeReset;
+    QPersistentModelIndex m_currentBeforeReset;
     bool m_virtualization = true;
     bool m_groupSummary = true;
     QHash<int, Aggregation> m_columnAggs;

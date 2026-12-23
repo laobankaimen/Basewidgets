@@ -13,7 +13,7 @@ struct ACSS_UI_EXPORT TaskQueueSnapshot {
 };
 /** QPainter 任务队列仪表，不启动任务、不访问线程池；业务传入快照。
  * 单队列完成率=(成功+失败)/该队列总数，失败始终单独显示，不伪装为成功。
- * 支持鼠标分类点击、方向键选择、Enter/Space 激活及可扩展右键菜单。 */
+ * 支持鼠标同一状态按下并释放后激活、方向键选择、Enter/Space 激活及可扩展右键菜单。 */
 class ACSS_UI_EXPORT TaskQueueDashboard : public StyledWidget {
     Q_OBJECT
 public:
@@ -33,6 +33,9 @@ signals:
 protected:
     void paintEvent(QPaintEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
+    void mouseMoveEvent(QMouseEvent*) override;
+    void mouseReleaseEvent(QMouseEvent*) override;
+    bool event(QEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
     void contextMenuEvent(QContextMenuEvent*) override;
     void focusInEvent(QFocusEvent*) override;
@@ -43,6 +46,9 @@ private:
     void activate();
     QVector<TaskQueueSnapshot> m_queues;
     int m_selected=0;
+    QString m_pressedId;
+    int m_pressedState=-1;
+    int m_hovered=-1;
 };
 /** 核验结果互斥：valid/missing/corrupt/duplicate 之和 <= total。
  * 未核验=total-各结果之和；duplicate 是已判定重复并单独归类的记录，不包含于 valid。
@@ -76,6 +82,9 @@ signals:
 protected:
     void paintEvent(QPaintEvent*) override;
     void mousePressEvent(QMouseEvent*) override;
+    void mouseMoveEvent(QMouseEvent*) override;
+    void mouseReleaseEvent(QMouseEvent*) override;
+    bool event(QEvent*) override;
     void keyPressEvent(QKeyEvent*) override;
     void contextMenuEvent(QContextMenuEvent*) override;
     void focusInEvent(QFocusEvent*) override;
@@ -85,7 +94,7 @@ private:
     int hit(const QPoint& point) const;
     DataQualitySnapshot m_snapshot;
     bool m_known=false;
-    int m_selected=0;
+    int m_selected=0,m_pressed=-1,m_hovered=-1;
 };
 }
 Q_DECLARE_METATYPE(basewidgets::TaskQueueSnapshot)

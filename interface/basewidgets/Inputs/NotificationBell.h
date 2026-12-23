@@ -25,6 +25,7 @@ signals:
     void unreadCountChanged(int count);
 protected:
     void paintEvent(QPaintEvent*) override;
+    void changeEvent(QEvent* event) override;
 private:
     QPointer<NotificationModel> m_model;
     int m_unread=0;

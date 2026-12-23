@@ -26,6 +26,9 @@
 #include <QRadialGradient>
 #include <QResizeEvent>
 #include <QScreen>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QApplication>
 #include <QShowEvent>
 #include <QStyle>
 #include <QToolButton>
@@ -86,7 +89,7 @@ LoginDialog::LoginDialog(QWidget* parent)
     setObjectName("LoginDialog");
     setWindowTitle(tr("登录"));
     setSizeGripEnabled(false);
-    setMinimumSize(800, 472);
+    setMinimumSize(280, 240);
     m_loginTitle = tr("欢迎登录");
     m_accountPlaceholder = tr("请输入账号");
     m_passwordPlaceholder = tr("请输入密码");
@@ -112,6 +115,7 @@ LoginDialog::~LoginDialog() = default;
 
 void LoginDialog::initUI()
 {
+    setProperty("_bwBasePointSize", qMax<qreal>(1.0, font().pointSizeF()));
     m_banner = new LoginBanner(this);
     m_banner->setObjectName("LoginDialogBanner");
     m_banner->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -130,7 +134,18 @@ void LoginDialog::initUI()
     brandLayout->addLayout(brandRow);
     brandLayout->addStretch();
 
-    m_formPanel = new QWidget(this);
+    m_formScroll = new QScrollArea(this);
+    m_formScroll->setFrameShape(QFrame::NoFrame);
+    m_formScroll->setAutoFillBackground(false);
+    m_formScroll->setWidgetResizable(true);
+    m_formScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_formScroll->viewport()->setAutoFillBackground(false);
+    m_formPanel = new QWidget;
+    m_formScroll->setWidget(m_formPanel);
+    m_formPanel->setAutoFillBackground(false);
+    connect(qApp, &QApplication::focusChanged, this, [this](QWidget*, QWidget* now) {
+        if (now && m_formPanel->isAncestorOf(now)) m_formScroll->ensureWidgetVisible(now, 0, 8);
+    });
     m_formPanel->setObjectName("LoginDialogForm");
     m_formLayout = new QVBoxLayout(m_formPanel);
     m_formLayout->setContentsMargins(24, 6, 24, 6);
@@ -204,6 +219,7 @@ void LoginDialog::initUI()
     m_formLayout->addWidget(m_captchaHost);
 
     auto* options = new QHBoxLayout;
+    options->setObjectName("LoginDialogOptions");
     options->setContentsMargins(0, 0, 0, 0);
     options->setSpacing(8);
     m_remember = new CheckBox(m_rememberText, m_formPanel);
@@ -212,12 +228,15 @@ void LoginDialog::initUI()
     m_reveal->setObjectName("LoginDialogReveal");
     m_remember->setFont(fontAtSize(m_remember->font(), 9.5, QFont::Normal));
     m_reveal->setFont(fontAtSize(m_reveal->font(), 9.5, QFont::Normal));
-    options->addWidget(m_remember);
-    options->addStretch(1);
-    options->addWidget(m_reveal);
+    options->addWidget(m_remember,0,Qt::AlignLeading);
+    options->addWidget(m_reveal,0,Qt::AlignLeading);
     m_formLayout->addLayout(options);
 
-    m_error = new ElidedLabel(m_formPanel);
+    auto* errorSlot=new QWidget(m_formPanel);
+    errorSlot->setObjectName("LoginErrorSlot");
+    auto* errorLayout=new QVBoxLayout(errorSlot);
+    errorLayout->setContentsMargins(0,0,0,0);
+    m_error = new ElidedLabel(errorSlot);
     m_error->setObjectName("LoginDialogError");
     m_error->setTextFormat(Qt::PlainText);
     // 隐藏时仍保留同一行高度，避免校验或异步认证结果推动输入和按钮。
@@ -226,7 +245,9 @@ void LoginDialog::initUI()
     m_error->setSizePolicy(errorPolicy);
     m_error->setFixedHeight(QFontMetrics(m_error->font()).lineSpacing() + 2);
     m_error->hide();
-    m_formLayout->addWidget(m_error);
+    errorSlot->setFixedHeight(m_error->height());
+    errorLayout->addWidget(m_error);
+    m_formLayout->addWidget(errorSlot);
 
     m_submit = new PushButton(m_submitText, m_formPanel);
     m_submit->setObjectName("LoginDialogSubmit");
@@ -241,7 +262,7 @@ void LoginDialog::initUI()
     m_changePassword->setObjectName("LoginDialogChangePassword");
     m_changePassword->setAppearance(ButtonAppearance::Subtle);
     m_changePassword->setFont(fontAtSize(m_changePassword->font(), 9.5, QFont::Medium));
-    m_formLayout->addWidget(m_changePassword, 0, Qt::AlignHCenter);
+    m_formLayout->addWidget(m_changePassword);
 
     m_footer = new QLabel(m_formPanel);
     m_footer->setTextFormat(Qt::PlainText);
@@ -250,6 +271,8 @@ void LoginDialog::initUI()
     m_footer->setAlignment(Qt::AlignHCenter);
     m_footer->setFont(fontAtSize(m_footer->font(), 9, QFont::Normal));
     m_formLayout->addWidget(m_footer);
+
+    updateTypography();
 
     // 展示文字与表单留白的鼠标事件交给弹窗，输入框和按钮自行处理。
     for (QLabel* label : findChildren<QLabel*>())
@@ -436,63 +459,79 @@ void LoginDialog::setBannerVisible(bool visible)
 
 bool LoginDialog::isBannerVisible() const
 {
-    return m_banner && m_banner->isVisible() && m_bannerRequested;
+    return m_banner && m_banner->isVisible() && m_bannerRequested && width()>=820;
 }
 
 void LoginDialog::updateBannerVisibility()
 {
     if (!m_banner || !m_closeButton) return;
+    const auto* screen = WindowPlacement::screenFor(parentWidget() && !isVisible() ? parentWidget() : this);
+    const QRect available = screen ? screen->availableGeometry() : QRect(QPoint(), QSize(artworkWidth, artworkHeight));
+    if (!m_autoSizing && (width()>available.width() || height()>available.height())) {
+        m_autoSizing = true;
+        resize(size().boundedTo(available.size()));
+        m_autoSizing = false;
+    }
     m_banner->setGeometry(rect());
-    m_banner->setVisible(true);
-    if (auto* banner = static_cast<LoginBanner*>(m_banner))
-        banner->setArtworkVisible(m_bannerRequested);
-    const int surfaceWidth = m_banner->width();
-    const int surfaceHeight = m_banner->height();
-    const int formAreaLeft = qRound(surfaceWidth * qreal(brandWidth) / artworkWidth);
-    const int formAreaWidth = surfaceWidth - formAreaLeft;
-    m_banner->layout()->setContentsMargins(32, 28, formAreaWidth + 32, 0);
-    const int panelWidth = qBound(340, formAreaWidth - 28, 360);
-    const int topInset = m_closeButton->height() + 14;
-    int bottomInset = 28;
-    const auto formHeight = [this, panelWidth] {
-        return m_formLayout->hasHeightForWidth()
-            ? m_formLayout->heightForWidth(panelWidth) : m_formLayout->sizeHint().height();
+    m_banner->show();
+    const bool showBrand = m_bannerRequested && width() >= 820;
+    static_cast<LoginBanner*>(m_banner)->setArtworkVisible(showBrand);
+    m_bannerLogo->setVisible(showBrand);
+    m_bannerTitle->setVisible(showBrand && !m_productName.isEmpty());
+    const int formAreaLeft = showBrand ? qRound(width()*qreal(brandWidth)/artworkWidth) : 0;
+    const int formAreaWidth = width() - formAreaLeft;
+    m_banner->layout()->setContentsMargins(32,28,showBrand ? formAreaWidth+32 : 0,0);
+    const int panelWidth = qMax(1,qMin(formAreaWidth-28,showBrand?560:760));
+    const int contentWidth = qMax(1,panelWidth-48-style()->pixelMetric(QStyle::PM_ScrollBarExtent));
+    auto* options = m_formPanel->findChild<QHBoxLayout*>("LoginDialogOptions");
+    if (options) {
+        const QFontMetrics fm(m_remember->font());
+        const int optionNeed = fm.horizontalAdvance(m_rememberText)+fm.horizontalAdvance(m_revealText)+64;
+        options->setDirection(optionNeed>contentWidth ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    }
+    auto fitText = [contentWidth](QAbstractButton* button,const QString& text,int padding) {
+        button->setMinimumWidth(0);
+        button->setMaximumWidth(QWIDGETSIZE_MAX);
+        button->setText(button->fontMetrics().elidedText(text,Qt::ElideMiddle,qMax(1,contentWidth-padding)));
+        button->setToolTip(text);
+        button->setAccessibleName(text);
+        if (qobject_cast<QCheckBox*>(button)) button->setMaximumWidth(button->sizeHint().width());
     };
-    m_formLayout->setSpacing(12);
-    // 标题或副标题在显示后改变时，先刷新嵌套布局的换行度量。
-    m_formLayout->activate();
-    int contentHeight = formHeight();
-    const int requiredHeight = topInset + contentHeight + bottomInset;
-    if (isVisible() && !m_autoSizing && surfaceHeight < requiredHeight) {
-        QScreen* screen = windowHandle() ? windowHandle()->screen() : QGuiApplication::primaryScreen();
-        const int screenHeight = screen ? screen->availableGeometry().height() - 8 : requiredHeight;
-        const int targetHeight = qMin(requiredHeight, qMax(height(), screenHeight));
-        if (targetHeight > height()) {
-            m_autoSizing = true;
-            resize(width(), targetHeight);
-            m_autoSizing = false;
-            return;
-        }
+    fitText(m_remember,m_rememberText,32);
+    fitText(m_reveal,m_revealText,32);
+    fitText(m_submit,m_busy?m_busyText:m_submitText,32);
+    fitText(m_changePassword,m_changePasswordText,32);
+    for (auto* label : {m_formTitle,m_formSubtitle,m_footer}) {
+        label->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
+        label->setFixedHeight(qMax(label->fontMetrics().height(),label->heightForWidth(contentWidth)));
     }
-    // 缩放后工作区不够高时，先收紧留白，避免裁掉标题或验证码输入框。
-    if (surfaceHeight < requiredHeight) {
-        bottomInset = 8;
-        m_formLayout->setSpacing(4);
-        contentHeight = formHeight();
+    m_formLayout->setSpacing(8);
+    m_formLayout->invalidate();
+    const int contentHeight = m_formLayout->hasHeightForWidth()
+        ? m_formLayout->heightForWidth(qMax(1,panelWidth-style()->pixelMetric(QStyle::PM_ScrollBarExtent)))
+        : m_formLayout->sizeHint().height();
+    m_formPanel->setMinimumHeight(contentHeight);
+    const int topInset = m_closeButton->height()+14;
+    const int targetHeight = qMin(available.height(),topInset+contentHeight+12);
+    if (isVisible() && !m_autoSizing && height()<targetHeight) {
+        m_autoSizing=true;
+        resize(width(),targetHeight);
+        m_autoSizing=false;
+        m_banner->setGeometry(rect());
     }
-    const int availableHeight = qMax(1, surfaceHeight - topInset - bottomInset);
-    const int panelHeight = qMin(contentHeight, availableHeight);
-    const int panelY = topInset + (availableHeight - panelHeight) / 2;
-    const int panelX = formAreaLeft + (formAreaWidth - panelWidth) / 2;
-    m_formPanel->setGeometry(panelX, panelY, panelWidth, panelHeight);
-    m_closeButton->move(width() - m_closeButton->width() - 10, 10);
+    const int availableHeight = qMax(1,height()-topInset-12);
+    const int panelHeight = qMin(contentHeight,availableHeight);
+    m_formScroll->setGeometry(formAreaLeft+(formAreaWidth-panelWidth)/2,
+                              topInset+(availableHeight-panelHeight)/2,panelWidth,panelHeight);
+    m_closeButton->move(width()-m_closeButton->width()-10,10);
+    if (isVisible() && !m_dragging && !available.contains(frameGeometry())) WindowPlacement::ensureVisible(this);
 }
 
 void LoginDialog::updateBrand()
 {
     if (m_bannerTitle) {
         m_bannerTitle->setText(m_productName);
-        m_bannerTitle->setVisible(!m_productName.isEmpty());
+        m_bannerTitle->setVisible(m_bannerRequested && width()>=820 && !m_productName.isEmpty());
     }
     if (m_formSubtitle) {
         m_formSubtitle->setText(m_tagline);
@@ -623,6 +662,7 @@ void LoginDialog::setCaptchaPixmap(const QPixmap& image)
 
 void LoginDialog::setBusy(bool busy)
 {
+    if (m_busy==busy) return;
     m_busy = busy;
     applyState();
 }
@@ -640,7 +680,12 @@ void LoginDialog::applyState()
                             static_cast<QWidget*>(m_changePassword)}) {
         if (widget) widget->setEnabled(enabled);
     }
-    if (m_submit) m_submit->setText(m_busy ? m_busyText : m_submitText);
+    if (m_submit) {
+        const QString full=m_busy?m_busyText:m_submitText;
+        m_submit->setText(m_submit->fontMetrics().elidedText(full,Qt::ElideMiddle,qMax(1,m_submit->width()-32)));
+        m_submit->setToolTip(full);
+        m_submit->setAccessibleName(full);
+    }
     if (m_busy && m_reveal) m_reveal->setChecked(false);
 }
 
@@ -654,7 +699,6 @@ void LoginDialog::setError(const QString& message, Field field)
             .arg(message.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br/>"))));
         m_error->setVisible(!message.isEmpty());
     }
-    updateBannerVisibility();
     for (LineEdit* edit : {m_account, m_password, m_captcha}) {
         if (edit) edit->setAccessibleDescription(QString());
     }
@@ -732,8 +776,11 @@ void LoginDialog::loginSucceeded()
 void LoginDialog::showEvent(QShowEvent* event)
 {
     QDialog::showEvent(event);
+    updateTypography();
+    if (m_formLayout) m_formLayout->activate();
     updateBannerVisibility();
     updateBrand();
+    updateBannerVisibility();
     if (!m_centeredOnce) {
         m_centeredOnce = true;
         WindowPlacement::centerOnParent(this);
@@ -746,6 +793,7 @@ void LoginDialog::showEvent(QShowEvent* event)
 void LoginDialog::resizeEvent(QResizeEvent* event)
 {
     QDialog::resizeEvent(event);
+    updateTypography();
     updateBannerVisibility();
 }
 
@@ -753,14 +801,44 @@ void LoginDialog::changeEvent(QEvent* event)
 {
     QDialog::changeEvent(event);
     if (event->type() == QEvent::FontChange) {
+        updateTypography();
         updateColors();
-        if (m_error) m_error->setFixedHeight(QFontMetrics(m_error->font()).lineSpacing() + 2);
+        if (m_error) {
+            const int h=QFontMetrics(m_error->font()).lineSpacing()+2;
+            m_error->setFixedHeight(h);
+            m_error->parentWidget()->setFixedHeight(h);
+        }
         updateBannerVisibility();
     } else if (event->type() == QEvent::ScreenChangeInternal) {
         updateBrand();
         updateBannerVisibility();
         if (m_banner) m_banner->update();
     }
+}
+
+void LoginDialog::updateTypography()
+{
+    if (!m_formTitle || !m_account) return;
+    const qreal basePointSize = property("_bwBasePointSize").toReal();
+    const qreal points = font().pointSizeF() > 0 ? font().pointSizeF() : font().pixelSize()*72.0/logicalDpiY();
+    const qreal scale = qBound<qreal>(0.75, points / qMax<qreal>(1.0, basePointSize), 2.5);
+    const auto scaled = [scale](const QFont& base, qreal points, QFont::Weight weight) {
+        QFont result = base;
+        result.setPointSizeF(points * scale);
+        result.setWeight(weight);
+        return result;
+    };
+    m_bannerTitle->setFont(scaled(m_bannerTitle->font(), 14, QFont::DemiBold));
+    m_formTitle->setFont(scaled(m_formTitle->font(), 19, QFont::DemiBold));
+    m_formSubtitle->setFont(scaled(m_formSubtitle->font(), 10.5, QFont::Normal));
+    m_account->setFont(scaled(m_account->font(), 10.5, QFont::Normal));
+    m_password->setFont(scaled(m_password->font(), 10.5, QFont::Normal));
+    m_captcha->setFont(scaled(m_captcha->font(), 10.5, QFont::Normal));
+    m_remember->setFont(scaled(m_remember->font(), 9.5, QFont::Normal));
+    m_reveal->setFont(scaled(m_reveal->font(), 9.5, QFont::Normal));
+    m_submit->setFont(scaled(m_submit->font(), 11, QFont::DemiBold));
+    m_changePassword->setFont(scaled(m_changePassword->font(), 9.5, QFont::Medium));
+    m_footer->setFont(scaled(m_footer->font(), 9, QFont::Normal));
 }
 
 void LoginDialog::mousePressEvent(QMouseEvent* event)

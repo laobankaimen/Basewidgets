@@ -16,7 +16,8 @@
 - `coordinateClicked / coordinateHovered` 给出轴坐标；`selectionMade` 返回排序后的选区上下界。
 - `viewRangesChanged` 支持同步视口；不同物理单位的横轴不要直接连在一起。
 - `userNavigationStarted / viewReset / interactionModeChanged` 可用于同步工具栏和业务控制状态。
-- 流式图表手动导航后暂停跟随，新数据不会抢回视口；复位回到最新缓存并恢复跟随。
+- 拖动、框选放大或滚轮实际改变视口后，单次手势发一次 `userNavigationStarted`；流式图表暂停跟随，新数据不会抢回视口。单击拾取、仅选区、过小框选、Esc 取消均保留跟随。双击/Home 复位回到最新缓存并恢复跟随。
+- 无垂直滚轮增量、禁用缩放、没有可缩放轴或滚轮未改变视口时，事件继续传给 Qt 父容器。
 - 暂停跟随不停止数据接收，也不永久保留超过容量的旧数据。长历史回放应由业务数据源重新加载。
 
 ### 扩展右键菜单

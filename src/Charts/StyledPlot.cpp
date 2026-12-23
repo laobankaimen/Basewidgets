@@ -9,6 +9,32 @@
 #include <basewidgets/Charts/SampledGraph.h>
 #include <cmath>
 namespace basewidgets {
+namespace {
+// Capture the currently navigable axes before forwarding a mouse gesture,
+// so an ignored move or wheel packet never suspends live following.
+struct AxisRange {
+    QPointer<QCPAxis> axis;
+    QCPRange range;
+};
+QVector<AxisRange> navigationRanges(QCPAxisRect* rect, bool zoom)
+{
+    QVector<AxisRange> result;
+    const auto orientations = zoom ? rect->rangeZoom() : rect->rangeDrag();
+    for (auto orientation : {Qt::Horizontal, Qt::Vertical}) {
+        if (!orientations.testFlag(orientation)) continue;
+        const auto axes = zoom ? rect->rangeZoomAxes(orientation) : rect->rangeDragAxes(orientation);
+        for (auto* axis : axes)
+            if (axis) result.append({axis,axis->range()});
+    }
+    return result;
+}
+bool rangesChanged(const QVector<AxisRange>& ranges)
+{
+    for (const auto& entry : ranges)
+        if (entry.axis && entry.axis->range()!=entry.range) return true;
+    return false;
+}
+}
 StyledPlot::StyledPlot(QWidget* parent) : QCustomPlot(parent)
 {
     StyleManagerAdapter::instance();
@@ -149,6 +175,8 @@ void StyledPlot::setInteractionMode(InteractionMode mode)
 {
     if(mode!=InteractionMode::Pan && mode!=InteractionMode::RectangleZoom && mode!=InteractionMode::RectangleSelect && mode!=InteractionMode::Inspect) return;
     if(selectionRect()->isActive()) selectionRect()->cancel();
+    if(m_pressed) m_cancelledDrag=true;
+    m_pressed=false;
     m_mode=mode; m_temporaryZoom=false; applyMode(); emit interactionModeChanged(mode);
 }
 void StyledPlot::acceptRectangle(const QRect& rectangle)
@@ -158,41 +186,80 @@ void StyledPlot::acceptRectangle(const QRect& rectangle)
     const double a=xAxis->pixelToCoord(area.left()),b=xAxis->pixelToCoord(area.right());
     const double c=yAxis->pixelToCoord(area.top()),d=yAxis->pixelToCoord(area.bottom());
     const QCPRange x(qMin(a,b),qMax(a,b)),y(qMin(c,d),qMax(c,d));
+    const QPointer<StyledPlot> guard(this);
     emit selectionMade(x.lower,x.upper,y.lower,y.upper);
+    if (!guard) return;
     if(m_mode==InteractionMode::RectangleZoom || m_temporaryZoom) {
-        notifyUserNavigation();
-        setViewRanges(m_navigationAxes.testFlag(Qt::Horizontal)?x:xAxis->range(),m_navigationAxes.testFlag(Qt::Vertical)?y:yAxis->range());
+        const auto oldX=xAxis->range(),oldY=yAxis->range();
+        const auto targetX=m_navigationAxes.testFlag(Qt::Horizontal)?x:oldX;
+        const auto targetY=m_navigationAxes.testFlag(Qt::Vertical)?y:oldY;
+        if (targetX==oldX && targetY==oldY) return;
+        if(!m_hasHome) setResetRanges(oldX,oldY);
+        if(setViewRanges(targetX,targetY) && guard &&
+           (xAxis->range()!=oldX || yAxis->range()!=oldY))
+            notifyUserNavigation();
     }
 }
 void StyledPlot::mousePressEvent(QMouseEvent* event)
 {
-    m_pressed=event->button()==Qt::LeftButton && axisRect()->rect().contains(event->pos());
-    if(m_pressed) {
+    if (event->button()==Qt::LeftButton) {
+        m_pressed=axisRect()->rect().contains(event->pos());
+        m_navigationStarted=false; m_cancelledDrag=false;
         m_pressPixel=event->pos();
-        m_temporaryZoom=m_mode==InteractionMode::Pan && event->modifiers().testFlag(Qt::ShiftModifier);
-        applyMode();
-        if(m_mode!=InteractionMode::Inspect) notifyUserNavigation();
+        if(m_pressed && m_mode==InteractionMode::Pan && event->modifiers().testFlag(Qt::ShiftModifier)) {
+            m_temporaryZoom=true;
+            applyMode();
+        }
     }
     QCustomPlot::mousePressEvent(event);
 }
 void StyledPlot::mouseReleaseEvent(QMouseEvent* event)
 {
-    const bool click=m_pressed && event->button()==Qt::LeftButton && !m_temporaryZoom
+    const bool left=event->button()==Qt::LeftButton;
+    const bool click=m_pressed && left && !m_navigationStarted && !m_temporaryZoom
         && (m_mode==InteractionMode::Pan || m_mode==InteractionMode::Inspect)
         && (event->pos()-m_pressPixel).manhattanLength()<4 && axisRect()->rect().contains(event->pos());
+    const QPointer<StyledPlot> guard(this);
     QCustomPlot::mouseReleaseEvent(event);
+    if(!guard) return;
+    if(left) {
+        m_pressed=false; m_navigationStarted=false; m_cancelledDrag=false;
+        if(m_temporaryZoom) { m_temporaryZoom=false; applyMode(); }
+    }
     if(click) emit coordinateClicked(xAxis->pixelToCoord(event->pos().x()),yAxis->pixelToCoord(event->pos().y()),event->modifiers());
-    m_pressed=false; m_temporaryZoom=false; applyMode();
 }
 void StyledPlot::mouseMoveEvent(QMouseEvent* event)
 {
-    QCustomPlot::mouseMoveEvent(event);
-    if(axisRect()->rect().contains(event->pos())) emit coordinateHovered(xAxis->pixelToCoord(event->pos().x()),yAxis->pixelToCoord(event->pos().y()));
+    const bool leftDown=event->buttons().testFlag(Qt::LeftButton);
+    const bool panning=leftDown && !m_cancelledDrag && !m_temporaryZoom && m_mode==InteractionMode::Pan
+        && interactions().testFlag(QCP::iRangeDrag);
+    const bool tinyMove=panning && !m_navigationStarted && (event->pos()-m_pressPixel).manhattanLength()<4;
+    const QPointer<StyledPlot> guard(this);
+    if (tinyMove || (leftDown && m_cancelledDrag)) {
+        // QCustomPlot immediately changes the view even on sub-threshold
+        // jitter. Keep both the picking target and the live viewport stable.
+        emit mouseMove(event);
+        event->accept();
+    } else {
+        const auto oldX=xAxis->range(),oldY=yAxis->range();
+        const auto ranges=panning && !m_navigationStarted ? navigationRanges(axisRect(),false) : QVector<AxisRange>();
+        QCustomPlot::mouseMoveEvent(event);
+        if(!guard) return;
+        if (!ranges.isEmpty() && rangesChanged(ranges)) {
+            m_navigationStarted=true;
+            if(!m_hasHome) setResetRanges(oldX,oldY);
+            notifyUserNavigation();
+        }
+    }
+    if(guard && axisRect()->rect().contains(event->pos())) emit coordinateHovered(xAxis->pixelToCoord(event->pos().x()),yAxis->pixelToCoord(event->pos().y()));
 }
 void StyledPlot::mouseDoubleClickEvent(QMouseEvent* event)
 {
+    const QPointer<StyledPlot> guard(this);
     QCustomPlot::mouseDoubleClickEvent(event);
-    if(event->button()==Qt::LeftButton && axisRect()->rect().contains(event->pos())) { m_pressed=false; resetView(); }
+    if(guard && event->button()==Qt::LeftButton && axisRect()->rect().contains(event->pos())) {
+        m_pressed=false; m_cancelledDrag=true; resetView();
+    }
 }
 void StyledPlot::wheelEvent(QWheelEvent* event)
 {
@@ -201,28 +268,63 @@ void StyledPlot::wheelEvent(QWheelEvent* event)
 #else
     const QPointF position=event->posF();
 #endif
-    if(!axisRect()->rect().contains(position.toPoint())) { QCustomPlot::wheelEvent(event); return; }
-    emit mouseWheel(event);
-    if(interactions().testFlag(QCP::iRangeZoom) && event->angleDelta().y()!=0) {
-        notifyUserNavigation();
-        // Same axis/anchor semantics as QCPAxisRect, with a queued frame instead
-        // of a synchronous render for every wheel packet.
+    const Qt::ScrollPhase phase=event->phase();
+    if(phase==Qt::ScrollBegin || phase==Qt::ScrollEnd || phase==Qt::NoScrollPhase)
+        m_wheelNavigating=false;
+    if(!interactions().testFlag(QCP::iRangeZoom) || event->angleDelta().y()==0) {
+        event->ignore(); return;
+    }
+    const QPointer<StyledPlot> guard(this);
+    const auto oldX=xAxis->range(),oldY=yAxis->range();
+    bool navigated=false;
+    if(!axisRect()->rect().contains(position.toPoint())) {
+        // Axis labels, additional axis rects and color scales retain QCP's
+        // own zoom behavior. QCP accepts even unhandled events, so compare
+        // the ranges to decide whether the parent scroll area needs them.
+        QVector<AxisRange> viewRanges;
+        for(auto* rect:axisRects()) viewRanges+=navigationRanges(rect,true);
+        QVector<AxisRange> colorRanges;
+        for(auto* scale:findChildren<QCPColorScale*>())
+            if(scale->rangeZoom() && scale->axis()) colorRanges.append({scale->axis(),scale->axis()->range()});
+        if(viewRanges.isEmpty() && colorRanges.isEmpty()) { event->ignore(); return; }
+        QCustomPlot::wheelEvent(event);
+        if(!guard) return;
+        navigated=rangesChanged(viewRanges);
+        if(!navigated && !rangesChanged(colorRanges)) { event->ignore(); return; }
+    } else {
+        const auto ranges=navigationRanges(axisRect(),true);
+        if(ranges.isEmpty()) { event->ignore(); return; }
+        emit mouseWheel(event);
+        if(!guard) return;
+        // Use the same axis/anchor semantics as QCPAxisRect, but queue the replot.
         const double steps=event->angleDelta().y()/120.;
-        for(auto orientation:{Qt::Horizontal,Qt::Vertical})if(axisRect()->rangeZoom().testFlag(orientation)) {
+        for(const auto& entry:ranges) {
+            auto* axis=entry.axis.data();
+            if(!axis) continue;
+            const auto orientation=axis->orientation();
             const double factor=std::pow(axisRect()->rangeZoomFactor(orientation),steps);
-            if(!std::isfinite(factor)||factor<=0)continue;
-            for(auto* axis:axisRect()->rangeZoomAxes(orientation))if(axis)
-                axis->scaleRange(factor,axis->pixelToCoord(orientation==Qt::Horizontal?position.x():position.y()));
+            if(!std::isfinite(factor)||factor<=0||factor==1)continue;
+            axis->scaleRange(factor,axis->pixelToCoord(orientation==Qt::Horizontal?position.x():position.y()));
+            if(!guard) return;
         }
+        navigated=rangesChanged(ranges);
+        if(!navigated) { event->ignore(); return; }
         replot();
     }
     event->accept();
+    if(navigated && !m_wheelNavigating) {
+        m_wheelNavigating=(phase!=Qt::NoScrollPhase && phase!=Qt::ScrollEnd);
+        if(!m_hasHome) setResetRanges(oldX,oldY);
+        notifyUserNavigation();
+    }
 }
 void StyledPlot::keyPressEvent(QKeyEvent* event)
 {
     if(event->key()==Qt::Key_Home) { resetView(); event->accept(); return; }
     if(event->key()==Qt::Key_Escape) {
-        selectionRect()->cancel(); m_pressed=false; m_temporaryZoom=false; applyMode(); event->accept(); return;
+        selectionRect()->cancel(); m_cancelledDrag=m_pressed; m_pressed=false;
+        if(m_temporaryZoom) { m_temporaryZoom=false; applyMode(); }
+        event->accept(); return;
     }
     QWidget::keyPressEvent(event);
 }
