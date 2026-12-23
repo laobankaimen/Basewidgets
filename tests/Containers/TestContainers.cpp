@@ -78,6 +78,50 @@ private slots:
         QVERIFY(toast.isVisible()); QVERIFY(toast.rect().contains(toastAction->geometry()));
         QCOMPARE(toastAction->toolTip(),longAction);
     }
+    void aboutLicenseExpansionKeepsViewportWidth()
+    {
+        AboutDialog dialog;
+        AboutInfo info;
+        info.productName=QStringLiteral("水声数据管理中心");
+        info.description=QStringLiteral("Mixed Chinese and English description / 关于页面内容换行测试。 ").repeated(4);
+        info.license=QStringLiteral("License terms / 第三方许可声明。\n").repeated(25);
+        QVERIFY(dialog.setInfo(info));
+        dialog.resize(540,580);
+        dialog.show(); QTest::qWait(20);
+        auto* scroll=dialog.findChild<QScrollArea*>("AboutScroll"); QVERIFY(scroll);
+        auto* section=dialog.findChild<CollapsibleSection*>("AboutLicense"); QVERIFY(section);
+        auto* header=section->findChild<QToolButton*>("CollapsibleSectionHeader"); QVERIFY(header);
+        const auto title=dialog.findChild<QLabel*>("AboutProductName"); QVERIFY(title);
+        const int initialScrollMaximum=scroll->verticalScrollBar()->maximum();
+        const int viewportWidth=scroll->viewport()->width();
+        const QSize dialogSize=dialog.size();
+        const QRect titleGeometry(title->mapTo(scroll->viewport(),QPoint()),title->size());
+        const QPoint headerPosition=header->mapTo(scroll->viewport(),QPoint());
+        struct WidthObserver : QObject {
+            QList<int> widths;
+            bool eventFilter(QObject* watched,QEvent* event) override {
+                if (event->type()==QEvent::Resize) widths.append(static_cast<QResizeEvent*>(event)->size().width());
+                return QObject::eventFilter(watched,event);
+            }
+        } observer;
+        scroll->viewport()->installEventFilter(&observer);
+        for (int n=0;n<3;++n) {
+            QTest::mouseClick(header,Qt::LeftButton);
+            QTRY_VERIFY(section->isExpanded());
+            QTRY_VERIFY(scroll->verticalScrollBar()->maximum()>initialScrollMaximum);
+            QCOMPARE(scroll->viewport()->width(),viewportWidth);
+            QCOMPARE(dialog.size(),dialogSize);
+            QCOMPARE(QRect(title->mapTo(scroll->viewport(),QPoint()),title->size()),titleGeometry);
+            QCOMPARE(header->mapTo(scroll->viewport(),QPoint()),headerPosition);
+            scroll->verticalScrollBar()->setValue(0);
+            QTest::mouseClick(header,Qt::LeftButton);
+            QTRY_VERIFY(!section->isExpanded());
+            QTRY_COMPARE(scroll->verticalScrollBar()->maximum(),initialScrollMaximum);
+            QCOMPARE(scroll->viewport()->width(),viewportWidth);
+            QCOMPARE(header->mapTo(scroll->viewport(),QPoint()),headerPosition);
+        }
+        for (int width:observer.widths) QCOMPARE(width,viewportWidth);
+    }
     void aboutLongLicenseAndCopyVisibility()
     {
         AboutWidget about; AboutInfo info;

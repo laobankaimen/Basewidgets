@@ -97,6 +97,8 @@ connect(title, &basewidgets::CustomTitleBar::notificationsRequested,
 
 ## 配置关于页
 
+关于页预留固定的垂直滚动条空间，展开或收起许可区时保持正文宽度；内容无需滚动时该区域为空白。
+
 AboutWidget 可直接加入设置页；AboutDialog 是相同内容的弹窗包装，默认只有关闭操作。底部“关闭”按钮、标题栏 ×、Esc 和代码 `close()/reject()` 均可关闭；点击窗口外不会自动关闭。底部按钮产生 Accepted，其余产生 Rejected，均发送 finished；设置 `WA_DeleteOnClose` 时关闭后销毁。没有隐式网络、更新检查或浏览器跳转。
 
 ```cpp

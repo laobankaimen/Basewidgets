@@ -12,12 +12,29 @@
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QPainter>
+#include <QScrollBar>
 #include <QSet>
 #include <QPointer>
 #include <QJsonArray>
 #include <QFileInfo>
 namespace basewidgets {
 namespace {
+// Reserve the scrollbar gutter even when all content fits. Painting an empty
+// gutter keeps the text width stable without presenting inactive scroll controls.
+class AboutScrollBar final : public QScrollBar {
+public:
+    explicit AboutScrollBar(QWidget* parent) : QScrollBar(Qt::Vertical,parent) {}
+protected:
+    void paintEvent(QPaintEvent* event) override
+    {
+        if (maximum()>minimum()) {
+            QScrollBar::paintEvent(event);
+        } else {
+            QPainter painter(this);
+            painter.fillRect(rect(),palette().window());
+        }
+    }
+};
 class ProductLogo : public QWidget {
 public:
     explicit ProductLogo(const QIcon& icon,QWidget* parent) : QWidget(parent),m_icon(icon) { setFixedSize(64,64); }
@@ -111,7 +128,14 @@ void AboutWidget::rebuild()
     // Remove the old page immediately from layout, defer QObject destruction so a
     // link/copy handler may safely reconfigure the page that emitted its signal.
     if(m_page) { m_outer->removeWidget(m_page); m_page->hide(); m_page->deleteLater(); }
-    auto* scroll=new ScrollArea(this); scroll->setFrameShape(QFrame::NoFrame); scroll->setObjectName("AboutScroll"); m_page=scroll; m_outer->addWidget(scroll);
+    auto* scroll=new ScrollArea(this);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setObjectName("AboutScroll");
+    scroll->setVerticalScrollBar(new AboutScrollBar(scroll));
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOn);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_page=scroll;
+    m_outer->addWidget(scroll);
     auto* body=new StyledWidget; auto* layout=new QVBoxLayout(body); layout->setContentsMargins(18,14,18,14); layout->setSpacing(10);
     auto* identity=new QHBoxLayout; identity->setSpacing(14);
     const QIcon icon=m_info.logo.isNull()?QApplication::windowIcon():m_info.logo;
