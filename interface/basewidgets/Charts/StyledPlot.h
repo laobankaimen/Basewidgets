@@ -15,6 +15,7 @@ public:
     Q_ENUM(InteractionMode)
     explicit StyledPlot(QWidget* parent=nullptr);
     /** 默认合并数据更新/导航绘制，最多 maximumFrameRate 帧/秒。
+     * 已显示但完全滚出视口时，排队绘制推迟至重新露出，数据仍正常更新。
      * rpImmediateRefresh 等显式非 queued 请求立即绘制，用于同步导出/检查。
      * 避免通过 QCustomPlot* 调用其同名非虚函数绕过调度。 */
     Q_SLOT void replot(QCustomPlot::RefreshPriority priority=QCustomPlot::rpQueuedReplot);
@@ -35,6 +36,9 @@ public:
     bool setSeriesColor(QCPGraph* graph, int paletteIndex, const QColor& overrideColor=QColor());
     void setInteractionMode(InteractionMode mode);
     InteractionMode interactionMode() const { return m_mode; }
+    /** 默认 NoModifier 沿用原滚轮行为。设置后必须按住指定修饰键，否则由外层滚动。 */
+    void setWheelZoomModifiers(Qt::KeyboardModifiers modifiers);
+    Qt::KeyboardModifiers wheelZoomModifiers() const;
     void setNavigationAxes(Qt::Orientations axes); ///< 同时控制拖动、滚轮和框选缩放的轴。
     Qt::Orientations navigationAxes() const { return m_navigationAxes; }
     /** 更新复位基准但不立刻改视口。流式控件更新最新数据边界后调用，复位回到最新历史。 */
@@ -45,7 +49,8 @@ public:
     virtual void resetView();
     /** 原子设置视口，用于外部联动；不会改变复位基准。log 轴范围必须严格为正。 */
     bool setViewRanges(const QCPRange& x,const QCPRange& y);
-    /** 返回新菜单，所有权交给调用者；prepareContextMenu 必须使用直接连接，不能缓存 menu 指针。 */
+    /** 新菜单由调用者管理。扩展回调同步销毁图表或菜单时返回 nullptr。
+     * prepareContextMenu 必须使用直接连接，不能缓存 menu 指针。 */
     QMenu* createContextMenu(const QPoint& plotPixel,QWidget* parent=nullptr);
     bool saveSnapshot(const QString& fileName,int width=0,int height=0,double scale=1);
     /** 若外部源发起联动，可显式通知用户导航，暂停流式跟随；不自动循环连接多个图。 */
@@ -61,6 +66,7 @@ signals:
     void interactionModeChanged(basewidgets::StyledPlot::InteractionMode mode);
 protected:
     virtual void extendContextMenu(QMenu* menu,const QPointF& coordinate);
+    void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
@@ -80,6 +86,7 @@ private:
     Qt::Orientations m_navigationAxes=Qt::Orientations(Qt::Horizontal)|Qt::Vertical;
     QCPRange m_homeX{0,1},m_homeY{0,1};
     bool m_hasHome=false,m_temporaryZoom=false,m_pressed=false,m_navigationStarted=false,m_cancelledDrag=false,m_wheelNavigating=false;
+    bool m_replotDeferred=false;
     QPoint m_pressPixel;
 };
 }

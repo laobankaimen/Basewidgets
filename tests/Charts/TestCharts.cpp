@@ -58,6 +58,72 @@ private slots:
         QVERIFY(gaps.size()<=9*(plot.axisRect()->width()+2));
         for(int i=1;i<gaps.size();++i)QVERIFY(!std::isfinite(gaps[i].value)||!std::isfinite(gaps[i-1].value));
     }
+    void chartExportUsesThemedSaveAndFinalSuffix()
+    {
+        QTemporaryDir dir; QVERIFY(dir.isValid());
+        StyledPlot plot; plot.resize(640,320); plot.show();
+        QScopedPointer<QMenu> menu(plot.createContextMenu({}));
+        auto* save=menu->findChild<QAction*>("plot.exportPng"); QVERIFY(save);
+        for (const auto& name:QStringList{"中文图", "Signal.PNG"}) {
+            const QString path=dir.filePath(name);
+            QTimer::singleShot(40,&plot,[path] {
+                auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget()); if (!dialog) return;
+                auto* edit=dialog->findChild<QLineEdit*>("FilePickerName");
+                if (!edit) { dialog->reject(); return; }
+                edit->setText(path);
+                dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+            });
+            save->trigger();
+            QImage image(name.endsWith(".PNG") ? path : path+".png");
+            QVERIFY(!image.isNull()); QCOMPARE(image.size(),plot.size());
+        }
+    }
+    void chartExportRetriesAfterDirectoryDisappears()
+    {
+        QTemporaryDir dir; QVERIFY(dir.isValid());
+        const QString target=dir.filePath("gone"); QVERIFY(QDir().mkdir(target));
+        StyledPlot plot; plot.resize(640,320); plot.show();
+        QScopedPointer<QMenu> menu(plot.createContextMenu({}));
+        auto* save=menu->findChild<QAction*>("plot.exportPng"); QVERIFY(save);
+        int prompts=0, pickers=0; bool explained=false, removed=false;
+        QTimer drive;
+        connect(&drive,&QTimer::timeout,&plot,[&] {
+            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget()); if (!dialog) return;
+            if (auto* edit=dialog->findChild<QLineEdit*>("FilePickerName")) {
+                if (++pickers>2) { dialog->reject(); return; }
+                if (pickers==1) connect(dialog,&QDialog::accepted,&plot,[&]{ removed=QDir().rmdir(target); });
+                edit->setText(pickers==1 ? target+"/bad" : dir.filePath("retry"));
+                dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+            } else if (auto* message=dialog->findChild<QScrollArea*>("DialogMessageScroll")) {
+                explained=message->accessibleName().contains("bad.png") && message->accessibleName().contains("目录");
+                if (++prompts==1) dialog->accept(); else dialog->reject();
+            } else dialog->reject();
+        });
+        drive.start(60); save->trigger(); drive.stop();
+        QVERIFY(removed); QCOMPARE(prompts,1); QVERIFY(explained); QCOMPARE(pickers,2);
+        QVERIFY(!QImage(dir.filePath("retry.png")).isNull());
+        QPointer<StyledPlot> closing=new StyledPlot;
+        QScopedPointer<QMenu> detached(closing->createContextMenu({},&plot));
+        QTimer::singleShot(40,closing.data(),&QObject::deleteLater);
+        detached->findChild<QAction*>("plot.exportPng")->trigger(); QVERIFY(!closing);
+    }
+    void menuExtensionCanClosePlotOrMenu()
+    {
+        struct CancelMenu : StyledPlot {
+            void extendContextMenu(QMenu* menu,const QPointF&) override { delete menu; }
+        } cancel;
+        QSignalSpy prepared(&cancel,&StyledPlot::prepareContextMenu);
+        QVERIFY(!cancel.createContextMenu({})); QCOMPARE(prepared.count(),0);
+        cancel.customContextMenuRequested({}); QCOMPARE(prepared.count(),0);
+        StyledPlot plot;
+        connect(&plot,&StyledPlot::prepareContextMenu,&plot,[](QMenu* menu){ delete menu; });
+        QVERIFY(!plot.createContextMenu({}));
+        QWidget host;
+        QPointer<StyledPlot> closing=new StyledPlot(&host);
+        connect(closing.data(),&StyledPlot::prepareContextMenu,&host,[&closing]{ delete closing.data(); });
+        QVERIFY(!closing->createContextMenu({},&host));
+        QVERIFY(!closing); QVERIFY(!host.findChild<QMenu*>());
+    }
     void plotRefreshRequestsAreCoalesced()
     {
         StyledPlot plot; plot.resize(600,300); plot.show(); QTest::qWait(60); plot.replot(QCustomPlot::rpImmediateRefresh);
@@ -80,6 +146,47 @@ private slots:
         // consume it once, rather than leaving mReplotQueued stuck or looping.
         QCustomPlot* base=&plot; base->replot(QCustomPlot::rpQueuedReplot); QTest::qWait(140); QCOMPARE(frames.count(),4);
         base->replot(QCustomPlot::rpQueuedReplot); QTest::qWait(140); QCOMPARE(frames.count(),5);
+    }
+    void clippedPlotsCatchUpOnExposureAndExport()
+    {
+        QScrollArea area;
+        auto* page=new QWidget;
+        page->resize(650,850);
+        auto* plot=new BearingHistoryPlot(page);
+        plot->setGeometry(0,520,600,300);
+        QVERIFY(plot->configure(0,360,3,4,.125));
+        area.setWidget(page); area.resize(700,400); area.show();
+        QTest::qWait(80);
+        QVERIFY(plot->isVisible());
+        QVERIFY(plot->visibleRegion().isEmpty());
+        QSignalSpy frames(plot,&QCustomPlot::afterReplot);
+        QVERIFY(plot->appendFrame(0,{-20,-21,-22}));
+        QTest::qWait(80);
+        QVERIFY(plot->appendFrame(.25,{-30,-31,-32}));
+        QTest::qWait(80);
+        QCOMPARE(frames.count(),0);
+        QCOMPARE(plot->storedFrameCount(),2);
+        QVERIFY(std::isnan(plot->levelAt(1,2)));
+        QCOMPARE(plot->levelAt(1,3),-31.);
+
+        // Scrolling back must not require another incoming sample.
+        area.verticalScrollBar()->setValue(area.verticalScrollBar()->maximum());
+        QTRY_COMPARE(frames.count(),1);
+        QCOMPARE(plot->colorMap()->data()->cell(1,3),-31.);
+        area.verticalScrollBar()->setValue(0);
+        QVERIFY(plot->appendFrame(.375,{-40,-41,-42}));
+        QTest::qWait(80);
+        QCOMPARE(frames.count(),1);
+        QVERIFY(plot->saveSnapshot(output.filePath("clipped.png")));
+        QCOMPARE(plot->colorMap()->data()->cell(1,3),-41.);
+
+        // A parent change also exposes the most recent frame.
+        QVERIFY(plot->appendFrame(.5,{-50,-51,-52}));
+        QTest::qWait(80);
+        QWidget host;
+        host.resize(650,350);
+        plot->setParent(&host); plot->move(0,0); plot->show(); host.show();
+        QTRY_COMPARE(plot->colorMap()->data()->cell(1,3),-51.);
     }
     void heatmapDisplaySamplingPreservesSource()
     {
@@ -229,8 +336,8 @@ private slots:
         }
         QVERIFY(rate.followsLatest()); QVERIFY(wave.followsLatest());
         const QPoint at=rate.axisRect()->rect().center();
-        auto wheel=[&](const QPoint& delta,Qt::ScrollPhase phase=Qt::NoScrollPhase) {
-            QWheelEvent event(QPointF(at),QPointF(rate.mapToGlobal(at)),QPoint(),delta,Qt::NoButton,Qt::NoModifier,phase,false);
+        auto wheel=[&](const QPoint& delta,Qt::ScrollPhase phase=Qt::NoScrollPhase,Qt::KeyboardModifiers mods=Qt::NoModifier) {
+            QWheelEvent event(QPointF(at),QPointF(rate.mapToGlobal(at)),QPoint(),delta,Qt::NoButton,mods,phase,false);
             QApplication::sendEvent(&rate,&event);
             return event.isAccepted();
         };
@@ -243,8 +350,11 @@ private slots:
         rate.setNavigationAxes(axes); QVERIFY(wheel(QPoint(0,120)));
         QCOMPARE(navigation.count(),1); QVERIFY(!rate.followsLatest());
         rate.resetView(); navigation.clear();
-        QVERIFY(wheel(QPoint(0,120),Qt::ScrollBegin));
-        QVERIFY(wheel(QPoint(0,120),Qt::ScrollUpdate));
+        QCOMPARE(rate.wheelZoomModifiers(),Qt::KeyboardModifiers(Qt::NoModifier));
+        rate.setWheelZoomModifiers(Qt::ControlModifier);
+        QVERIFY(!wheel(QPoint(0,120))); QVERIFY(rate.followsLatest()); QCOMPARE(navigation.count(),0);
+        QVERIFY(wheel(QPoint(0,120),Qt::ScrollBegin,Qt::ControlModifier));
+        QVERIFY(wheel(QPoint(0,120),Qt::ScrollUpdate,Qt::ControlModifier));
         QVERIFY(!wheel(QPoint(),Qt::ScrollEnd));
         QCOMPARE(navigation.count(),1);
     }

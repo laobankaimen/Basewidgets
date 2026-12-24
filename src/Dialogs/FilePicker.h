@@ -40,6 +40,7 @@ public:
                               const QString& filter,
                               Mode mode);
 
+    void setRequiredSuffix(const QString& suffix) { m_suffix=suffix; }
     QString selectedPath() const;
     QStringList selectedPaths() const;
     bool validateSelection();
@@ -63,6 +64,7 @@ private:
     void deleteSelected();
 
     Mode m_mode;
+    QString m_suffix;
     QVector<QString> m_history;
     int m_histIndex = -1;
     QString m_selectedPath;

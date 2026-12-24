@@ -13,6 +13,19 @@
 #include <QEvent>
 #include <QTimer>
 namespace basewidgets {
+namespace {
+// Moving a window or a scroll area's content changes the bell's global position
+// without sending the bell a local move event. Watch only its current ancestry.
+void watchAnchor(QWidget* anchor, QObject* filter, bool enabled)
+{
+    for (auto* current = anchor; current; current = current->parentWidget()) {
+        if (enabled) current->installEventFilter(filter);
+        else current->removeEventFilter(filter);
+        if (current->isWindow()) break;
+    }
+}
+}
+
 NotificationPopup::NotificationPopup(QWidget* parent) : QFrame(parent,Qt::Popup|Qt::FramelessWindowHint)
 {
     setObjectName("NotificationPopup"); auto* layout=new QVBoxLayout(this); layout->setContentsMargins(1,1,1,1);
@@ -28,11 +41,11 @@ NotificationPopup::NotificationPopup(QWidget* parent) : QFrame(parent,Qt::Popup|
 void NotificationPopup::setModel(NotificationModel* model) { m_panel->setModel(model); }
 void NotificationPopup::popup(QWidget* anchor)
 {
-    if(!anchor||!anchor->isVisible())return;
+    if(!anchor||!anchor->isVisible()||anchor->window()==this)return;
     if(m_anchor && m_anchor!=anchor)if(auto* button=qobject_cast<QAbstractButton*>(m_anchor))button->setDown(false);
-    if (m_anchor) m_anchor->removeEventFilter(this);
+    watchAnchor(m_anchor, this, false);
     m_anchor=anchor;
-    anchor->installEventFilter(this);
+    watchAnchor(anchor, this, true);
     reposition();
     m_panel->showList();
     show();
@@ -72,8 +85,8 @@ void NotificationPopup::reposition()
 }
 bool NotificationPopup::eventFilter(QObject* watched,QEvent* event)
 {
-    if (watched==m_anchor && isVisible()) {
-        if (event->type()==QEvent::Hide) hide();
+    if (isVisible() && m_anchor) {
+        if (event->type()==QEvent::Hide || event->type()==QEvent::ParentAboutToChange) hide();
         else if (event->type()==QEvent::Move || event->type()==QEvent::Resize || event->type()==QEvent::ScreenChangeInternal)
             reposition();
     }
@@ -95,6 +108,7 @@ void NotificationPopup::mouseDoubleClickEvent(QMouseEvent* event)
 }
 void NotificationPopup::hideEvent(QHideEvent* event)
 {
+    watchAnchor(m_anchor, this, false);
     if(auto* button=qobject_cast<QAbstractButton*>(m_anchor)) {
         button->setDown(false);
         button->setAttribute(Qt::WA_UnderMouse,button->rect().contains(button->mapFromGlobal(QCursor::pos())));

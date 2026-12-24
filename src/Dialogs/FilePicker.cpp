@@ -59,6 +59,9 @@ QString FilePickerWidget::selectedPath() const
     QString name = m_nameEdit->text();
     if (m_mode == SaveFile) {
         name = name.trimmed();
+        if (!m_suffix.isEmpty() && !name.isEmpty() && QFileInfo(name).fileName()!="."
+            && QFileInfo(name).fileName()!=".." && !name.endsWith("/") && !name.endsWith("\\")
+            && !name.endsWith("."+m_suffix,Qt::CaseInsensitive)) name+="."+m_suffix;
     }
     if (name.isEmpty()) return m_mode==OpenDirectory?m_model->rootPath():m_selectedPath;
     

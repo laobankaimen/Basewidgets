@@ -1,4 +1,5 @@
 #pragma once
+#include <QCoreApplication>
 #include <QFileSystemModel>
 namespace basewidgets {
 class PickerFileModel : public QFileSystemModel {
@@ -6,7 +7,7 @@ public:
     using QFileSystemModel::QFileSystemModel;
     QVariant headerData(int section,Qt::Orientation orientation,int role) const override {
         if(orientation==Qt::Horizontal && role==Qt::DisplayRole) {
-            switch(section) { case 0:return tr("名称"); case 1:return tr("大小"); case 2:return tr("类型"); case 3:return tr("修改时间"); }
+            switch(section) { case 0:return QCoreApplication::translate("QFileSystemModel","名称"); case 1:return QCoreApplication::translate("QFileSystemModel","大小"); case 2:return QCoreApplication::translate("QFileSystemModel","类型"); case 3:return QCoreApplication::translate("QFileSystemModel","修改时间"); }
         }
         return QFileSystemModel::headerData(section,orientation,role);
     }

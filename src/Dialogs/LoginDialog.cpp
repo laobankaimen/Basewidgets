@@ -32,11 +32,14 @@
 #include <QShowEvent>
 #include <QStyle>
 #include <QToolButton>
+#include <QTextDocument>
 #include <QVBoxLayout>
 #include <QWindow>
 #include <qdrawutil.h>
 
 #include "LoginControls_p.h"
+#include "DialogTextLabel_p.h"
+#include "../Core/ColorUtils_p.h"
 
 namespace basewidgets {
 namespace {
@@ -51,13 +54,15 @@ Qt::WindowFlags loginWindowFlags()
     return type | Qt::FramelessWindowHint | Qt::MSWindowsFixedSizeDialogHint;
 }
 
-
-QFont fontAtSize(const QFont& base, qreal pointSize, QFont::Weight weight)
+// 未配置的文字随 LanguageChange 更新。调用方传入空 QString 时也应保留隐藏意图。
+QString customText(const QString& value)
 {
-    QFont font = base;
-    font.setPointSizeF(pointSize);
-    font.setWeight(weight);
-    return font;
+    return value.isNull() ? QStringLiteral("") : value;
+}
+
+QString plainToolTip(const QString& text)
+{
+    return Qt::mightBeRichText(text) ? QStringLiteral("<qt>%1</qt>").arg(text.toHtmlEscaped()) : text;
 }
 
 void applyTextColor(QWidget* widget, const QColor& color)
@@ -87,19 +92,8 @@ LoginDialog::LoginDialog(QWidget* parent)
 {
     qRegisterMetaType<LoginDialog::Credentials>("basewidgets::LoginDialog::Credentials");
     setObjectName("LoginDialog");
-    setWindowTitle(tr("登录"));
     setSizeGripEnabled(false);
     setMinimumSize(280, 240);
-    m_loginTitle = tr("欢迎登录");
-    m_accountPlaceholder = tr("请输入账号");
-    m_passwordPlaceholder = tr("请输入密码");
-    m_captchaPlaceholder = tr("验证码");
-    m_rememberText = tr("记住账号");
-    m_revealText = tr("显示密码");
-    m_captchaButtonText = tr("点击刷新");
-    m_submitText = tr("登 录");
-    m_busyText = tr("正在登录…");
-    m_changePasswordText = tr("修改密码");
     initUI();
     resize(artworkWidth, artworkHeight);
     WindowPlacement::watch(this);
@@ -115,7 +109,9 @@ LoginDialog::~LoginDialog() = default;
 
 void LoginDialog::initUI()
 {
-    setProperty("_bwBasePointSize", qMax<qreal>(1.0, font().pointSizeF()));
+    // 以应用的常规字号为基准。像素字体的 pointSizeF() 为 -1。
+    const QFont appFont = QApplication::font();
+    setProperty("_bwBasePointSize", appFont.pixelSize() > 0 ? 12.0 : qMin(12.0, appFont.pointSizeF()));
     m_banner = new LoginBanner(this);
     m_banner->setObjectName("LoginDialogBanner");
     m_banner->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -129,7 +125,6 @@ void LoginDialog::initUI()
     brandRow->addWidget(m_bannerLogo, 0, Qt::AlignVCenter);
     m_bannerTitle = new ElidedLabel(m_banner);
     m_bannerTitle->setObjectName("LoginDialogProduct");
-    m_bannerTitle->setFont(fontAtSize(m_bannerTitle->font(), 14, QFont::DemiBold));
     brandRow->addWidget(m_bannerTitle, 1);
     brandLayout->addLayout(brandRow);
     brandLayout->addStretch();
@@ -152,46 +147,34 @@ void LoginDialog::initUI()
 
     auto* heading = new QVBoxLayout;
     heading->setSpacing(4);
-    m_formTitle = new QLabel(m_loginTitle, m_formPanel);
+    m_formTitle = new DialogTextLabel(QString(), m_formPanel);
     m_formTitle->setObjectName("LoginDialogTitle");
-    m_formTitle->setTextFormat(Qt::PlainText);
-    m_formTitle->setWordWrap(true);
-    m_formTitle->setFont(fontAtSize(m_formTitle->font(), 19, QFont::DemiBold));
     heading->addWidget(m_formTitle);
-    m_formSubtitle = new QLabel(m_formPanel);
+    m_formSubtitle = new DialogTextLabel(QString(), m_formPanel);
     m_formSubtitle->setObjectName("LoginDialogSubtitle");
-    m_formSubtitle->setTextFormat(Qt::PlainText);
-    m_formSubtitle->setWordWrap(true);
-    m_formSubtitle->setFont(fontAtSize(m_formSubtitle->font(), 10.5, QFont::Normal));
     heading->addWidget(m_formSubtitle);
     m_formLayout->addLayout(heading);
     m_formLayout->addSpacing(12);
 
-    m_accountLabel = new QLabel(tr("账号"), m_formPanel);
+    m_accountLabel = new QLabel(m_formPanel);
     m_accountLabel->setObjectName("LoginDialogAccountLabel");
     m_accountLabel->hide();
     m_formLayout->addWidget(m_accountLabel);
 
     m_account = new LoginField(Field::Account, m_formPanel);
     m_account->setObjectName("LoginDialogAccount");
-    m_account->setAccessibleName(tr("账号"));
-    m_account->setPlaceholderText(m_accountPlaceholder);
     m_account->setClearButtonEnabled(true);
-    m_account->setFont(fontAtSize(m_account->font(), 10.5, QFont::Normal));
     m_accountLabel->setBuddy(m_account);
     m_formLayout->addWidget(m_account);
 
-    m_passwordLabel = new QLabel(tr("密码"), m_formPanel);
+    m_passwordLabel = new QLabel(m_formPanel);
     m_passwordLabel->setObjectName("LoginDialogPasswordLabel");
     m_passwordLabel->hide();
     m_formLayout->addWidget(m_passwordLabel);
 
     m_password = new LoginField(Field::Password, m_formPanel);
     m_password->setObjectName("LoginDialogPassword");
-    m_password->setAccessibleName(tr("密码"));
-    m_password->setPlaceholderText(m_passwordPlaceholder);
     m_password->setEchoMode(QLineEdit::Password);
-    m_password->setFont(fontAtSize(m_password->font(), 10.5, QFont::Normal));
     m_passwordLabel->setBuddy(m_password);
     m_formLayout->addWidget(m_password);
 
@@ -203,16 +186,10 @@ void LoginDialog::initUI()
     captchaLayout->setSpacing(8);
     m_captcha = new LoginField(Field::Captcha, m_captchaHost);
     m_captcha->setObjectName("LoginDialogCaptcha");
-    m_captcha->setAccessibleName(tr("验证码"));
-    m_captcha->setPlaceholderText(m_captchaPlaceholder);
     m_captcha->setMaxLength(8);
-    m_captcha->setFont(fontAtSize(m_captcha->font(), 10.5, QFont::Normal));
     m_captchaImage = new CaptchaImageButton(m_captchaHost);
     m_captchaImage->setObjectName("LoginDialogCaptchaImage");
-    m_captchaImage->setAccessibleName(tr("验证码图片，点击刷新"));
-    m_captchaImage->setToolTip(tr("刷新验证码"));
     m_captchaImage->setFixedSize(100, 44);
-    m_captchaImage->setText(m_captchaButtonText);
     captchaLayout->addWidget(m_captcha, 1);
     captchaLayout->addWidget(m_captchaImage);
     m_captchaHost->hide();
@@ -222,12 +199,10 @@ void LoginDialog::initUI()
     options->setObjectName("LoginDialogOptions");
     options->setContentsMargins(0, 0, 0, 0);
     options->setSpacing(8);
-    m_remember = new CheckBox(m_rememberText, m_formPanel);
+    m_remember = new CheckBox(m_formPanel);
     m_remember->setObjectName("LoginDialogRemember");
-    m_reveal = new CheckBox(m_revealText, m_formPanel);
+    m_reveal = new CheckBox(m_formPanel);
     m_reveal->setObjectName("LoginDialogReveal");
-    m_remember->setFont(fontAtSize(m_remember->font(), 9.5, QFont::Normal));
-    m_reveal->setFont(fontAtSize(m_reveal->font(), 9.5, QFont::Normal));
     options->addWidget(m_remember,0,Qt::AlignLeading);
     options->addWidget(m_reveal,0,Qt::AlignLeading);
     m_formLayout->addLayout(options);
@@ -249,27 +224,21 @@ void LoginDialog::initUI()
     errorLayout->addWidget(m_error);
     m_formLayout->addWidget(errorSlot);
 
-    m_submit = new PushButton(m_submitText, m_formPanel);
+    m_submit = new PushButton(m_formPanel);
     m_submit->setObjectName("LoginDialogSubmit");
     m_submit->setAppearance(ButtonAppearance::Primary);
-    m_submit->setFont(fontAtSize(m_submit->font(), 11, QFont::DemiBold));
     m_submit->setMinimumHeight(44);
     m_submit->setDefault(true);
     m_formLayout->addSpacing(4);
     m_formLayout->addWidget(m_submit);
 
-    m_changePassword = new PushButton(m_changePasswordText, m_formPanel);
+    m_changePassword = new TextActionButton(m_formPanel);
     m_changePassword->setObjectName("LoginDialogChangePassword");
-    m_changePassword->setAppearance(ButtonAppearance::Subtle);
-    m_changePassword->setFont(fontAtSize(m_changePassword->font(), 9.5, QFont::Medium));
-    m_formLayout->addWidget(m_changePassword);
+    m_formLayout->addWidget(m_changePassword, 0, Qt::AlignHCenter);
 
-    m_footer = new QLabel(m_formPanel);
-    m_footer->setTextFormat(Qt::PlainText);
+    m_footer = new DialogTextLabel(QString(), m_formPanel);
     m_footer->setObjectName("LoginDialogFooter");
-    m_footer->setWordWrap(true);
     m_footer->setAlignment(Qt::AlignHCenter);
-    m_footer->setFont(fontAtSize(m_footer->font(), 9, QFont::Normal));
     m_formLayout->addWidget(m_footer);
 
     updateTypography();
@@ -286,8 +255,6 @@ void LoginDialog::initUI()
     closeButton->setAutoRaise(true);
     closeButton->setIconSize(QSize(20, 20));
     closeButton->setFixedSize(36, 36);
-    closeButton->setAccessibleName(tr("关闭"));
-    closeButton->setToolTip(tr("关闭"));
     closeButton->setFocusPolicy(Qt::StrongFocus);
     connect(closeButton, &QToolButton::clicked, this, &LoginDialog::reject);
 
@@ -309,33 +276,55 @@ void LoginDialog::initUI()
     setTabOrder(m_reveal, m_submit);
     setTabOrder(m_submit, m_changePassword);
 
-    setProductName(tr("数据工作区"));
-    setTagline(tr("请使用您的工作区账号"));
-    setFooterText(tr("认证由本地服务处理"));
+    retranslateUi();
+}
+
+void LoginDialog::retranslateUi()
+{
+    const QString title = tr("登录");
+    if (windowTitle() == property("_bwDefaultTitle").toString()) setWindowTitle(title);
+    setProperty("_bwDefaultTitle", title);
+    m_accountLabel->setText(tr("账号"));
+    m_passwordLabel->setText(tr("密码"));
+    m_account->setAccessibleName(m_accountLabel->text());
+    m_password->setAccessibleName(m_passwordLabel->text());
+    m_captcha->setAccessibleName(tr("验证码"));
+    m_account->setPlaceholderText(accountPlaceholder());
+    m_password->setPlaceholderText(passwordPlaceholder());
+    m_captcha->setPlaceholderText(captchaPlaceholder());
+    m_captchaImage->setAccessibleName(tr("验证码图片，点击刷新"));
+    if (m_captchaImage->icon().isNull()) m_captchaImage->setText(captchaButtonText());
+    m_closeButton->setAccessibleName(tr("关闭"));
+    m_closeButton->setToolTip(tr("关闭"));
+    m_formTitle->setText(loginTitle());
+    m_formTitle->setVisible(!loginTitle().isEmpty());
+    m_footer->setText(footerText());
+    m_footer->setVisible(!footerText().isEmpty());
+    updateBrand();
     updateBannerVisibility();
 }
 
 void LoginDialog::setProductName(const QString& name)
 {
-    m_productName = name;
+    m_productName = customText(name);
     updateBrand();
     updateBannerVisibility();
 }
 
-QString LoginDialog::productName() const { return m_productName; }
+QString LoginDialog::productName() const { return m_productName.isNull() ? tr("数据工作区") : m_productName; }
 
 void LoginDialog::setTagline(const QString& text)
 {
-    m_tagline = text;
+    m_tagline = customText(text);
     updateBrand();
     updateBannerVisibility();
 }
 
-QString LoginDialog::tagline() const { return m_tagline; }
+QString LoginDialog::tagline() const { return m_tagline.isNull() ? tr("请使用您的工作区账号") : m_tagline; }
 
 void LoginDialog::setLoginTitle(const QString& text)
 {
-    m_loginTitle = text;
+    m_loginTitle = customText(text);
     if (m_formTitle) {
         m_formTitle->setText(text);
         m_formTitle->setVisible(!text.isEmpty());
@@ -343,89 +332,84 @@ void LoginDialog::setLoginTitle(const QString& text)
     updateBannerVisibility();
 }
 
-QString LoginDialog::loginTitle() const { return m_loginTitle; }
+QString LoginDialog::loginTitle() const { return m_loginTitle.isNull() ? tr("欢迎登录") : m_loginTitle; }
 
 void LoginDialog::setAccountPlaceholder(const QString& text)
 {
-    m_accountPlaceholder = text;
+    m_accountPlaceholder = customText(text);
     if (m_account) m_account->setPlaceholderText(text);
 }
 
-QString LoginDialog::accountPlaceholder() const { return m_accountPlaceholder; }
+QString LoginDialog::accountPlaceholder() const { return m_accountPlaceholder.isNull() ? tr("请输入账号") : m_accountPlaceholder; }
 
 void LoginDialog::setPasswordPlaceholder(const QString& text)
 {
-    m_passwordPlaceholder = text;
+    m_passwordPlaceholder = customText(text);
     if (m_password) m_password->setPlaceholderText(text);
 }
 
-QString LoginDialog::passwordPlaceholder() const { return m_passwordPlaceholder; }
+QString LoginDialog::passwordPlaceholder() const { return m_passwordPlaceholder.isNull() ? tr("请输入密码") : m_passwordPlaceholder; }
 
 void LoginDialog::setCaptchaPlaceholder(const QString& text)
 {
-    m_captchaPlaceholder = text;
+    m_captchaPlaceholder = customText(text);
     if (m_captcha) m_captcha->setPlaceholderText(text);
 }
 
-QString LoginDialog::captchaPlaceholder() const { return m_captchaPlaceholder; }
+QString LoginDialog::captchaPlaceholder() const { return m_captchaPlaceholder.isNull() ? tr("验证码") : m_captchaPlaceholder; }
 
 void LoginDialog::setRememberText(const QString& text)
 {
-    m_rememberText = text;
-    if (m_remember) m_remember->setText(text);
+    m_rememberText = customText(text);
     updateBannerVisibility();
 }
 
-QString LoginDialog::rememberText() const { return m_rememberText; }
+QString LoginDialog::rememberText() const { return m_rememberText.isNull() ? tr("记住账号") : m_rememberText; }
 
 void LoginDialog::setRevealText(const QString& text)
 {
-    m_revealText = text;
-    if (m_reveal) m_reveal->setText(text);
+    m_revealText = customText(text);
     updateBannerVisibility();
 }
 
-QString LoginDialog::revealText() const { return m_revealText; }
+QString LoginDialog::revealText() const { return m_revealText.isNull() ? tr("显示密码") : m_revealText; }
 
 void LoginDialog::setCaptchaButtonText(const QString& text)
 {
-    m_captchaButtonText = text;
+    m_captchaButtonText = customText(text);
     if (m_captchaImage && m_captchaImage->icon().isNull()) m_captchaImage->setText(text);
     updateBannerVisibility();
 }
 
-QString LoginDialog::captchaButtonText() const { return m_captchaButtonText; }
+QString LoginDialog::captchaButtonText() const { return m_captchaButtonText.isNull() ? tr("点击刷新") : m_captchaButtonText; }
 
 void LoginDialog::setSubmitText(const QString& text)
 {
-    m_submitText = text;
-    if (m_submit && !m_busy) m_submit->setText(text);
+    m_submitText = customText(text);
     updateBannerVisibility();
 }
 
-QString LoginDialog::submitText() const { return m_submitText; }
+QString LoginDialog::submitText() const { return m_submitText.isNull() ? tr("登 录") : m_submitText; }
 
 void LoginDialog::setBusyText(const QString& text)
 {
-    m_busyText = text;
-    if (m_submit && m_busy) m_submit->setText(text);
+    m_busyText = customText(text);
     updateBannerVisibility();
 }
 
-QString LoginDialog::busyText() const { return m_busyText; }
+QString LoginDialog::busyText() const { return m_busyText.isNull() ? tr("正在登录…") : m_busyText; }
 
 void LoginDialog::setChangePasswordText(const QString& text)
 {
-    m_changePasswordText = text;
-    if (m_changePassword) m_changePassword->setText(text);
+    m_changePasswordText = customText(text);
     updateBannerVisibility();
 }
 
-QString LoginDialog::changePasswordText() const { return m_changePasswordText; }
+QString LoginDialog::changePasswordText() const { return m_changePasswordText.isNull() ? tr("修改密码") : m_changePasswordText; }
 
 void LoginDialog::setFooterText(const QString& text)
 {
-    m_footerText = text;
+    m_footerText = customText(text);
     if (m_footer) {
         m_footer->setText(text);
         m_footer->setVisible(!text.isEmpty());
@@ -433,7 +417,7 @@ void LoginDialog::setFooterText(const QString& text)
     updateBannerVisibility();
 }
 
-QString LoginDialog::footerText() const { return m_footerText; }
+QString LoginDialog::footerText() const { return m_footerText.isNull() ? tr("认证由本地服务处理") : m_footerText; }
 
 void LoginDialog::setLogo(const QPixmap& logo)
 {
@@ -477,30 +461,37 @@ void LoginDialog::updateBannerVisibility()
     const bool showBrand = m_bannerRequested && width() >= 820;
     static_cast<LoginBanner*>(m_banner)->setArtworkVisible(showBrand);
     m_bannerLogo->setVisible(showBrand);
-    m_bannerTitle->setVisible(showBrand && !m_productName.isEmpty());
+    m_bannerTitle->setVisible(showBrand && !productName().isEmpty());
     const int formAreaLeft = showBrand ? qRound(width()*qreal(brandWidth)/artworkWidth) : 0;
     const int formAreaWidth = width() - formAreaLeft;
     m_banner->layout()->setContentsMargins(32,28,showBrand ? formAreaWidth+32 : 0,0);
     const int panelWidth = qMax(1,qMin(formAreaWidth-28,showBrand?560:760));
     const int contentWidth = qMax(1,panelWidth-48-style()->pixelMetric(QStyle::PM_ScrollBarExtent));
+    // 先为输入区留出空间，再按本地化文字分配验证码刷新区域。
+    const QFontMetrics captchaMetrics = m_captchaImage->fontMetrics();
+    const int maxRefreshWidth = qMax(100, contentWidth - qMax(144, m_captcha->minimumSizeHint().width()) - 8);
+    const int refreshWidth = qBound(100, captchaMetrics.horizontalAdvance(captchaButtonText()) + 12, maxRefreshWidth);
+    m_captchaImage->setFixedSize(refreshWidth, qMax(44, captchaMetrics.height() + 8));
+    m_captchaImage->setToolTip(m_captchaImage->icon().isNull() && !captchaButtonText().isEmpty()
+                               ? plainToolTip(captchaButtonText()) : tr("刷新验证码"));
     auto* options = m_formPanel->findChild<QHBoxLayout*>("LoginDialogOptions");
     if (options) {
         const QFontMetrics fm(m_remember->font());
-        const int optionNeed = fm.horizontalAdvance(m_rememberText)+fm.horizontalAdvance(m_revealText)+64;
+        const int optionNeed = fm.horizontalAdvance(rememberText())+fm.horizontalAdvance(revealText())+64;
         options->setDirection(optionNeed>contentWidth ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
     }
     auto fitText = [contentWidth](QAbstractButton* button,const QString& text,int padding) {
         button->setMinimumWidth(0);
         button->setMaximumWidth(QWIDGETSIZE_MAX);
         button->setText(button->fontMetrics().elidedText(text,Qt::ElideMiddle,qMax(1,contentWidth-padding)));
-        button->setToolTip(text);
+        button->setToolTip(plainToolTip(text));
         button->setAccessibleName(text);
         if (qobject_cast<QCheckBox*>(button)) button->setMaximumWidth(button->sizeHint().width());
     };
-    fitText(m_remember,m_rememberText,32);
-    fitText(m_reveal,m_revealText,32);
-    fitText(m_submit,m_busy?m_busyText:m_submitText,32);
-    fitText(m_changePassword,m_changePasswordText,32);
+    fitText(m_remember,rememberText(),32);
+    fitText(m_reveal,revealText(),32);
+    fitText(m_submit,m_busy?busyText():submitText(),32);
+    fitText(m_changePassword,changePasswordText(),32);
     for (auto* label : {m_formTitle,m_formSubtitle,m_footer}) {
         label->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
         label->setFixedHeight(qMax(label->fontMetrics().height(),label->heightForWidth(contentWidth)));
@@ -530,12 +521,12 @@ void LoginDialog::updateBannerVisibility()
 void LoginDialog::updateBrand()
 {
     if (m_bannerTitle) {
-        m_bannerTitle->setText(m_productName);
-        m_bannerTitle->setVisible(m_bannerRequested && width()>=820 && !m_productName.isEmpty());
+        m_bannerTitle->setText(productName());
+        m_bannerTitle->setVisible(m_bannerRequested && width()>=820 && !productName().isEmpty());
     }
     if (m_formSubtitle) {
-        m_formSubtitle->setText(m_tagline);
-        m_formSubtitle->setVisible(!m_tagline.isEmpty());
+        m_formSubtitle->setText(tagline());
+        m_formSubtitle->setVisible(!tagline().isEmpty());
     }
     if (m_bannerLogo) {
         const qreal dpr = m_bannerLogo->devicePixelRatioF();
@@ -565,7 +556,12 @@ void LoginDialog::updateColors()
     applyCheckBoxColors(m_remember, tokens);
     applyCheckBoxColors(m_reveal, tokens);
     if (m_footer) applyTextColor(m_footer, tokens->textSecondary());
-    if (m_changePassword) applyTextColor(m_changePassword, tokens->primary());
+    if (m_changePassword) {
+        QColor ink = tokens->primary();
+        for (int step = 1; step <= 10 && colorUtils::contrastRatio(ink, tokens->bg1()) < 4.5; ++step)
+            ink = colorUtils::blend(tokens->primary(), tokens->textPrimary(), step / 10.0);
+        applyTextColor(m_changePassword, ink);
+    }
     if (m_error) applyTextColor(m_error, tokens->danger());
     if (m_closeButton) {
         QPalette palette = m_closeButton->palette();
@@ -597,6 +593,7 @@ void LoginDialog::setRememberVisible(bool visible)
 {
     if (!m_remember) return;
     m_remember->setVisible(visible);
+    updateBannerVisibility();
 }
 
 bool LoginDialog::isRememberVisible() const
@@ -650,9 +647,11 @@ bool LoginDialog::isCaptchaVisible() const
 void LoginDialog::setCaptchaPixmap(const QPixmap& image)
 {
     if (!m_captchaImage) return;
+    m_captchaImage->setToolTip(image.isNull() && !captchaButtonText().isEmpty()
+                               ? plainToolTip(captchaButtonText()) : tr("刷新验证码"));
     if (image.isNull()) {
         m_captchaImage->setIcon(QIcon());
-        m_captchaImage->setText(m_captchaButtonText);
+        m_captchaImage->setText(captchaButtonText());
     } else {
         m_captchaImage->setText(QString());
         m_captchaImage->setIcon(QIcon(image));
@@ -681,9 +680,9 @@ void LoginDialog::applyState()
         if (widget) widget->setEnabled(enabled);
     }
     if (m_submit) {
-        const QString full=m_busy?m_busyText:m_submitText;
+        const QString full=m_busy?busyText():submitText();
         m_submit->setText(m_submit->fontMetrics().elidedText(full,Qt::ElideMiddle,qMax(1,m_submit->width()-32)));
-        m_submit->setToolTip(full);
+        m_submit->setToolTip(plainToolTip(full));
         m_submit->setAccessibleName(full);
     }
     if (m_busy && m_reveal) m_reveal->setChecked(false);
@@ -697,6 +696,8 @@ void LoginDialog::setError(const QString& message, Field field)
         // Tooltip 使用转义后的富文本容器，错误中的 HTML 形状字符串仍按原文展示。
         m_error->setToolTip(message.isEmpty() ? QString() : QStringLiteral("<qt>%1</qt>")
             .arg(message.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br/>"))));
+        // 展示标签将鼠标事件透传给占位容器，悬停提示也挂在实际命中的容器上。
+        m_error->parentWidget()->setToolTip(m_error->toolTip());
         m_error->setVisible(!message.isEmpty());
     }
     for (LineEdit* edit : {m_account, m_password, m_captcha}) {
@@ -761,6 +762,11 @@ void LoginDialog::submit()
 
 void LoginDialog::reject()
 {
+    // 取消后同一实例可能被重新打开。单纯 hide() 仍保留正在编辑的表单。
+    clearPassword();
+    m_captcha->clear();
+    setBusy(false);
+    setError(QString());
     QDialog::reject();
 }
 
@@ -809,6 +815,8 @@ void LoginDialog::changeEvent(QEvent* event)
             m_error->parentWidget()->setFixedHeight(h);
         }
         updateBannerVisibility();
+    } else if (event->type() == QEvent::LanguageChange) {
+        retranslateUi();
     } else if (event->type() == QEvent::ScreenChangeInternal) {
         updateBrand();
         updateBannerVisibility();
@@ -820,25 +828,27 @@ void LoginDialog::updateTypography()
 {
     if (!m_formTitle || !m_account) return;
     const qreal basePointSize = property("_bwBasePointSize").toReal();
-    const qreal points = font().pointSizeF() > 0 ? font().pointSizeF() : font().pixelSize()*72.0/logicalDpiY();
-    const qreal scale = qBound<qreal>(0.75, points / qMax<qreal>(1.0, basePointSize), 2.5);
-    const auto scaled = [scale](const QFont& base, qreal points, QFont::Weight weight) {
-        QFont result = base;
-        result.setPointSizeF(points * scale);
+    const QFont dialogFont = font();
+    const auto scaled = [dialogFont, basePointSize](qreal points, QFont::Weight weight) {
+        QFont result = dialogFont;
+        if (dialogFont.pixelSize() > 0)
+            result.setPixelSize(qMax(1, qRound(dialogFont.pixelSize() * points / 12.0)));
+        else
+            result.setPointSizeF(points * qBound<qreal>(0.75, dialogFont.pointSizeF() / basePointSize, 2.5));
         result.setWeight(weight);
         return result;
     };
-    m_bannerTitle->setFont(scaled(m_bannerTitle->font(), 14, QFont::DemiBold));
-    m_formTitle->setFont(scaled(m_formTitle->font(), 19, QFont::DemiBold));
-    m_formSubtitle->setFont(scaled(m_formSubtitle->font(), 10.5, QFont::Normal));
-    m_account->setFont(scaled(m_account->font(), 10.5, QFont::Normal));
-    m_password->setFont(scaled(m_password->font(), 10.5, QFont::Normal));
-    m_captcha->setFont(scaled(m_captcha->font(), 10.5, QFont::Normal));
-    m_remember->setFont(scaled(m_remember->font(), 9.5, QFont::Normal));
-    m_reveal->setFont(scaled(m_reveal->font(), 9.5, QFont::Normal));
-    m_submit->setFont(scaled(m_submit->font(), 11, QFont::DemiBold));
-    m_changePassword->setFont(scaled(m_changePassword->font(), 9.5, QFont::Medium));
-    m_footer->setFont(scaled(m_footer->font(), 9, QFont::Normal));
+    m_bannerTitle->setFont(scaled(14, QFont::DemiBold));
+    m_formTitle->setFont(scaled(19, QFont::DemiBold));
+    m_formSubtitle->setFont(scaled(10.5, QFont::Normal));
+    m_account->setFont(scaled(10.5, QFont::Normal));
+    m_password->setFont(scaled(10.5, QFont::Normal));
+    m_captcha->setFont(scaled(10.5, QFont::Normal));
+    m_remember->setFont(scaled(9.5, QFont::Normal));
+    m_reveal->setFont(scaled(9.5, QFont::Normal));
+    m_submit->setFont(scaled(11, QFont::DemiBold));
+    m_changePassword->setFont(scaled(9.5, QFont::Medium));
+    m_footer->setFont(scaled(9, QFont::Normal));
 }
 
 void LoginDialog::mousePressEvent(QMouseEvent* event)

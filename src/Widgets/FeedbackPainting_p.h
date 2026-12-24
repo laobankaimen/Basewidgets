@@ -4,7 +4,7 @@
 #include <basewidgets/Core/FeedbackTone.h>
 #include "../Core/ColorUtils_p.h"
 #include <QAbstractButton>
-#include <basewidgets/Inputs/PushButton.h>
+#include "../Inputs/InlineActionButton_p.h"
 #include <QStylePainter>
 #include <QPainter>
 #include <QPainterPath>
@@ -29,9 +29,9 @@ inline QColor blend(const QColor& base,const QColor& accent,qreal amount)
 }
 // Keep the full action text for accessibility and tooltips. At constrained
 // widths draw a middle ellipsis so similarly prefixed actions remain distinct.
-class ActionButton : public PushButton {
+class ActionButton : public InlineActionButton {
 public:
-    explicit ActionButton(QWidget* parent):PushButton(parent) {
+    explicit ActionButton(QWidget* parent):InlineActionButton(parent) {
         setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Fixed);
     }
     QSize minimumSizeHint() const override {

@@ -76,6 +76,18 @@ target_link_libraries(YourApp PRIVATE BaseWidgets::BaseWidgets)
 - 默认样式管理器由 QApplication 持有，不要 delete。构造函数的 manager 参数保留兼容，不提供同一应用内独立多主题承诺。
 - 菜单扩展信号在 GUI 线程同步处理；不要缓存会随菜单关闭而删除的裸指针。
 
+## 可选的翻译验收
+
+开启独立测试和 `UI_TEST_TRANSLATIONS` 时，使用 Qt 5 的 `lupdate`、`lrelease`。Ubuntu 可安装 `qttools5-dev-tools`。不在默认路径时，通过 `BW_LUPDATE`、`BW_LRELEASE` 指定可执行文件路径。普通构建无需 Linguist。
+
+```bash
+cmake -S . -B build-i18n -DUI_BUILD_TESTS=ON -DUI_TEST_TRANSLATIONS=ON
+cmake --build build-i18n --target basewidgets_tests --parallel 4
+(cd build-i18n && ctest -R basewidgets.Typography --output-on-failure)
+```
+
+构建在临时副本上更新 `tests/Typography/desktop_en.ts`，以 `-I interface` 解析头文件和翻译上下文，再生成 `.qm`。测试会安装、卸载译表，检查消息数量及单复数、辅助名称、自定义标题、焦点和筛选输入。此文件是测试样本，交付应用应自行维护完整译表。翻译计数时保留 `%n` 并填写目标语言的全部复数形式。
+
 ## 接下来
 
 [Demo 导览](demo.md) 提供所有页面的源码入口；[主题与资源](themes-and-resources.md) 说明自定义颜色和 SVG；各控件的业务数据约定从[文档首页](../README.md)进入。

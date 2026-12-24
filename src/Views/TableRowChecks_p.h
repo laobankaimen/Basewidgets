@@ -1,6 +1,7 @@
 // Private UI helpers: checkboxes live in the row header, so business column numbers,
 // delegates, sorting, source CheckStateRole and CSV contents remain unchanged.
 #pragma once
+#include <QCoreApplication>
 #include <basewidgets/Views/TableView.h>
 #include <basewidgets/Inputs/CheckBox.h>
 #include <QHeaderView>
@@ -16,7 +17,7 @@ public:
     explicit CheckedRowsHeader(QWidget* parent) : QHeaderView(Qt::Vertical,parent)
     {
         setSectionsClickable(true);
-        setToolTip(tr("勾选记录；勾选跨页保留。也可聚焦单元格后按 Ctrl+Space。"));
+        setToolTip(QCoreApplication::translate("QHeaderView","勾选记录；勾选跨页保留。也可聚焦单元格后按 Ctrl+Space。"));
     }
     bool checksVisible=true;
     std::function<bool(int)> isChecked;
@@ -87,8 +88,8 @@ public:
     {
         rowChecks=new CheckedRowsHeader(this); setVerticalHeader(rowChecks);
         allCheck=new CheckBox(this); allCheck->setObjectName("AdvancedTableCheckAll");
-        allCheck->setAccessibleName(tr("勾选当前页全部记录"));
-        allCheck->setToolTip(tr("全选 / 取消当前页；其他页面的勾选保留"));
+        allCheck->setAccessibleName(basewidgets::TableView::tr("勾选当前页全部记录"));
+        allCheck->setToolTip(basewidgets::TableView::tr("全选 / 取消当前页；其他页面的勾选保留"));
         allCheck->setFocusPolicy(Qt::StrongFocus);
         setCornerButtonEnabled(false);
     }

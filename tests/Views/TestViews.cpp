@@ -1,5 +1,8 @@
-#include <QMessageBox>
+#include <basewidgets/Containers/ResultState.h>
 #include <QMenu>
+#include <QTranslator>
+#include <QDialog>
+#include <QVBoxLayout>
 #include <QAbstractProxyModel>
 #include <basewidgets/Views/TreeTable.h>
 #include "../support/TestSupport.h"
@@ -168,27 +171,244 @@ private slots:
         model.removeMessage("b"); QVERIFY(view->isVisible());
         auto* borrowed=new NotificationModel; panel.setModel(borrowed); borrowed->addMessage({"x","Temporary","body"}); delete borrowed;
         QVERIFY(panel.model()!=nullptr); QCOMPARE(panel.model()->rowCount(),0);
-        panel.setModel(&model);
-        auto* clear = panel.findChild<PushButton*>("NotificationClear");
-        QVERIFY(clear && clear->menu());
-        auto* clearAll = clear->menu()->actions().first();
-        QTimer::singleShot(0, [] { auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()); if (dialog) dialog->button(QMessageBox::No)->click(); });
-        clearAll->trigger(); QCOMPARE(model.rowCount(),1);
-        QTimer::singleShot(0, [] { auto* dialog = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()); if (dialog) dialog->button(QMessageBox::Yes)->click(); });
-        clearAll->trigger(); QCOMPARE(model.rowCount(),0);
+    }
+    void notificationInlineClearPreservesSelectionAndGuardsModel()
+    {
+        NotificationPanel panel;
+        auto* model=panel.model();
+        model->addMessage({"read","Read","Body",{},FeedbackTone::Info,true});
+        for (int i=0;i<16;++i) model->addMessage({QString::number(i),"Unread","Body"});
+        panel.setUnreadOnly(true);
+        panel.resize(360,460); panel.show(); panel.activateWindow();
+        auto* list=panel.findChild<QListView*>("NotificationList");
+        auto* clear=panel.findChild<PushButton*>("NotificationClear");
+        auto* cancel=panel.findChild<PushButton*>("NotificationClearCancel");
+        auto* confirm=panel.findChild<PushButton*>("NotificationClearConfirm");
+        auto* question=panel.findChild<QLabel*>("NotificationClearQuestion");
+        QVERIFY(list && clear && !clear->menu() && cancel && confirm && question);
+        QTRY_VERIFY(panel.isActiveWindow());
+        list->setCurrentIndex(list->model()->index(10,0));
+        list->scrollTo(list->currentIndex(),QAbstractItemView::PositionAtCenter);
+        const int scroll=list->verticalScrollBar()->value();
+        QVERIFY(scroll>0);
+        QTest::mouseClick(clear,Qt::LeftButton);
+        QVERIFY(confirm->isVisible() && !clear->isVisible());
+        QVERIFY(!QApplication::activeModalWidget());
+        QTRY_VERIFY(list->isVisible() && !list->isEnabled());
+        QTRY_VERIFY(question->parentWidget()->height()<panel.height()/3);
+        QVERIFY(list->height()>question->parentWidget()->height());
+        QCOMPARE(confirm->appearance(),ButtonAppearance::Danger);
+        QVERIFY(question->text().contains("17"));
+        QCOMPARE(cancel->accessibleDescription(),question->text());
+        QVERIFY(cancel->hasFocus());
+        QTest::keyClick(cancel,Qt::Key_Escape);
+        QVERIFY(clear->hasFocus() && panel.unreadOnly());
+        QCOMPARE(list->currentIndex().row(),10);
+        QCOMPARE(list->verticalScrollBar()->value(),scroll);
+        QCOMPARE(model->rowCount(),17);
+        clear->click(); QTest::keyClick(cancel,Qt::Key_Space);
+        QVERIFY(clear->hasFocus()); QCOMPARE(model->rowCount(),17);
+        clear->click(); QTest::keyClick(cancel,Qt::Key_Return);
+        QVERIFY(clear->hasFocus()); QCOMPARE(model->rowCount(),17);
+        clear->click(); model->addMessage({"new","New","Body"});
+        QVERIFY(!confirm->isVisible()); confirm->click(); QCOMPARE(model->rowCount(),18);
+        clear->click(); model->addMessage({"new","Updated","Body"});
+        QVERIFY(!confirm->isVisible()); confirm->click(); QCOMPARE(model->rowCount(),18);
+        clear->click();
+        auto* external=new NotificationModel;
+        external->addMessage({"new","Another model","Body"});
+        panel.setModel(external); confirm->click(); QCOMPARE(external->rowCount(),1);
+        clear->click(); delete external; confirm->click();
+        QCOMPARE(panel.model(),model); QCOMPARE(model->rowCount(),18);
+        clear->click(); panel.hide(); panel.show();
+        QVERIFY(!confirm->isVisible()); QCOMPARE(model->rowCount(),18);
+        clear->click(); QTest::mouseClick(confirm,Qt::LeftButton);
+        QCOMPARE(model->rowCount(),0);
+        QVERIFY(clear->isVisible() && !clear->isEnabled() && !confirm->isVisible());
+    }
+    void notificationPopupTracksAnchorAncestors()
+    {
+        QWidget host, other;
+        host.resize(620, 150);
+        host.move(10, 10);
+        QWidget toolbar(&host);
+        toolbar.resize(550, 80);
+        NotificationBell first(&toolbar), second(&other);
+        first.move(444, 10);
+        first.resize(first.sizeHint());
+        other.resize(580, 120);
+        second.move(415, 10);
+        host.show();
+        other.show();
+        NotificationPopup popup(&host);
+        popup.popup(&first);
+        QCoreApplication::processEvents();
+        const auto available = first.window()->windowHandle()->screen()->availableGeometry();
+        auto expectedX = [&] {
+            const int right = first.mapToGlobal(QPoint(first.width(), 0)).x();
+            return qBound(available.left(), right - popup.width(), available.right() + 1 - popup.width());
+        };
+        host.move(host.pos() + QPoint(60, 0));
+        QTRY_COMPARE(popup.x(), expectedX());
+        toolbar.move(25, 0);
+        QTRY_COMPARE(popup.x(), expectedX());
+        popup.popup(&second);
+        QVERIFY(!first.isDown() && second.isDown());
+        toolbar.hide();
+        QVERIFY(popup.isVisible());
+        other.hide();
+        QTRY_VERIFY(!popup.isVisible());
+        QVERIFY(!second.isDown());
+    }
+    void notificationPopupClearAndBack()
+    {
+        QWidget host; NotificationBell bell(&host);
+        host.resize(120,90); host.show();
+        NotificationPopup popup(&host);
+        auto* panel=popup.panel();
+        auto* model=panel->model();
+        model->addMessage({"one","First","Body"});
+        model->addMessage({"two","Second","Body"});
+        popup.popup(&bell); panel->openMessage("one");
+        auto* back=panel->findChild<PushButton*>("NotificationBack");
+        auto* clear=panel->findChild<PushButton*>("NotificationClear");
+        auto* cancel=panel->findChild<PushButton*>("NotificationClearCancel");
+        auto* list=panel->findChild<QListView*>("NotificationList");
+        QVERIFY(back && clear && cancel && list);
+        QVERIFY(back->text().isEmpty() && !back->icon().pixmap(20).isNull());
+        QVERIFY(!back->accessibleName().isEmpty() && !back->toolTip().isEmpty());
+        const auto leftArrow=back->icon().pixmap(20).toImage();
+        panel->setLayoutDirection(Qt::RightToLeft);
+        QVERIFY(back->icon().pixmap(20).toImage()!=leftArrow);
+        panel->setLayoutDirection(Qt::LeftToRight);
+        QTest::mouseClick(back,Qt::LeftButton);
+        QCOMPARE(list->currentIndex().data(NotificationModel::IdRole).toString(),QString("one"));
+        QVERIFY(list->hasFocus());
+        QTest::mouseClick(clear,Qt::LeftButton);
+        QVERIFY(popup.isVisible() && cancel->isVisible() && cancel->hasFocus());
+        QTest::keyClick(cancel,Qt::Key_Escape);
+        QVERIFY(popup.isVisible() && clear->hasFocus());
+        clear->click();
+        QTest::mouseClick(&popup,Qt::LeftButton,{},QPoint(-8,-8));
+        QVERIFY(!popup.isVisible() && !bell.isDown());
+        popup.popup(&bell);
+        QVERIFY(clear->isVisible() && !cancel->isVisible());
+        QCOMPARE(model->rowCount(),2);
+        QTest::keyClick(list,Qt::Key_Escape);
+        QVERIFY(!popup.isVisible());
+    }
+    void notificationConfirmationOwnsEnterInsideDialog()
+    {
+        QDialog dialog;
+        auto* layout=new QVBoxLayout(&dialog);
+        auto* panel=new NotificationPanel(&dialog);
+        auto* submit=new QPushButton("Submit",&dialog);
+        layout->addWidget(panel); layout->addWidget(submit);
+        submit->setDefault(true);
+        QSignalSpy submitted(submit,&QPushButton::clicked);
+        panel->model()->addMessage({"id","Message","Body"});
+        dialog.show(); dialog.activateWindow();
+        QTRY_VERIFY(dialog.isActiveWindow());
+        auto* clear=panel->findChild<PushButton*>("NotificationClear");
+        auto* cancel=panel->findChild<PushButton*>("NotificationClearCancel");
+        auto* confirm=panel->findChild<PushButton*>("NotificationClearConfirm");
+        QVERIFY(clear && cancel && confirm);
+        clear->click(); QVERIFY(cancel->hasFocus());
+        QTest::keyClick(cancel,Qt::Key_Return);
+        QCOMPARE(submitted.count(),0); QCOMPARE(panel->model()->rowCount(),1);
+        QVERIFY(clear->hasFocus());
+        clear->click(); QTest::keyClick(cancel,Qt::Key_Tab);
+        QVERIFY(confirm->hasFocus());
+        QTest::keyClick(confirm,Qt::Key_Enter);
+        QCOMPARE(submitted.count(),0); QCOMPARE(panel->model()->rowCount(),0);
+        QVERIFY(panel->findChild<QCheckBox*>("NotificationUnreadOnly")->hasFocus());
+    }
+    void notificationLanguageChangeKeepsCallerTextAndConfirmation()
+    {
+        class Translator : public QTranslator {
+        public:
+            bool isEmpty() const override { return false; }
+            QString translate(const char*,const char* source,const char*,int) const override
+            {
+                const auto text=QString::fromUtf8(source);
+                if (text=="清空消息") return "Clear messages";
+                if (text=="返回消息列表") return "Back to messages";
+                if (text=="仅未读") return "Unread messages only";
+                if (text=="未读") return "Unread";
+                if (text=="通知") return "Info";
+                if (text=="全部已读") return "Mark all as read";
+                if (text=="取消") return "Cancel";
+                if (text=="确认清空") return "Clear all messages";
+                if (text.startsWith("确定清空全部")) return "Clear all %1 messages? This cannot be undone.";
+                if (text=="%1 条消息 · %2 条未读") return "%1 messages · %2 unread";
+                return {};
+            }
+        } translator;
+        NotificationPanel panel;
+        const QString title=QString("Caller inbox / 调用方消息 ").repeated(4);
+        panel.setTitle(title);
+        panel.model()->addMessage({"second","Another message","Body"});
+        panel.model()->addMessage({"id","Long identifier / 长消息标题","Message body / 消息正文"});
+        panel.resize(400,520); panel.show(); panel.activateWindow();
+        auto* clear=panel.findChild<PushButton*>("NotificationClear");
+        auto* cancel=panel.findChild<PushButton*>("NotificationClearCancel");
+        auto* confirm=panel.findChild<PushButton*>("NotificationClearConfirm");
+        auto* back=panel.findChild<PushButton*>("NotificationBack");
+        auto* mark=panel.findChild<PushButton*>("NotificationMarkAll");
+        auto* unread=panel.findChild<QCheckBox*>("NotificationUnreadOnly");
+        auto* heading=panel.findChild<QLabel*>("NotificationTitle");
+        QVERIFY(clear && cancel && confirm && back && mark && unread && heading);
+        QFont font=panel.font(); font.setPixelSize(24); panel.setFont(font);
+        QVERIFY(qApp->installTranslator(&translator));
+        QTRY_COMPARE(clear->text(),QString("Clear messages"));
+        QCOMPARE(heading->text(),title);
+        QCOMPARE(back->accessibleName(),QString("Back to messages"));
+        QTRY_VERIFY(mark->width()>=mark->minimumSizeHint().width());
+        QVERIFY(unread->width()>=unread->minimumSizeHint().width());
+        QVERIFY(!unread->geometry().intersects(mark->geometry()));
+        const auto path=qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
+        if (!path.isEmpty()) {
+            QVERIFY(QDir().mkpath(path));
+            QVERIFY(panel.grab().save(path+"/notifications-english-large.png"));
+        }
+        clear->click();
+        QTRY_VERIFY(cancel->hasFocus() && confirm->isVisible());
+        QCOMPARE(confirm->text(),QString("Clear all messages"));
+        auto* list=panel.findChild<QListView*>("NotificationList");
+        QTRY_VERIFY(list && list->isVisible() && list->height()>100);
+        QTRY_VERIFY(confirm->width()>=confirm->minimumSizeHint().width());
+        QVERIFY(confirm->accessibleDescription().contains("2 messages"));
+        if (!path.isEmpty()) QVERIFY(panel.grab().save(path+"/notifications-confirm-large.png"));
+        qApp->removeTranslator(&translator);
+        QTRY_COMPARE(confirm->text(),QString("确认清空"));
+        QVERIFY(cancel->hasFocus());
+        cancel->click(); panel.openMessage("id");
+        QTest::qWait(10);
+        if (!path.isEmpty()) QVERIFY(panel.grab().save(path+"/notifications-back-large.png"));
+        QCOMPARE(heading->text(),title);
     }
     void notificationPopupDetailFitsSmallScreen()
     {
         QWidget host; host.resize(90,70); const QRect area=QGuiApplication::primaryScreen()->availableGeometry();
         host.move(area.center()-QPoint(45,35)); NotificationBell bell(&host); bell.resize(bell.sizeHint()); host.show();
-        NotificationModel model; model.addMessage({"id",QString("Long title / 消息标题 ").repeated(8),QString("Long mixed正文 ").repeated(200)+"END",{},FeedbackTone::Info,false,"Open task"});
+        NotificationModel model;
+        const QString title=QString("LongIdentifier").repeated(12)+" 消息标题";
+        const QString caption=QString("Open task / 查看任务 ").repeated(10);
+        model.addMessage({"id",title,QString("Long mixed正文 ").repeated(200)+"END",{},FeedbackTone::Info,false,caption});
         NotificationPopup popup(&host); popup.setModel(&model);
         QFont font=popup.font(); font.setPointSizeF(font.pointSizeF()*1.5); popup.setFont(font);
         popup.popup(&bell); popup.panel()->openMessage("id"); QTest::qWait(20);
         QVERIFY(area.contains(popup.frameGeometry()));
+        auto* detail=popup.findChild<QScrollArea*>("NotificationDetailScroll"); QVERIFY(detail);
+        auto* heading=popup.findChild<QLabel*>("NotificationDetailTitle"); QVERIFY(heading);
+        QCOMPARE(heading->text(),title);
+        QVERIFY(heading->height()>=heading->heightForWidth(heading->width()));
+        QCOMPARE(detail->horizontalScrollBar()->maximum(),0);
         auto* body=popup.findChild<QPlainTextEdit*>("NotificationBody"); QVERIFY(body && body->height()>=100);
         QVERIFY(body->toPlainText().endsWith("END")); body->moveCursor(QTextCursor::End);
         auto* action=popup.findChild<QPushButton*>("NotificationAction"); QVERIFY(action);
+        QCOMPARE(action->accessibleName(),caption);
+        QVERIFY(action->width()<=detail->viewport()->width());
         QSignalSpy activated(popup.panel(),&NotificationPanel::actionRequested);
         action->setFocus(); QTest::qWait(10); QTest::keyClick(action,Qt::Key_Space);
         QCOMPARE(activated.count(),1); QCOMPARE(activated.first().first().toString(),QString("id"));
@@ -356,6 +576,46 @@ private slots:
         for(const auto* name:{"FirstPageBtn","PrevPageBtn","NextPageBtn","LastPageBtn","PaginationPages","PageJump"})
             QVERIFY(pagination.findChild<QWidget*>(name)->isHidden());
     }
+    void tableFilterReturnDoesNotSubmitDialog()
+    {
+        QStandardItemModel model(2,1);
+        model.setData(model.index(0,0),"Alpha");
+        model.setData(model.index(1,0),"Beta");
+        QDialog dialog;
+        auto* layout = new QVBoxLayout(&dialog);
+        auto* table = new AdvancedTable;
+        table->setSourceModel(&model);
+        table->setFilterMode(AdvancedTable::FilterMode::RegularExpression);
+        auto* submit = new QPushButton("Submit");
+        layout->addWidget(table);
+        layout->addWidget(submit);
+        submit->setDefault(true);
+        auto* filter = table->findChild<QLineEdit*>("AdvancedTableFilter"); QVERIFY(filter);
+        dialog.resize(1024,600);
+        dialog.show();
+        dialog.activateWindow();
+        filter->setFocus();
+        QTRY_VERIFY(filter->hasFocus());
+        QSignalSpy returned(filter,&QLineEdit::returnPressed);
+        QSignalSpy applied(table,&AdvancedTable::filterChanged);
+        QSignalSpy rejected(table,&AdvancedTable::filterRejected);
+        QSignalSpy submitted(submit,&QPushButton::clicked);
+        QTest::keyClicks(filter,"Alpha");
+        QTest::keyClick(dialog.windowHandle(),Qt::Key_Return);
+        QCOMPARE(returned.count(),1);
+        QCOMPARE(applied.count(),1);
+        QCOMPARE(table->pager()->rowCount(),1);
+        QCOMPARE(submitted.count(),0);
+        QTest::keyClicks(filter,"[");
+        QTest::keyClick(dialog.windowHandle(),Qt::Key_Enter);
+        QCOMPARE(returned.count(),2);
+        QCOMPARE(rejected.count(),1);
+        QCOMPARE(table->pager()->rowCount(),1);
+        QCOMPARE(submitted.count(),0);
+        submit->setFocus();
+        QTest::keyClick(dialog.windowHandle(),Qt::Key_Return);
+        QCOMPARE(submitted.count(),1);
+    }
     void pendingAndInvalidFilterBlocksExport()
     {
         AdvancedTable table; QStandardItemModel model(3,2);
@@ -520,6 +780,77 @@ private slots:
         delete model; QCoreApplication::processEvents();
         QCOMPARE(table.pager()->rowCount(),0); QCOMPARE(table.pager()->columnCount(),0);
         QVERIFY(!table.sourceModel());
+    }
+    void resultClearRestoresCheckedAndPinnedRows()
+    {
+        QStandardItemModel model(3,1); AdvancedTable table; table.setSourceModel(&model);
+        table.setRowCheckBoxesVisible(true);
+        QVERIFY(table.setRowChecked(model.index(1,0),true)); QVERIFY(table.setPinnedRows({2}));
+        table.setFilterText("no match"); QCOMPARE(table.pager()->rowCount(),0);
+        ResultState result; result.setState(ResultState::State::NoMatch);
+        connect(&result,&ResultState::clearFilterRequested,&table,[&]{ table.setFilterText({}); });
+        auto* clear=result.findChild<QPushButton*>("EmptyStateAction"); QVERIFY(clear); clear->click();
+        QCOMPARE(table.pager()->rowCount(),3); QVERIFY(table.isRowChecked(model.index(1,0)));
+        QCOMPARE(table.pinnedSourceRows(AdvancedTable::PinPosition::Top),QModelIndexList{model.index(2,0)});
+    }
+    void tableMenusProtectLastColumnAndInvalidateOldActions()
+    {
+        QStandardItemModel model(3,3), replacement(2,1);
+        model.setHorizontalHeaderLabels({"Same","Same","Hidden"});
+        AdvancedTable table; table.setSourceModel(&model); table.resize(840,450); table.show();
+        table.view()->hideColumn(2);
+        auto* columns=table.findChild<QMenu*>("AdvancedTableColumns"); QVERIFY(columns);
+        columns->aboutToShow();
+        QCOMPARE(columns->actions().size(),4);
+        QVERIFY(!columns->actions()[2]->isEnabled());
+        columns->actions()[0]->trigger(); QVERIFY(table.view()->isColumnHidden(0));
+        QVERIFY(!columns->actions()[1]->isEnabled());
+        QPointer<QMenu> popup;
+        connect(&table,&AdvancedTable::prepareContextMenu,&table,[&](QMenu* menu){popup=menu;});
+        table.view()->customContextMenuRequested(table.view()->visualRect(table.pager()->index(0,1)).center());
+        QVERIFY(popup);
+        auto* hide=popup->findChild<QAction*>("hideColumn"); QVERIFY(hide && !hide->isEnabled());
+        auto* submenu=popup->findChild<QMenu*>("contextColumns"); QVERIFY(submenu);
+        submenu->actions()[0]->trigger(); QVERIFY(!table.view()->isColumnHidden(0));
+        QVERIFY(columns->actions()[0]->isChecked());
+        columns->actions()[1]->trigger(); QVERIFY(table.view()->isColumnHidden(1));
+        columns->actions().last()->trigger();
+        QVERIFY(!table.view()->isColumnHidden(1)); QVERIFY(table.view()->isColumnHidden(2));
+        QPointer<QAction> stale=submenu->actions()[1];
+        table.setSourceModel(&replacement);
+        QVERIFY(!popup || !popup->isVisible());
+        if (stale) stale->trigger();
+        QCOMPARE(columns->actions().size(),2); QVERIFY(!columns->actions()[0]->isEnabled());
+        QVERIFY(!table.view()->isColumnHidden(0));
+        replacement.insertColumn(0); QTRY_COMPARE(columns->actions().size(),3);
+        columns->actions()[0]->trigger(); QVERIFY(table.view()->isColumnHidden(0));
+        replacement.insertColumn(1); QTRY_COMPARE(columns->actions().size(),4);
+        QVERIFY(!table.view()->isColumnHidden(0));
+        replacement.removeColumns(0,3); QTRY_VERIFY(columns->actions().isEmpty());
+    }
+    void tableMenuHandlesSynchronousDestruction()
+    {
+        QScopedPointer<AdvancedTable> table(new AdvancedTable);
+        connect(table.data(),&AdvancedTable::contextMenuRequested,this,[&] { table.reset(); });
+        table->view()->customContextMenuRequested(QPoint());
+        QVERIFY(!table);
+
+        table.reset(new AdvancedTable);
+        QPointer<QMenu> menu;
+        int prepared = 0;
+        connect(table.data(),&AdvancedTable::prepareContextMenu,this,[&](QMenu* current) {
+            menu = current;
+            if (++prepared == 1) delete current;
+            else table.reset();
+        });
+        table->view()->customContextMenuRequested(QPoint());
+        QCOMPARE(prepared,1);
+        QVERIFY(!menu);
+        QVERIFY(table);
+        table->view()->customContextMenuRequested(QPoint());
+        QCOMPARE(prepared,2);
+        QVERIFY(!menu);
+        QVERIFY(!table);
     }
     void tableMenuExtensionUsesSourceIndexes()
     {

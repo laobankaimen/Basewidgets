@@ -47,7 +47,15 @@ void MessageBanner::updateColors()
     pal=m_message->palette(); pal.setColor(QPalette::WindowText,t->textSecondary()); pal.setColor(QPalette::Disabled,QPalette::WindowText,t->textDisabled()); m_message->setPalette(pal);
     m_symbol->update(); m_close->update(); update();
 }
-void MessageBanner::changeEvent(QEvent* event) { StyledWidget::changeEvent(event); if(event->type()==QEvent::EnabledChange)updateColors(); }
+void MessageBanner::changeEvent(QEvent* event)
+{
+    StyledWidget::changeEvent(event);
+    if (event->type()==QEvent::EnabledChange) updateColors();
+    if (event->type()==QEvent::LanguageChange) {
+        m_close->setAccessibleName(tr("关闭提示"));
+        m_close->setToolTip(m_close->accessibleName());
+    }
+}
 void MessageBanner::paintEvent(QPaintEvent*)
 {
     auto* t=ThemeTokens::instance(); const QColor accent=isEnabled()?feedbackPainting::toneColor(m_tone):t->textDisabled();

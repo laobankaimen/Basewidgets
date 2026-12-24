@@ -29,6 +29,17 @@ CheckBox 支持三态；RadioButton 保留 Qt 排他逻辑。ToggleSwitch 使用
 
 ToolButton 保留 InstantPopup、DelayedPopup 和 MenuButtonPopup；文字按钮预留菜单箭头，分离按钮共用绘制/命中几何。标题栏的紧凑纯图标菜单入口有专门绘制，见[标题栏](title-bar.md)。
 
+## 文字操作按钮
+
+```cpp
+#include <basewidgets/Inputs/TextActionButton.h>
+
+auto* details = new basewidgets::TextActionButton("查看详情(&D)", parent);
+QObject::connect(details, &QPushButton::clicked, parent, [] { /* 打开详情 */ });
+```
+
+也可先传 `parent` 构造再 `setText()`。沿用 `PushButton` 的 `clicked(bool)`，默认不可勾选、不会接管对话框默认操作。鼠标、助记键、Space 和 Enter 都可激活。按住 Enter 不重复触发。长文字单行省略，未自定义提示时悬停显示全文。字面 `&` 写成 `&&`。跳转、复制和打开外链由调用方处理。
+
 ## 日期范围与输入
 
 DateRangePicker 默认“今天”，可选择时间和时区。`setRange` 无效输入保持原值，反序规范为 start≤end，批量更新只发一次 rangeChanged。改变时区按显示的当地墙钟时间解释；当地时间不存在时恢复上一有效状态并显示行内说明，不发 rangeChanged。日期、时间、预设和时区按视觉顺序访问；翻译切换保留当前范围和预设。`includeTime=false` 返回午夜时间，不代表自动覆盖一整天的结束边界。
@@ -151,6 +162,10 @@ if (!file.isEmpty()) {
     // 用文件路径加载业务数据。
 }
 
+// 先确定最终扩展名，再确认是否覆盖。只返回路径，写入由调用方负责。
+const QString png = basewidgets::DialogUtils::saveFileWithSuffix(
+    parent, "导出图像", QString(), "PNG (*.png)", "png");
+
 const QColor color = basewidgets::DialogUtils::pickColor(parent);
 // 取消会返回有效初始色或最近选择色；此接口不单独返回 accepted 状态。
 // 用返回值更新颜色预览；需要区分取消时使用自建 FramelessDialog。
@@ -158,6 +173,8 @@ const QColor color = basewidgets::DialogUtils::pickColor(parent);
 bool accepted = false;
 const QFont font = basewidgets::DialogUtils::pickFont(parent, QFont(), &accepted);
 ```
+
+`saveFileWithSuffix()` 的末项为不含点的非空字母或数字串。已有 `.PNG` 保留原样，`plot` 和 `plot.jpg` 分别变为 `plot.png` 和 `plot.jpg.png`。取消覆盖后仍可改名。取消选择、后缀无效或宿主被销毁时返回空串。原 `saveFile()` 继续沿用用户填写的扩展名。
 
 取消约定：文件/目录/文本返回空值，多文件返回空列表；pickColor 返回有效初始色或最近选择色；pickFont 使用 bool* 区分，确认返回嵌入式字体选择器当前预览字体。原 inputInt/inputDouble 重载取消时返回输入默认值，原签名继续有效。需要区分“取消”“确认空值”“确认原值”时使用新增末尾 `bool* accepted` 的重载：
 

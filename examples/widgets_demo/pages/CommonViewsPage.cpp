@@ -2,6 +2,7 @@
 // 选择、排序和筛选沿用 Qt model/view API，控件不访问真实业务数据。
 #include "CommonViewsPage.h"
 #include <basewidgets/Containers/GroupBox.h>
+#include <basewidgets/Containers/ResultState.h>
 #include <basewidgets/Containers/ResponsiveGridLayout.h>
 #include <basewidgets/Containers/ScrollArea.h>
 #include <basewidgets/Inputs/Label.h>
@@ -83,8 +84,14 @@ CommonViewsPage::CommonViewsPage(QWidget* parent) : StyledWidget(parent)
     searchLayout->addWidget(search);
     searchLayout->addWidget(result);
     searchLayout->addWidget(searchHint);
+    auto* noMatch=new ResultState(searchCard);
+    noMatch->setState(ResultState::State::NoMatch);
+    noMatch->hide(); searchLayout->addWidget(noMatch);
+    connect(noMatch,&ResultState::clearFilterRequested,search,[search] {
+        search->clear(); search->requestSearch(); search->setFocus();
+    });
     searchLayout->addStretch();
-    QObject::connect(search, &SearchEdit::searchRequested, searchCard, [content, result](const QString& text) {
+    QObject::connect(search, &SearchEdit::searchRequested, searchCard, [content, result, noMatch, searchHint](const QString& text) {
         auto* view = content->findChild<ListView*>(QStringLiteral("CommonDemoList"));
         if (!view) return;
         auto* proxy = qobject_cast<QSortFilterProxyModel*>(view->model());
@@ -96,6 +103,8 @@ CommonViewsPage::CommonViewsPage(QWidget* parent) : StyledWidget(parent)
             view->setModel(proxy);
         }
         proxy->setFilterFixedString(text);
+        noMatch->setVisible(proxy->rowCount()==0);
+        searchHint->setVisible(proxy->rowCount()!=0);
         result->setText(text.isEmpty()
             ? QString("已显示全部 %1 项任务").arg(proxy->rowCount())
             : QString("匹配 %1 项任务").arg(proxy->rowCount()));

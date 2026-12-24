@@ -5,8 +5,10 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QPainter>
 #include <QPainterPath>
+#include <QTextDocument>
 #include <QTimer>
 #include <QPointer>
 #include <limits>
@@ -18,9 +20,34 @@ public:
         setAutoRaise(true); setAppearance(ButtonAppearance::Subtle); setFocusPolicy(Qt::StrongFocus);
         setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Preferred); setToolButtonStyle(Qt::ToolButtonIconOnly);
     }
-    bool copied=false;
+    void setCopied(bool value) {
+        copied=value;
+        const auto label=copied ? CopyField::tr("已复制") : CopyField::tr("复制全部内容");
+        setToolTip(label);
+        setAccessibleName(label);
+        update();
+    }
     QSize sizeHint() const override { const int size=qMax(30,fontMetrics().height()+10); return QSize(size,size); }
 protected:
+    void changeEvent(QEvent* event) override {
+        ToolButton::changeEvent(event);
+        if (event->type()==QEvent::LanguageChange) setCopied(copied);
+    }
+    void keyPressEvent(QKeyEvent* event) override {
+        if (event->key()==Qt::Key_Return || event->key()==Qt::Key_Enter) {
+            event->accept();
+            if (isEnabled() && !event->isAutoRepeat()) click();
+            return;
+        }
+        ToolButton::keyPressEvent(event);
+    }
+    void keyReleaseEvent(QKeyEvent* event) override {
+        if (event->key()==Qt::Key_Return || event->key()==Qt::Key_Enter) {
+            event->accept();
+            return;
+        }
+        ToolButton::keyReleaseEvent(event);
+    }
     void paintEvent(QPaintEvent* event) override {
         ToolButton::paintEvent(event); QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
         auto* t=ThemeTokens::instance(); p.setPen(QPen(isEnabled()?(copied?t->success():t->textSecondary()):t->textDisabled(),1.5,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
@@ -28,6 +55,8 @@ protected:
         if(copied) { QPolygonF tick; tick<<c+QPointF(-6,0)<<c+QPointF(-2,4)<<c+QPointF(6,-4); p.drawPolyline(tick); }
         else { p.drawRoundedRect(QRectF(c.x()-3,c.y()-4,9,11),1,1); QPainterPath rear; rear.moveTo(c+QPointF(-6,3)); rear.lineTo(c+QPointF(-6,-7)); rear.lineTo(c+QPointF(2,-7)); p.drawPath(rear); }
     }
+private:
+    bool copied=false;
 };
 }
 CopyField::CopyField(const QString& text,QWidget* parent) : StyledWidget(parent)
@@ -40,7 +69,11 @@ CopyField::CopyField(const QString& text,QWidget* parent) : StyledWidget(parent)
     connect(m_feedback,&QTimer::timeout,this,&CopyField::resetFeedback);
     connect(m_copy,&QToolButton::clicked,this,&CopyField::copy);
     connect(m_edit,&QLineEdit::textChanged,this,[this](const QString& text) {
-        resetFeedback(); m_copy->setEnabled(!text.isEmpty()); m_edit->setToolTip(text); m_edit->setAccessibleDescription(text); emit textChanged(text);
+        resetFeedback();
+        m_copy->setEnabled(!text.isEmpty());
+        m_edit->setToolTip(Qt::mightBeRichText(text) ? Qt::convertFromPlainText(text) : text);
+        m_edit->setAccessibleDescription(text);
+        emit textChanged(text);
     });
     connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,this,[this] { m_copy->update(); });
     resetFeedback(); m_copy->setEnabled(false); setText(text);
@@ -50,8 +83,8 @@ void CopyField::setText(const QString& text) { m_edit->setText(text); }
 void CopyField::setPlaceholderText(const QString& text) { m_edit->setPlaceholderText(text); }
 void CopyField::resetFeedback()
 {
-    m_feedback->stop(); static_cast<CopyAction*>(m_copy)->copied=false;
-    m_copy->setToolTip(tr("复制全部内容")); m_copy->setAccessibleName(tr("复制全部内容")); m_copy->update();
+    m_feedback->stop();
+    static_cast<CopyAction*>(m_copy)->setCopied(false);
 }
 void CopyField::copy()
 {
@@ -59,7 +92,11 @@ void CopyField::copy()
     const QPointer<CopyField> guard(this);
     QApplication::clipboard()->setText(value,QClipboard::Clipboard);
     if(!guard)return;
-    static_cast<CopyAction*>(m_copy)->copied=true; m_copy->setToolTip(tr("已复制")); m_copy->setAccessibleName(tr("已复制")); m_copy->update(); m_feedback->start();
+    // A synchronous clipboard listener can replace the field while setText runs.
+    if (text()==value) {
+        static_cast<CopyAction*>(m_copy)->setCopied(true);
+        m_feedback->start();
+    }
     emit copied(value); // Receivers may delete the field; never touch members after emitting.
 }
 }

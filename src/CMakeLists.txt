@@ -23,6 +23,7 @@ set(UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Styles/SvgIconEngine.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Styles/QtAdvancedStylesheet.cpp
     # Inputs
+    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/TextActionButton.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/NotificationBell.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/StatusBadge.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/SearchEdit.cpp
@@ -53,6 +54,8 @@ set(UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/BusyIndicator.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/MultiSelectComboBox.cpp
     # Containers
+    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/ValidationSummary.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/ResultState.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/LoginWidget.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/NotificationPanel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/AboutWidget.cpp

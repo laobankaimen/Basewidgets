@@ -42,7 +42,7 @@ public:
     /** 可选的单行动作，例如“撤销”“查看”；空字符串隐藏。点击后发出 actionTriggered。 */
     void setActionText(const QString& text);
     QString actionText() const;
-    /** 动作点击后是否自动关闭，默认 true；需要继续显示结果时可关闭。 */
+    /** 动作点击后是否自动关闭，默认 true。槽内调用 showMessage 展示的新消息不受本次关闭影响。 */
     void setDismissOnAction(bool enabled);
     bool dismissesOnAction() const { return m_dismissOnAction; }
 

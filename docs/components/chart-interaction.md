@@ -9,6 +9,7 @@
 默认左键平移、滚轮缩放；Shift+左键拖拽临时框选放大，双击或 Home 恢复。
 右键可切换平移、框选缩放、框选区域、坐标拾取。Esc 取消当前框选。
 
+- `setWheelZoomModifiers(Qt::ControlModifier)` 让普通滚轮交给外层页面，按住 Ctrl 后才缩放。`wheelZoomModifiers()` 返回所需的修饰键组合，默认 `Qt::NoModifier`，保留原有滚轮行为。
 - `setNavigationAxes(Qt::Horizontal | Qt::Vertical)` 指定平移、滚轮和框选缩放的轴。
 - 波形默认只导航时间轴，其他图表默认双轴；业务可自行修改。
 - `setResetRanges(x,y)` 只更新复位基准，不改变当前视口；通用 StyledPlot 在设置初始数据后也可 `captureResetView()`。
@@ -34,8 +35,14 @@ connect(plot, &basewidgets::StyledPlot::prepareContextMenu, this,
 ```
 
 `prepareContextMenu` 必须在 GUI 线程直接连接。菜单非阻塞弹出，关闭时销毁，图表被删除时也会安全关闭。
-子类可覆写 `extendContextMenu` 增加固定功能；公开 `createContextMenu` 返回的菜单由调用者负责生命周期。
+子类可覆写 `extendContextMenu` 增加固定功能。`createContextMenu` 返回的菜单由调用者管理。若扩展回调同步销毁图表或菜单，创建过程取消并返回 `nullptr`，调用者应先判空。多个扩展槽共享同一个菜单，建议只增删菜单项，把销毁控件的操作延迟到信号分发结束后。
 `saveSnapshot(path,width,height,scale)` 先同步待绘制历史，再同步导出 PNG，返回保存是否成功。
+
+### 导出图像
+
+右键“导出当前图像 PNG…”使用库内[保存选择器](basic-widgets.md#标准对话框入口)。先补齐 `.png`，再检查最终路径是否已存在。取消不会写文件。目录消失或写入失败时，提示文件名和检查建议，可重新选择位置。选择期间关闭图表会取消本次导出。
+
+程序导出可直接调用 `bool ok = plot->saveSnapshot(path, 1200, 600, 1.0);`。它同步返回结果，文件名、覆盖保护和失败提示由应用处理。该接口在图表滚出视口时也可使用。
 
 ### 选区与联动
 
@@ -76,6 +83,8 @@ plot->replot(basewidgets::QCustomPlot::rpImmediateRefresh); // 仅同步截图/�
 ```
 
 常规更新应使用 `StyledPlot*` 接口；直接经 `QCustomPlot*` 调用其非虚 `replot`、自行创建普通 QCPGraph，或强制立即绘制，会绕过相应优化。轴刻度区、色标等 QCustomPlot 原有交互与窗口 resize/DPI 刷新仍可能触发立即绘制，`maximumFrameRate` 是常规数据/导航调度上限，不是所有 Qt 绘制事件的硬上限。
+
+图表完全滚出视口时，Qt 仍可能报告 `isVisible() == true`。此时若 `visibleRegion()` 为空，排队刷新只记录一次待绘制状态。数据、历史和坐标轴继续更新。即使数据源已暂停，图表重新露出时也会按最新数据补绘。部分露出的图表正常刷新。不要用 `afterReplot` 计数推断接收帧数。需要立即访问最新显示网格或导出图像时，使用 `rpImmediateRefresh` 或 `saveSnapshot()`。
 
 抽样仍需遍历可见的原始样点，数据输入量、通道数及可见图表数量应与设备预算匹配。大块 FFT/文件读取放工作线程，通过批量 queued 信号传到 GUI；不要逐样点发送 GUI 信号。绘制层节流不承担 DSP 或采集队列背压。
 

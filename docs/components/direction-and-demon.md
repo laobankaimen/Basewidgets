@@ -96,6 +96,12 @@ if (basewidgets::DemonAnalysis::analyze(samples, fs, settings, &result, &error))
 
 ## 示例、线程与验证
 
-`examples/widgets_demo/pages/DirectionAnalysisPage.cpp` 演示三束响应、方位历程、窄带 LOFAR、32/64 Hz AM 调制，提供色标、门限与业务菜单扩展。所有数值是合成数据，页面隐藏时暂停模拟。
+`examples/widgets_demo/pages/DirectionAnalysisPage.cpp` 演示三束响应、方位历程、窄带 LOFAR、32/64 Hz AM 调制，提供色标、门限与业务菜单扩展。所有数值是合成数据，页面隐藏时暂停模拟。色标上限小于或等于下限时，保留上次有效范围并在结果区提示错误。修正输入或通过图表更新为有效范围后，恢复显示最近的标记或选区信息。
+
+本页普通滚轮浏览页面，Ctrl 加滚轮缩放指针处图表。只有有效导航才暂停跟随。隐藏或最小化后暂停模拟，恢复时尊重原来的运行开关。独立图表的默认滚轮行为见[图表交互](chart-interaction.md#导航复位与流式跟随)。
+
+模拟定时器每 150 ms 推进一帧。合成信号采样率为 8192 Hz，4096 点分析窗每帧前移 1024 点，信号时间前进 0.125 s。首帧后复用重叠的 3072 点，每帧仍用整个窗口计算 PSD 和 DEMON。完全滚出视口的图表保留数据并[推迟排队绘制](chart-interaction.md#大数据绘制与刷新调度)，滚回后能看到最新结果和真实缺帧。
+
+整窗测量可使用[可选基准命令](../guides/demo.md#测向整窗基准)。验证时在同一台机器上固定编译模式、主题、窗口大小与缩放。打开测向解调页，依次记录暂停、启动后停在顶部、滚到底部、再次暂停四段的进程 CPU 时间与墙钟时间，按二者之比计算单核占用。每段至少观察 20 个定时周期，排除首次加载和滚动过程。对比相同模拟帧数下的 CPU 时间与 `afterReplot` 次数，避免把降低采样频率误判为性能改善。完全滚出视口的图表在稳态下应无排队重绘，停播后滚回仍应显示最新帧、32 Hz 主峰及缺帧间隙。自动化覆盖见 `basewidgets.Charts` 与 `widgets_demo --verify` 中的 `directionSimulationKeepsOffscreenHistory`。
 
 DemonAnalysis 可在工作线程计算，图表更新必须切回 GUI 线程。Qt5 queued 信号接线前按实际传输类型注册 `DemonSettings`、`DemonResult`、`AcousticSpectrumFrame`；菜单扩展必须在 GUI 线程直接连接。

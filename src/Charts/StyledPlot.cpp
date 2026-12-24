@@ -3,7 +3,9 @@
 #include <basewidgets/Core/ThemeTokens.h>
 #include <QActionGroup>
 #include <QClipboard>
-#include <QFileDialog>
+#include <basewidgets/Dialogs/DialogUtils.h>
+#include <QFileInfo>
+#include <QDir>
 #include <QScopedPointer>
 #include <QTimer>
 #include <basewidgets/Charts/SampledGraph.h>
@@ -43,8 +45,19 @@ StyledPlot::StyledPlot(QWidget* parent) : QCustomPlot(parent)
     setPlottingHint(QCP::phFastPolylines,true);
     setPlottingHint(QCP::phImmediateRefresh,false);
     m_replotTimer=new QTimer(this); m_replotTimer->setSingleShot(true); m_replotTimer->setTimerType(Qt::PreciseTimer);
-    connect(m_replotTimer,&QTimer::timeout,this,[this] { QCustomPlot::replot(QCustomPlot::rpQueuedRefresh); });
-    connect(this,&QCustomPlot::beforeReplot,this,[this] { m_lastReplot.restart(); });
+    connect(m_replotTimer,&QTimer::timeout,this,[this] {
+        // Scrolling clips the child without hiding it. QCustomPlot would still
+        // rasterize every layer even though Qt discards the subsequent update.
+        if(isVisible() && visibleRegion().isEmpty()) {
+            m_replotDeferred=true;
+            return;
+        }
+        QCustomPlot::replot(QCustomPlot::rpQueuedRefresh);
+    });
+    connect(this,&QCustomPlot::beforeReplot,this,[this] {
+        m_replotDeferred=false;
+        m_lastReplot.restart();
+    });
     setMinimumSize(280,220);
     axisRect()->setupFullAxesBox(true);
     plotLayout()->insertRow(0);
@@ -55,6 +68,7 @@ StyledPlot::StyledPlot(QWidget* parent) : QCustomPlot(parent)
     setContextMenuPolicy(Qt::CustomContextMenu);
     connect(this,&QWidget::customContextMenuRequested,this,[this](const QPoint& position) {
         auto* menu=createContextMenu(position,this);
+        if (!menu) return;
         menu->setAttribute(Qt::WA_DeleteOnClose);
         menu->popup(mapToGlobal(position)); // nonblocking; deleting the plot also safely closes its menu
     });
@@ -128,11 +142,21 @@ bool StyledPlot::setMaximumFrameRate(int rate)
 void StyledPlot::replot(QCustomPlot::RefreshPriority priority)
 {
     if(priority!=QCustomPlot::rpQueuedReplot) { m_replotTimer->stop(); QCustomPlot::replot(priority); return; }
-    if(!m_replotTimer->isActive()) {
+    if(!m_replotDeferred && !m_replotTimer->isActive()) {
         const int interval=(1000+m_maximumFrameRate-1)/m_maximumFrameRate;
         const int delay=m_lastReplot.isValid()?int(qMax(qint64(0),interval-m_lastReplot.elapsed())):0;
         m_replotTimer->start(delay);
     }
+}
+void StyledPlot::paintEvent(QPaintEvent* event)
+{
+    // Rebuild once before copying the buffer, even if the stream has paused
+    // while clipped. QueuedRefresh avoids a synchronous recursive repaint.
+    if(m_replotDeferred) {
+        m_replotDeferred=false; // beforeReplot may be blocked by the caller
+        QCustomPlot::replot(QCustomPlot::rpQueuedRefresh);
+    }
+    QCustomPlot::paintEvent(event);
 }
 void StyledPlot::setNavigationAxes(Qt::Orientations axes)
 {
@@ -261,6 +285,16 @@ void StyledPlot::mouseDoubleClickEvent(QMouseEvent* event)
         m_pressed=false; m_cancelledDrag=true; resetView();
     }
 }
+void StyledPlot::setWheelZoomModifiers(Qt::KeyboardModifiers modifiers)
+{
+    if (modifiers==wheelZoomModifiers()) return;
+    m_wheelNavigating=false;
+    setProperty("_bwWheelZoomModifiers",int(modifiers));
+}
+Qt::KeyboardModifiers StyledPlot::wheelZoomModifiers() const
+{
+    return Qt::KeyboardModifiers(property("_bwWheelZoomModifiers").toInt());
+}
 void StyledPlot::wheelEvent(QWheelEvent* event)
 {
 #if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
@@ -271,6 +305,11 @@ void StyledPlot::wheelEvent(QWheelEvent* event)
     const Qt::ScrollPhase phase=event->phase();
     if(phase==Qt::ScrollBegin || phase==Qt::ScrollEnd || phase==Qt::NoScrollPhase)
         m_wheelNavigating=false;
+    const auto required=wheelZoomModifiers();
+    if ((event->modifiers() & required)!=required) {
+        m_wheelNavigating=false;
+        event->ignore(); return;
+    }
     if(!interactions().testFlag(QCP::iRangeZoom) || event->angleDelta().y()==0) {
         event->ignore(); return;
     }
@@ -346,12 +385,26 @@ QMenu* StyledPlot::createContextMenu(const QPoint& pixel,QWidget* parent)
     connect(copy,&QAction::triggered,this,[this,coordinate] { QApplication::clipboard()->setText(QString("%1 = %2\n%3 = %4").arg(xAxis->label()).arg(coordinate.x(),0,'g',14).arg(yAxis->label()).arg(coordinate.y(),0,'g',14)); });
     auto* save=menu->addAction(tr("导出当前图像 PNG…")); save->setObjectName("plot.exportPng");
     connect(save,&QAction::triggered,this,[this] {
-        const QString path=QFileDialog::getSaveFileName(this,tr("导出图像"),QString(),"PNG (*.png)");
-        if(!path.isEmpty()) saveSnapshot(path);
+        const QPointer<StyledPlot> plot(this);
+        QString previous;
+        while (plot) {
+            const QString path=DialogUtils::saveFileWithSuffix(plot,tr("导出图像"),previous,"PNG (*.png)","png");
+            if (!plot || path.isEmpty()) return;
+            if (plot->saveSnapshot(path) || !plot) return;
+            const QString reason=QFileInfo(path).absoluteDir().exists()
+                ? tr("请检查目录写入权限和剩余空间。") : tr("保存目录已不存在。");
+            if (!DialogUtils::askQuestion(plot,tr("图像导出失败"),
+                    tr("无法保存 %1。%2\n是否重新选择保存位置？").arg(QFileInfo(path).fileName(),reason))) return;
+            previous=path;
+        }
     });
+    const QPointer<StyledPlot> owner(this);
+    const QPointer<QMenu> pending(menu);
     extendContextMenu(menu,coordinate);
-    emit prepareContextMenu(menu,coordinate);
-    return menu;
+    if (owner && pending) emit prepareContextMenu(menu,coordinate);
+    // The menu may have an external parent and outlive a plot deleted by a hook.
+    if (!owner) delete pending.data();
+    return pending.data();
 }
 bool StyledPlot::saveSnapshot(const QString& fileName,int width,int height,double scale)
 {

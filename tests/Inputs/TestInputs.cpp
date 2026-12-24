@@ -1,6 +1,15 @@
+#include <basewidgets/Inputs/TextActionButton.h>
 #include "../support/TestSupport.h"
 #include <QTranslator>
 #include <QDateTimeEdit>
+#include <QTextDocument>
+
+namespace {
+struct RestoreClipboardText {
+    const QString before=QApplication::clipboard()->text();
+    ~RestoreClipboardText() { QApplication::clipboard()->setText(before); }
+};
+}
 
 class InputsTests : public QObject {
     Q_OBJECT
@@ -27,6 +36,35 @@ private slots:
         QVERIFY(qobject_cast<NativeStyle*>(qApp->style()));
         QVERIFY(qApp->styleSheet().isEmpty());
         StyleManagerAdapter::instance()->setOutputDirPath(output.path());
+    }
+    void textActionKeyboardAndPointer()
+    {
+        QDialog host; QVBoxLayout layout(&host);
+        TextActionButton action("&Details / 查看完整详情",&host);
+        QPushButton submit("Submit",&host); submit.setDefault(true);
+        layout.addWidget(&action); layout.addWidget(&submit);
+        QSignalSpy clicks(&action,&QPushButton::clicked), submissions(&submit,&QPushButton::clicked);
+        host.resize(260,120); host.show(); host.activateWindow(); action.setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(action.hasFocus()); QVERIFY(!action.autoDefault()); QVERIFY(!action.isCheckable());
+        QTest::keyClick(&action,Qt::Key_Return); QTest::keyClick(&action,Qt::Key_Space);
+        QKeyEvent repeat(QEvent::KeyPress,Qt::Key_Enter,Qt::NoModifier,{},true);
+        QApplication::sendEvent(&action,&repeat); QCOMPARE(clicks.count(),2);
+        QTest::keyClick(&host,Qt::Key_D,Qt::AltModifier); QTRY_COMPARE(clicks.count(),3);
+        QTest::mousePress(&action,Qt::LeftButton);
+        QTest::mouseRelease(&action,Qt::LeftButton,Qt::NoModifier,QPoint(-10,-10));
+        QCOMPARE(clicks.count(),3); QVERIFY(!action.isDown());
+        action.setDisabled(true); action.click(); QCOMPARE(clicks.count(),3);
+        action.setEnabled(true); action.setText(QString(150,'M')+" && 更多");
+        QVERIFY(action.width()<action.sizeHint().width());
+        const auto captures=qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
+        auto* manager=StyleManagerAdapter::instance();
+        for (const QString& theme:QStringList{"dark","ocean","sg-blue","light"}) {
+            QVERIFY(manager->setCurrentTheme(theme)); QVERIFY(manager->updateTheme());
+            action.setFocus(Qt::TabFocusReason); QApplication::processEvents();
+            QVERIFY(!action.isDefault()); QVERIFY(submit.isDefault()); QVERIFY(!action.isChecked());
+            if (!captures.isEmpty()) { QDir().mkpath(captures); QVERIFY(host.grab().save(captures+"/text-action-"+theme+".png")); }
+        }
+        QCOMPARE(submissions.count(),0);
     }
     void themeConfigurationRejectsPartialUpdates()
     {
@@ -494,7 +532,7 @@ private slots:
     }
     void copyFieldUsesFullTextAndSafeLifetime()
     {
-        const QString before=QApplication::clipboard()->text();
+        RestoreClipboardText restore;
         CopyField field; field.resize(180,40); field.show();
         auto* button=field.findChild<ToolButton*>("CopyFieldButton"); QVERIFY(button); QVERIFY(!button->isEnabled());
         QVERIFY(field.textEdit()->isReadOnly()); QSignalSpy copied(&field,&CopyField::copied),changed(&field,&CopyField::textChanged);
@@ -506,7 +544,65 @@ private slots:
         field.setEnabled(true); field.setText(""); QVERIFY(!button->isEnabled());
         auto* temporary=new CopyField("temporary"); QPointer<CopyField> guard=temporary;
         connect(temporary,&CopyField::copied,temporary,[temporary] { delete temporary; }); temporary->copy(); QVERIFY(guard.isNull());
-        QApplication::clipboard()->setText(before);
+    }
+    void copyFieldOwnsEnterAndRefreshesTranslatedFeedback()
+    {
+        struct Translator : QTranslator {
+            bool isEmpty() const override { return false; }
+            QString translate(const char*,const char* source,const char*,int) const override {
+                const auto text=QString::fromUtf8(source);
+                if (text=="复制全部内容") return "Copy all";
+                if (text=="已复制") return "Copied";
+                return {};
+            }
+        } translator;
+        RestoreClipboardText restore;
+        QDialog dialog;
+        auto* layout=new QVBoxLayout(&dialog);
+        const QString value="<b>原文 & text</b>";
+        CopyField field(value);
+        QPushButton submit("Submit");
+        layout->addWidget(&field); layout->addWidget(&submit); submit.setDefault(true);
+        auto* button=field.findChild<ToolButton*>("CopyFieldButton"); QVERIFY(button);
+        QTextDocument tooltip;
+        tooltip.setHtml(field.textEdit()->toolTip());
+        QCOMPARE(tooltip.toPlainText(),value);
+        QCOMPARE(field.textEdit()->accessibleDescription(),value);
+        QSignalSpy copied(&field,&CopyField::copied),submitted(&submit,&QPushButton::clicked);
+        dialog.show(); dialog.activateWindow(); button->setFocus();
+        QTRY_VERIFY(button->hasFocus());
+        QVERIFY(qApp->installTranslator(&translator));
+        QTRY_COMPARE(button->toolTip(),QString("Copy all"));
+        QCOMPARE(button->accessibleName(),button->toolTip());
+        for (auto key:{Qt::Key_Return,Qt::Key_Enter,Qt::Key_Space}) {
+            QTest::keyClick(QApplication::focusWindow(),key);
+            QCOMPARE(submitted.count(),0); QCOMPARE(copied.count(),1);
+            QCOMPARE(copied.takeFirst().first().toString(),value);
+            QCOMPARE(QApplication::clipboard()->text(),value);
+        }
+        QKeyEvent repeat(QEvent::KeyPress,Qt::Key_Return,Qt::NoModifier,{},true);
+        QApplication::sendEvent(button,&repeat);
+        QCOMPARE(copied.count(),0); QCOMPARE(submitted.count(),0);
+        QCOMPARE(button->accessibleName(),QString("Copied"));
+        qApp->removeTranslator(&translator);
+        QTRY_COMPARE(button->toolTip(),QString("已复制"));
+        field.setText("updated");
+        QCOMPARE(button->accessibleName(),QString("复制全部内容"));
+    }
+    void copyFieldClipboardListenerReplacesValue()
+    {
+        auto* clipboard=QApplication::clipboard();
+        RestoreClipboardText restore;
+        CopyField field("A");
+        auto* button=field.findChild<ToolButton*>("CopyFieldButton"); QVERIFY(button);
+        QSignalSpy copied(&field,&CopyField::copied);
+        connect(clipboard,&QClipboard::dataChanged,&field,[&field] { field.setText("B"); });
+        field.copy();
+        QCOMPARE(copied.count(),1); QCOMPARE(copied.takeFirst().first().toString(),QString("A"));
+        QCOMPARE(clipboard->text(),QString("A"));
+        QTRY_COMPARE(field.text(),QString("B"));
+        QCOMPARE(button->accessibleName(),QString("复制全部内容"));
+        QCOMPARE(button->toolTip(),button->accessibleName());
     }
     void checkboxAndRadioInteraction()
     {

@@ -112,6 +112,7 @@ private slots:
                 if(!capture.isEmpty() && !enlarged && !captcha && !rtl)
                     QVERIFY(dialog.grab().save(QString("%1/login-error-%2-%3-%4.png").arg(capture,theme).arg(width).arg(captureIndex++)));
                 QCOMPARE(dialog.findChild<QLineEdit*>("LoginDialogPassword")->accessibleDescription(),message);
+                QCOMPARE(error->parentWidget()->toolTip(), error->toolTip());
                 if(message.isEmpty())QVERIFY(error->toolTip().isEmpty());
                 else {QTextDocument tooltip;tooltip.setHtml(error->toolTip());QCOMPARE(tooltip.toPlainText(),message);}
             }
@@ -138,6 +139,51 @@ private slots:
         QVERIFY(inspected); QVERIFY(accepted); QCOMPARE(result,expected);
         QTimer::singleShot(0,[] { if (auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget())) dialog->reject(); });
         DialogUtils::pickFont(nullptr,initial,&accepted); QVERIFY(!accepted);
+    }
+    void loginPasswordChangeIsAnIndependentAction()
+    {
+        LoginDialog dialog;
+        dialog.setAccount("demo");
+        auto* password = dialog.findChild<QLineEdit*>("LoginDialogPassword");
+        auto* action = dialog.findChild<PushButton*>("LoginDialogChangePassword");
+        auto* submit = dialog.findChild<QPushButton*>("LoginDialogSubmit");
+        QVERIFY(password && action && submit);
+        password->setText("test");
+        QSignalSpy changed(&dialog, &LoginDialog::passwordChangeRequested);
+        QSignalSpy submitted(&dialog, &LoginDialog::loginRequested);
+        dialog.open();
+        dialog.activateWindow();
+        QTRY_VERIFY(password->hasFocus());
+        const QPoint center = action->mapTo(&dialog, action->rect().center());
+        QTest::mouseClick(dialog.windowHandle(), Qt::LeftButton, Qt::NoModifier, center);
+        QCOMPARE(changed.count(), 1);
+        QVERIFY(!action->isDefault());
+        QVERIFY(!action->autoDefault());
+        QVERIFY(!action->isCheckable());
+        QVERIFY(!action->isDown());
+        QVERIFY(submit->isDefault());
+        QVERIFY(action->width() < submit->width());
+        submit->setFocus();
+        QTest::keyClick(submit, Qt::Key_Tab);
+        QCOMPARE(QApplication::focusWidget(), action);
+        for (auto key : {Qt::Key_Space, Qt::Key_Return, Qt::Key_Enter}) {
+            const int count = changed.count();
+            QTest::keyClick(action, key);
+            QCOMPARE(changed.count(), count + 1);
+            QVERIFY(submit->isDefault());
+            QVERIFY(!action->isDefault());
+            QVERIFY(!action->isChecked());
+        }
+        QCOMPARE(submitted.count(), 0);
+        QVERIFY(dialog.isVisible());
+        QCOMPARE(password->text(), QString("test"));
+        dialog.setBusy(true);
+        QVERIFY(!action->isEnabled());
+        action->click();
+        QCOMPARE(changed.count(), 4);
+        dialog.setBusy(false);
+        QTest::keyClick(password, Qt::Key_Return);
+        QCOMPARE(submitted.count(), 1);
     }
     void loginEnterIsHandledOnce()
     {
@@ -428,6 +474,42 @@ private slots:
         QCOMPARE(dialog.pos(), reopenedPosition + QPoint(12, 9));
         QCOMPARE(host.geometry(), hostGeometry);
     }
+    void loginCancelClearsSensitiveStateForReuse()
+    {
+        LoginDialog dialog;
+        dialog.setAccount("demo");
+        dialog.setRemembered(true);
+        dialog.setCaptchaVisible(true);
+        auto* password = dialog.findChild<QLineEdit*>("LoginDialogPassword");
+        auto* captcha = dialog.findChild<QLineEdit*>("LoginDialogCaptcha");
+        auto* reveal = dialog.findChild<QCheckBox*>("LoginDialogReveal");
+        QVERIFY(password && captcha && reveal);
+        QSignalSpy rejected(&dialog, &QDialog::rejected);
+        dialog.open();
+        password->setText("sample");
+        reveal->setChecked(true);
+        dialog.hide();
+        dialog.open();
+        QCOMPARE(password->text(), QString("sample"));
+        dialog.setError("Retry");
+        QTest::keyClick(password, Qt::Key_Escape);
+        QCOMPARE(rejected.count(), 1);
+        QVERIFY(password->text().isEmpty() && !reveal->isChecked());
+        QCOMPARE(password->echoMode(), QLineEdit::Password);
+        QVERIFY(dialog.error().isEmpty());
+        dialog.open();
+        password->setText("sample");
+        captcha->setText("ABCD");
+        QTest::keyClick(captcha, Qt::Key_Return);
+        QVERIFY(dialog.isBusy());
+        dialog.close();
+        QCOMPARE(rejected.count(), 2);
+        dialog.open();
+        QVERIFY(!dialog.isBusy() && password->isEnabled());
+        QVERIFY(password->text().isEmpty() && captcha->text().isEmpty());
+        QCOMPARE(dialog.account(), QString("demo"));
+        QVERIFY(dialog.isRemembered());
+    }
     void loginDialogCaptchaIsAQuietClickableImage()
     {
         LoginDialog dialog;
@@ -559,6 +641,86 @@ private slots:
         QVERIFY(DialogUtils::saveFile(&parent,QString(),directory.path(),"Text (*.txt)").isEmpty());
         QVERIFY(confirmationSeen); QVERIFY(saveRemainsOpen);
         QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(file.readAll(),QByteArray("sample"));
+    }
+    void saveSuffixConfirmsFinalPathAndSurvivesParentClose()
+    {
+        QTemporaryDir directory; QVERIFY(directory.isValid());
+        QFile file(directory.filePath("样本.png")); QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("original"); file.close();
+        QWidget parent; int questions=0; bool finalName=false, stillOpen=false;
+        QTimer::singleShot(40,&parent,[&] {
+            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget()); if (!dialog) return;
+            dialog->findChild<QLineEdit*>("FilePickerName")->setText("样本");
+            QTimer::singleShot(25,dialog,[&] {
+                auto* confirm=qobject_cast<QDialog*>(QApplication::activeModalWidget()); if (!confirm) return;
+                if (auto* message=confirm->findChild<QScrollArea*>("DialogMessageScroll")) {
+                    ++questions; finalName=message->accessibleName().contains(file.fileName());
+                }
+                confirm->reject();
+            });
+            dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+            stillOpen=dialog->isVisible(); dialog->reject();
+        });
+        QVERIFY(DialogUtils::saveFileWithSuffix(&parent,{},directory.path(),"PNG (*.png)","png").isEmpty());
+        QCOMPARE(questions,1); QVERIFY(finalName); QVERIFY(stillOpen);
+        QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(file.readAll(),QByteArray("original"));
+        auto* transient=new QWidget;
+        QTimer::singleShot(40,transient,&QObject::deleteLater);
+        QVERIFY(DialogUtils::saveFileWithSuffix(transient,{},directory.path(),"PNG (*.png)","png").isEmpty());
+    }
+    void embeddedLoginKeepsLayoutAndConsumesEnter()
+    {
+        QDialog host;
+        auto* layout = new QVBoxLayout(&host);
+        auto* login = new LoginWidget(&host);
+        auto* outer = new QPushButton("Continue", &host);
+        outer->setDefault(true);
+        layout->addWidget(login);
+        layout->addWidget(outer);
+        auto* account = login->findChild<QLineEdit*>("LoginAccount");
+        auto* password = login->findChild<QLineEdit*>("LoginPassword");
+        auto* submit = login->findChild<QPushButton*>("LoginSubmit");
+        auto* error = login->findChild<QLabel*>("LoginError");
+        QVERIFY(account && password && submit && error);
+        QSignalSpy outside(outer, &QPushButton::clicked);
+        QSignalSpy requests(login, &LoginWidget::authenticationRequested);
+        host.resize(600, 700);
+        host.show();
+        host.activateWindow();
+        account->setFocus();
+        QTRY_VERIFY(account->hasFocus());
+        login->setAccount("demo");
+        QTest::keyClick(account, Qt::Key_Return);
+        QVERIFY(password->hasFocus());
+        QCOMPARE(outside.count(), 0);
+        for (int size : {16, 24}) {
+            QFont f = login->font();
+            f.setPixelSize(size);
+            login->setFont(f);
+            QCoreApplication::processEvents();
+            const QRect initial = submit->geometry();
+            QTest::keyClick(password, Qt::Key_Enter);
+            QVERIFY(error->isVisible());
+            QCoreApplication::processEvents();
+            QCOMPARE(submit->geometry(), initial);
+            const QString message = QString("Retry / 登录失败 <b>literal</b> ").repeated(12);
+            login->setError(message);
+            QCoreApplication::processEvents();
+            QCOMPARE(submit->geometry(), initial);
+            QCOMPARE(password->accessibleDescription(), message);
+            QVERIFY(error->toolTip().contains("&lt;b&gt;"));
+            QVERIFY(error->height() >= error->fontMetrics().height());
+            login->setError(QString());
+            QCoreApplication::processEvents();
+            QCOMPARE(submit->geometry(), initial);
+        }
+        QCOMPARE(requests.count(), 0);
+        password->setText("test");
+        QTest::keyClick(password, Qt::Key_Return);
+        QCOMPARE(requests.count(), 1);
+        QCOMPARE(outside.count(), 0);
+        QTest::keyClick(outer, Qt::Key_Return);
+        QCOMPARE(outside.count(), 1);
     }
     void loginValidationAsyncStateAndPassword()
     {

@@ -31,6 +31,7 @@ class ToolButton;
 class Label;
 class Pagination;
 class TableView;
+class TableColumnMenu;
 
 /** 复合表格：源模型→筛选/排序代理→分页代理→TableView。内部控件归本控件持有。 */
 class ACSS_UI_EXPORT AdvancedTable : public StyledWidget {
@@ -179,6 +180,9 @@ private:
     void initUi();
     void bindSignals();
     void rebuildColumnUi();
+    void updateColumnActions();
+    bool setColumnVisibleFromMenu(int column, bool visible);
+    void invalidateColumnActions(bool structureChanged);
     void applyFilter();
     void showContextMenu(const QPoint& pos);
     void updatePageInfo();
@@ -199,7 +203,7 @@ private:
     Label* m_columnLabel = nullptr;
     ComboBox* m_columnCombo = nullptr;
     ToolButton* m_columnsBtn = nullptr;
-    QMenu* m_columnsMenu = nullptr;
+    TableColumnMenu* m_columnsMenu = nullptr;
 
     // 中部视图
     TableView* m_tableView = nullptr;

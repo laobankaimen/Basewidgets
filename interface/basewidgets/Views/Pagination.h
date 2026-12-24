@@ -9,6 +9,7 @@ class QVBoxLayout;
 namespace basewidgets {
 
 class ComboBox;
+class ElidedLabel;
 class Label;
 class PushButton;
 class SpinBox;
@@ -45,10 +46,10 @@ public:
     void setConfig(const Config& config);
     Config config() const { return m_config; }
 
-    /** 左侧摘要，例如“共 200 条 · 1/10 页”；空字符串隐藏。 */
+    /** 左侧单行纯文本摘要。例如“共 200 条 · 1/10 页”，空字符串隐藏。 */
     void setSummaryText(const QString& text);
     QString summaryText() const { return m_summaryText; }
-    /** 摘要悬停说明；只作用于摘要文字，不影响页码按钮的提示。 */
+    /** 摘要悬停说明。留空使用完整摘要，不影响页码按钮的提示。 */
     void setSummaryToolTip(const QString& tooltip);
     QString summaryToolTip() const { return m_summaryToolTip; }
     /** 窄宽度下的短摘要，例如“200 条”；空字符串表示沿用完整摘要。 */
@@ -117,7 +118,7 @@ private:
     PushButton* m_last = nullptr;
     SpinBox* m_jump = nullptr;
     ComboBox* m_pageSizeCombo = nullptr;
-    Label* m_summary = nullptr;
+    ElidedLabel* m_summary = nullptr;
     Label* m_pageSizeLabel = nullptr;
     Label* m_jumpLabel = nullptr;
     QList<PushButton*> m_pageButtons;

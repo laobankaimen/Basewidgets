@@ -5,11 +5,11 @@
 namespace basewidgets {
 inline QString notificationSummary(const NotificationMessage& message, const QLocale& locale)
 {
-    const char* severity="通知";
+    const char* severity=QT_TRANSLATE_NOOP("NotificationMessage", "通知");
     switch(message.tone) {
-    case FeedbackTone::Success: severity="成功"; break;
-    case FeedbackTone::Warning: severity="警告"; break;
-    case FeedbackTone::Danger: severity="错误"; break;
+    case FeedbackTone::Success: severity=QT_TRANSLATE_NOOP("NotificationMessage", "成功"); break;
+    case FeedbackTone::Warning: severity=QT_TRANSLATE_NOOP("NotificationMessage", "警告"); break;
+    case FeedbackTone::Danger: severity=QT_TRANSLATE_NOOP("NotificationMessage", "错误"); break;
     default: break;
     }
     QString summary=QCoreApplication::translate("NotificationMessage",severity);

@@ -9,6 +9,10 @@
 #include "pages/DataManagementPage.h"
 #include "pages/DashboardPage.h"
 #include "pages/CommonWidgetsPage.h"
+#include "pages/InputsPage.h"
+#include <basewidgets/Containers/ValidationSummary.h>
+#include <basewidgets/Containers/ResultState.h>
+#include <basewidgets/Inputs/TextActionButton.h>
 #include "pages/CommonViewsPage.h"
 #include "pages/CompositePage.h"
 #include "DemoAbout.h"
@@ -80,6 +84,56 @@ private slots:
         QVERIFY(qApp->styleSheet().isEmpty());
         StyleManagerAdapter::instance()->setOutputDirPath(output.path());
     }
+    void loginDemoSecondaryActionAndCaptchaRetry()
+    {
+        CommonWidgetsPage page;
+        page.resize(1100, 760);
+        page.show();
+        auto* enable = page.findChild<QCheckBox*>("CommonDemoLoginCaptcha");
+        auto* open = page.findChild<QPushButton*>("CommonDemoLoginOpen");
+        QVERIFY(enable && open);
+        enable->setChecked(true);
+        open->click();
+        auto* dialog = page.findChild<LoginDialog*>("CommonDemoLoginDialog");
+        QVERIFY(dialog && dialog->isVisible());
+        auto* change = dialog->findChild<QPushButton*>("LoginDialogChangePassword");
+        auto* password = dialog->findChild<QLineEdit*>("LoginDialogPassword");
+        auto* captcha = dialog->findChild<QLineEdit*>("LoginDialogCaptcha");
+        QVERIFY(change && password && captcha);
+        change->click();
+        change->click();
+        const auto hints = dialog->findChildren<Toast*>();
+        QCOMPARE(hints.size(), 1);
+        QVERIFY(hints.first()->isVisible());
+        QVERIFY(!dialog->isBusy());
+        QSignalSpy refreshed(dialog, &LoginDialog::captchaRefreshRequested);
+        dialog->setAccount("demo");
+        password->setText("test");
+        captcha->setText("!");
+        QTest::keyClick(captcha, Qt::Key_Return);
+        QTRY_COMPARE(refreshed.count(), 1);
+        QVERIFY(captcha->text().isEmpty());
+        QCOMPARE(dialog->focusWidget(), captcha);
+        QCOMPARE(captcha->accessibleDescription(), dialog->error());
+        dialog->reject();
+    }
+    void formSummaryAndResultDemo()
+    {
+        InputsPage inputs; inputs.resize(1100,760); inputs.show();
+        auto* summary=inputs.findChild<ValidationSummary*>();
+        auto* validate=inputs.findChild<QPushButton*>("DemoFieldValidate");
+        auto* clear=inputs.findChild<TextActionButton*>("DemoTextAction");
+        QVERIFY(summary && validate && clear);
+        validate->click(); QCOMPARE(summary->errorCount(),2);
+        clear->click(); QVERIFY(summary->isHidden());
+        CommonWidgetsPage page; page.resize(1100,760); page.show();
+        auto* choice=page.findChild<QComboBox*>("DemoResultState");
+        auto* result=page.findChild<ResultState*>(); QVERIFY(choice && result);
+        auto* action=result->findChild<QPushButton*>("EmptyStateAction"); QVERIFY(action);
+        choice->setCurrentIndex(3); QVERIFY(!result->description().isEmpty());
+        action->click(); QCOMPARE(result->state(),ResultState::State::Loading);
+        choice->setCurrentIndex(2); action->click(); QCOMPARE(result->state(),ResultState::State::Empty);
+    }
     void commonWidgetsDemoIntegration()
     {
         CommonWidgetsPage page; page.resize(900,700); page.show();
@@ -109,7 +163,10 @@ private slots:
         auto* search=views.findChild<SearchEdit*>("CommonDemoSearch"); QVERIFY(search);
         search->setText("任务 B"); search->requestSearch(); QCOMPARE(list->model()->rowCount(),1);
         QCOMPARE(list->model()->index(0,0).data().toString(),QString("任务 B"));
-        search->clear(); search->requestSearch(); QCOMPARE(list->model()->rowCount(),3);
+        search->setText("not found"); search->requestSearch(); QCOMPARE(list->model()->rowCount(),0);
+        auto* noMatch=views.findChild<ResultState*>(); QVERIFY(noMatch && noMatch->isVisible());
+        auto* reset=noMatch->findChild<QPushButton*>("EmptyStateAction"); QVERIFY(reset); reset->click();
+        QVERIFY(noMatch->isHidden()); QVERIFY(search->text().isEmpty()); QCOMPARE(list->model()->rowCount(),3);
         QCOMPARE(views.findChildren<QScrollArea*>().size(),1);
         auto* status=page.findChild<QComboBox*>("CommonDemoConnectionChoice"); auto* badge=page.findChild<StatusBadge*>("CommonDemoConnectionStatus"); QVERIFY(status&&badge);
         status->setCurrentIndex(1); QCOMPARE(badge->tone(),FeedbackTone::Warning); QCOMPARE(badge->text(),QString("连接中"));
@@ -282,6 +339,64 @@ private slots:
         LofarPlot lofar; QVERIFY(!lofar.configure(result.spectrum,4,.5,0,100));
         AcousticSpectrumFrame raw; QVERIFY(AcousticAnalysis::spectrum(samples,rate,&raw)); QVERIFY(lofar.configure(raw,4,.5,0,400)); QVERIFY(lofar.appendFrame(0,raw));
     }
+    void directionRangeErrorRestoresSelection()
+    {
+        DirectionAnalysisPage page;
+        auto* history=page.findChild<BearingHistoryPlot*>();
+        auto* lower=page.findChild<QDoubleSpinBox*>("DirectionLower");
+        auto* upper=page.findChild<QDoubleSpinBox*>("DirectionUpper");
+        auto* error=page.findChild<QLabel*>("DirectionRangeError");
+        auto* output=page.findChild<QLabel*>("DirectionOutput");
+        QVERIFY(history && lower && upper && error && output);
+        history->selectionMade(1,2,3,4);
+        const auto result=output->text();
+        lower->setValue(upper->value());
+        QVERIFY(!error->isHidden()); QVERIFY(output->isHidden());
+        QCOMPARE(history->levelRange().lower,-55.);
+        lower->setValue(-40.);
+        QVERIFY(error->isHidden()); QVERIFY(!output->isHidden());
+        QCOMPARE(output->text(),result); QCOMPARE(history->levelRange().lower,-40.);
+        lower->setValue(10.); QVERIFY(!lower->accessibleDescription().isEmpty());
+        QVERIFY(history->setLevelRange(-50,-10));
+        QVERIFY(error->isHidden()); QVERIFY(lower->accessibleDescription().isEmpty());
+    }
+    void directionSimulationKeepsOffscreenHistory()
+    {
+        DirectionAnalysisPage page;
+        page.resize(1100,760);
+        auto* run=page.findChild<QCheckBox*>("DirectionDemoRun");
+        auto* timer=page.findChild<QTimer*>("DirectionDemoTimer");
+        auto* scroll=page.findChild<QScrollArea*>();
+        auto* history=page.findChild<DemonHistoryPlot*>();
+        auto* spectrum=page.findChild<DemonSpectrumPlot*>();
+        auto* lofar=page.findChild<LofarPlot*>();
+        QVERIFY(run && timer && scroll && history && spectrum && lofar);
+        page.show(); QTest::qWait(100);
+        QVERIFY(history->visibleRegion().isEmpty());
+        QSignalSpy ticks(timer,&QTimer::timeout);
+        QSignalSpy frames(history,&QCustomPlot::afterReplot);
+        const int last=history->historyCapacity()-1;
+        const double previous=history->timeAt(last);
+        run->setChecked(true);
+        QTRY_VERIFY(ticks.count()>=2);
+        run->setChecked(false);
+        QVERIFY(!timer->isActive());
+        QTest::qWait(80);
+        QCOMPARE(frames.count(),0);
+        QVERIFY(history->timeAt(last)>=previous+.25);
+        QCOMPARE(history->timeAt(last),lofar->timeAt(last));
+        QCOMPARE(spectrum->peakFrequencyHz(),32.);
+        // The synthetic 96 Hz sine is 0.1 FS, with a 3 Hz Hann noise bandwidth.
+        QVERIFY(std::abs(lofar->levelAt(48,last)-10*std::log10(.01/6))<.1);
+        scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+        QTRY_VERIFY(!frames.isEmpty());
+        QCOMPARE(history->colorMap()->data()->cell(16,last),history->levelAt(16,last));
+        QCOMPARE(history->wheelZoomModifiers(),Qt::KeyboardModifiers(Qt::ControlModifier));
+        run->setChecked(true); QVERIFY(timer->isActive());
+        page.showMinimized(); QTRY_VERIFY(!timer->isActive());
+        page.showNormal(); QTRY_VERIFY(timer->isActive());
+        run->setChecked(false); page.hide(); page.show(); QVERIFY(!timer->isActive());
+    }
     void extendedBusinessDemoRender()
     {
         DirectionAnalysisPage direction; DataManagementPage management;
@@ -376,6 +491,12 @@ private slots:
             const QRect available=WindowPlacement::screenFor(&window)->availableGeometry(); window.move(available.bottomRight()-QPoint(240,100)); QApplication::processEvents();
             popup.popup(bell); QApplication::processEvents(); QVERIFY(popup.isVisible()); QVERIFY2(available.contains(popup.frameGeometry()),qPrintable(QString("available=%1,%2 %3x%4; popup=%5,%6 %7x%8; min=%9x%10").arg(available.x()).arg(available.y()).arg(available.width()).arg(available.height()).arg(popup.x()).arg(popup.y()).arg(popup.width()).arg(popup.height()).arg(popup.minimumWidth()).arg(popup.minimumHeight()))); QCOMPARE(model.unreadCount(),2);
             if(!directory.isEmpty()) { QDir().mkpath(directory); QVERIFY(popup.grab().save(directory+"/notifications-"+theme+".png")); }
+            auto* clear=popup.findChild<PushButton*>("NotificationClear"); QVERIFY(clear);
+            clear->click(); QApplication::processEvents();
+            auto* prompt=popup.findChild<QWidget*>("NotificationClearPrompt");
+            QVERIFY(prompt && prompt->isVisible() && prompt->height()<popup.height()/2);
+            if(!directory.isEmpty()) QVERIFY(popup.grab().save(directory+"/notifications-clear-"+theme+".png"));
+            QTest::keyClick(popup.panel(),Qt::Key_Escape);
             QTest::keyClick(&popup,Qt::Key_Escape); QVERIFY(!popup.isVisible());
             for(const QSize size:{QSize(540,580),QSize(400,480)}) {
                 about.resize(size); about.show(); QApplication::processEvents();

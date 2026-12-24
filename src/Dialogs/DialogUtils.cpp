@@ -10,6 +10,7 @@
 #include "FilePicker.h"
 
 #include <QVariant>
+#include <QPointer>
 #include <QFileInfo>
 #include <QDialogButtonBox>
 #include <QPushButton>
@@ -79,22 +80,38 @@ QStringList DialogUtils::openFiles(QWidget* parent, const QString& title, const 
     return QStringList{};
 }
 
-QString DialogUtils::saveFile(QWidget* parent, const QString& title, const QString& initialDir, const QString& filter)
+static QString chooseSavePath(QWidget* parent,const QString& title,const QString& initialDir,
+                              const QString& filter,const QString& suffix)
 {
-    FramelessDialog dlg(true, parent);
-    dlg.setTitle(title.isEmpty() ? QObject::tr("保存文件") : title);
-    auto* widget = new FilePickerWidget(&dlg, initialDir, filter, FilePickerWidget::SaveFile);
-    widget->setProperty("bwMsgContent", QVariant(true));
-    widget->setProperty("msgContent", QVariant(true));
-    dlg.setContentWidget(widget);
-    dlg.setCustomDialogBtn(true,true,true);
-    prepareFileDialog(dlg,widget,true);
-    QObject::connect(&dlg, &FramelessDialog::cancelButtonClicked, &dlg, &QDialog::reject);
+    // The host can be destroyed while the nested file or overwrite dialog is open.
+    QPointer<FramelessDialog> dialog=new FramelessDialog(true,parent);
+    dialog->setTitle(title.isEmpty() ? QObject::tr("保存文件") : title);
+    auto* picker=new FilePickerWidget(dialog,initialDir,filter,FilePickerWidget::SaveFile);
+    picker->setRequiredSuffix(suffix);
+    picker->setProperty("bwMsgContent",true);
+    picker->setProperty("msgContent",true);
+    dialog->setContentWidget(picker);
+    dialog->setCustomDialogBtn(true,true,true);
+    prepareFileDialog(*dialog,picker,true);
+    QObject::connect(dialog,&FramelessDialog::cancelButtonClicked,dialog,&QDialog::reject);
+    const int result=dialog->exec();
+    if (!dialog) return {};
+    const QString path=result==QDialog::Accepted ? picker->selectedPath() : QString();
+    delete dialog.data();
+    return path;
+}
 
-    if (dlg.exec() == QDialog::Accepted) {
-        return widget->selectedPath();
-    }
-    return QString();
+QString DialogUtils::saveFile(QWidget* parent,const QString& title,const QString& initialDir,const QString& filter)
+{
+    return chooseSavePath(parent,title,initialDir,filter,{});
+}
+
+QString DialogUtils::saveFileWithSuffix(QWidget* parent,const QString& title,const QString& initialDir,
+                                        const QString& filter,const QString& suffix)
+{
+    if (suffix.isEmpty()) return {};
+    for (const auto c:suffix) if (!c.isLetterOrNumber()) return {};
+    return chooseSavePath(parent,title,initialDir,filter,suffix);
 }
 
 QString DialogUtils::openDirectory(QWidget* parent, const QString& title, const QString& initialDir)

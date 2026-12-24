@@ -1,4 +1,10 @@
 #include <QApplication>
+#include <basewidgets/Inputs/TextActionButton.h>
+#include <basewidgets/Inputs/FormField.h>
+#include <basewidgets/Containers/ValidationSummary.h>
+#include <basewidgets/Containers/ResultState.h>
+#include <basewidgets/Charts/StyledPlot.h>
+#include <basewidgets/Dialogs/DialogUtils.h>
 #include <basewidgets/Core/NativeStyle.h>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -53,6 +59,26 @@ int main(int argc, char* argv[])
         auto* toast = basewidgets::Toast::show(&host, QStringLiteral("Installed API"));
         if (!toast || !toast->isVisible()) return 5;
         toast->dismiss();
+        basewidgets::FormField field(&host);
+        basewidgets::ValidationSummary summary(&host);
+        summary.setFields({&field,&field});
+        field.setError("Required");
+        int activated=0;
+        QObject::connect(&summary,&basewidgets::ValidationSummary::fieldActivated,&host,
+                         [&](basewidgets::FormField* f){ if (f==&field) ++activated; });
+        auto* link=summary.findChild<basewidgets::TextActionButton*>();
+        if (!link || summary.errorCount()!=1) return 9;
+        link->click(); if (activated!=1) return 10;
+        basewidgets::ResultState status(&host);
+        status.setState(basewidgets::ResultState::State::Failed);
+        status.setDescription("Offline");
+        QObject::connect(&status,&basewidgets::ResultState::retryRequested,&host,[&]{ ++activated; });
+        auto* retry=status.findChild<QPushButton*>("EmptyStateAction");
+        if (!retry || status.description()!="Offline") return 11;
+        retry->click(); if (activated!=2) return 12;
+        basewidgets::StyledPlot plot; plot.setWheelZoomModifiers(Qt::ControlModifier);
+        if (plot.wheelZoomModifiers()!=Qt::ControlModifier) return 13;
+        if (!basewidgets::DialogUtils::saveFileWithSuffix(nullptr,{},{},{},"/").isEmpty()) return 14;
         return 0;
     }
 

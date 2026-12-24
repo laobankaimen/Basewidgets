@@ -8,6 +8,7 @@
 #include <basewidgets/Core/StyleManagerAdapter.h>
 
 #include <QColor>
+#include <QPointer>
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QIcon>
@@ -131,13 +132,15 @@ void DialogUtils::messageSuccess(QWidget* parent, const QString& title, const QS
 
 bool DialogUtils::askQuestion(QWidget* parent, const QString& title, const QString& text)
 {
-    FramelessDialog dlg(true, parent);
-    dlg.setTitle(title);
-    dlg.setContentWidget(createMessageBody(&dlg, text, "question"));
-    dlg.setCustomDialogBtn(true, true);
-    QObject::connect(&dlg, &FramelessDialog::okButtonClicked, &dlg, &QDialog::accept);
-    QObject::connect(&dlg, &FramelessDialog::cancelButtonClicked, &dlg, &QDialog::reject);
-    return dlg.exec() == QDialog::Accepted;
+    QPointer<FramelessDialog> dlg=new FramelessDialog(true,parent);
+    dlg->setTitle(title);
+    dlg->setContentWidget(createMessageBody(dlg, text, "question"));
+    dlg->setCustomDialogBtn(true, true);
+    QObject::connect(dlg, &FramelessDialog::okButtonClicked, dlg, &QDialog::accept);
+    QObject::connect(dlg, &FramelessDialog::cancelButtonClicked, dlg, &QDialog::reject);
+    const bool accepted=dlg->exec()==QDialog::Accepted && dlg;
+    delete dlg.data();
+    return accepted;
 }
 
 } // namespace basewidgets

@@ -75,7 +75,10 @@ bool AcousticAnalysis::spectrum(const QVector<double>& samples,double sampleRate
     long double mean=0;
     for(double value:samples) { if(!std::isfinite(value)) return fail("FFT 输入含缺样/非有限值，请先处理数据间隙"); mean+=value; }
     mean=removeMean ? mean/n : 0;
-    QVector<std::complex<double>> data(n); double sumWindow=0,sumWindowSquared=0;
+    QVector<std::complex<double>> buffer(n);
+    // The fixed-size FFT buffer is local. Detach once, outside the butterfly loops.
+    auto* data=buffer.data();
+    double sumWindow=0,sumWindowSquared=0;
     for(int i=0;i<n;++i) {
         const double weight=window==AcousticWindow::Hann ? .5-.5*std::cos(2*pi*i/n) : 1.;
         const double value=double((static_cast<long double>(samples[i])-mean)*weight);

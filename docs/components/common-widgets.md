@@ -15,6 +15,8 @@
 | `Containers/MessageBanner.h` | 页面内导入结果、离线提醒、校验告警 | `actionRequested()`、`dismissed()` |
 | `Containers/Toast.h` | 保存成功、导出失败等短暂浮层提示 | `Toast::show()`、`dismissed()` |
 | `Containers/EmptyState.h` | 暂无数据、无搜索结果、未连接 | `actionRequested()`、`secondaryActionRequested()` |
+| `Containers/ValidationSummary.h` | 长表单内按字段顺序定位错误 | `setFields()`、`fieldActivated()` |
+| `Containers/ResultState.h` | 加载中、暂无数据、无匹配、失败 | `setState()`、`retryRequested()`、`clearFilterRequested()` |
 | `Containers/LoginWidget.h` | 可嵌入页面的登录表单、校验与等待反馈 | `authenticationRequested()`、`setBusy()`、`setError()` |
 | `Dialogs/LoginDialog.h` | 可复用登录弹框（离线内网） | `loginRequested()`、`passwordChangeRequested()`、`setBusy()`、`setError()` |
 | `Containers/StatusBar.h` | 状态灯、版本和本机时间 | `addIndicator()`、`setVersionText()`、`setClockVisible()` |
@@ -43,6 +45,8 @@ state->setDotVisible(true); // 默认 true；可关闭圆点，仅保留文字
 
 ## 延迟搜索 SearchEdit
 
+切换语言时刷新默认占位文字、搜索图标提示和默认辅助名称。保留调用方定制的占位文字与名称、选区和正在等待的搜索请求。
+
 继承 LineEdit，可继续使用 completer、validator、选择和输入法。自带主题 SVG 搜索图标和清除按钮。`textChanged`（包括程序 `setText/clear`）在停止输入 300 ms 后合并发出一次请求；Enter 或点击搜索图标立即提交，取消待发的重复请求。搜索框消费 Enter，避免同时触发父对话框的默认按钮。
 
 ```cpp
@@ -59,7 +63,9 @@ connect(search, &basewidgets::SearchEdit::searchRequested, receiver,
 
 ## 一键复制 CopyField
 
-只读字段支持选区和 Ctrl+C，旁边按钮复制全部原文；成功操作后短暂显示勾号。输入框水平滚动查看长文本，复制不会截取显示区域。空值或整个控件禁用时不复制，不改正文。
+只读字段支持选区和 Ctrl+C。点击复制按钮或在按钮上按 Space、Return、Enter 会复制全部原文一次，保留外层对话框的默认操作。输入框水平滚动查看长文本，复制不会截取显示区域。空值或整个控件禁用时不复制。提示中的 HTML 形状文字按原文展示。
+
+复制后短暂显示勾号。若剪贴板变更回调把字段从 A 更新为 B，`copied` 仍报告实际复制的 A，B 不显示成功标记。切换语言时按钮提示和可访问名称随当前状态更新。
 
 ```cpp
 #include <basewidgets/Inputs/CopyField.h>
@@ -154,6 +160,8 @@ FeedbackTone 提供 Neutral/Info/Success/Warning/Danger。消息带语义图形�
 
 默认可关闭，关闭时 hide 并发 dismissed，可再次 show；重复关闭不会重复发信号。setDismissible(false) 隐藏关闭按钮并禁止 dismiss；setActionText("") 隐藏动作。没有自动消失计时器、模态事件循环或焦点抢占。
 
+MessageBanner、EmptyState 和 Toast 的动作按钮可通过 Tab 聚焦。回车或空格只触发当前动作，宿主对话框的默认按钮保持不变。提示条和浮层的关闭提示与辅助名称随语言切换，调用方提供的正文和动作文案由调用方翻译。
+
 ## 浮层提示 Toast
 
 用于保存成功、导出失败等不需要打断操作的一次性反馈。提示浮在宿主窗口底部居中，自动消失；多个提示向上堆叠，窗口缩放时重新定位。
@@ -173,6 +181,7 @@ basewidgets::Toast::show(window(), "录音索引已保存。",
 - 宽度不超过宿主可用宽度及 520 逻辑像素，长文本自动换行；超过宿主可用高度的正文截断显示，tooltip 和可访问名称保留全文。宿主连单条提示的按钮高度也无法容纳时关闭提示。
 - 颜色、语义符号和边框跟随主题；浮层不做透明度/缩放动画，避免自绘页面掉帧。
 - 可选单行动作：`setActionText("撤销")` 后点击发出 `actionTriggered()`，默认点击后关闭（`setDismissOnAction(false)` 可保留）；窄窗口中动作移到正文下方，过长文字中间省略，提示和辅助名称保留全文。控件不执行业务动作，撤销/跳转由调用方接线。
+- 若在 `actionTriggered()` 的直接连接槽中复用同一对象调用 `showMessage()`，新消息按自己的时长显示。只调用 `setMessage()` 会更新原消息，仍沿用 `setDismissOnAction()` 的设置。
 - 只显示纯文本，不解释 HTML；业务不要用它承载需要确认的告警，需确认时改用 MessageBanner 或对话框。
 
 ## 空状态
@@ -191,6 +200,49 @@ QObject::connect(empty, &basewidgets::EmptyState::actionRequested,
 
 默认托盘图形由 QPainter 绘制，无额外图片依赖；setIcon(QIcon) 可传业务图标，空 QIcon 恢复默认图形。标题与说明可换行，两个动作分行排列，过长文字中间省略并保留完整提示与辅助名称；空字符串隐藏对应动作。控件不创建或导入数据，业务应在结果变为非空时切换回实际列表。
 
+`EmptyState` 的默认标题随界面语言更新。显式调用 `setTitle()` 后，应用负责翻译标题。`setArtworkVisible(false)` 可隐藏插图，`isArtworkVisible()` 返回显示设置，恢复显示时保留原图标。
+
+## 结果状态
+
+```cpp
+#include <basewidgets/Containers/ResultState.h>
+#include <basewidgets/Inputs/SearchEdit.h>
+
+using Result = basewidgets::ResultState;
+auto* result = new Result(parent);
+result->setState(Result::State::NoMatch);
+result->setDescription("请缩短关键词后再试。");
+QObject::connect(result, &Result::clearFilterRequested, search, [search] {
+    search->clear();
+    search->requestSearch();
+});
+QObject::connect(result, &Result::retryRequested, parent, [result] {
+    result->setState(Result::State::Loading);
+    // 由应用发起请求，取得数据后切回数据视图。
+});
+```
+
+把结果区和数据视图放在同一 `QStackedWidget` 中，按查询结果选择当前页。首次请求用 `Loading`，隐藏后停止忙碌动画。数据源为空用 `Empty`（默认），过滤后无记录用 `NoMatch`，请求失败用 `Failed`。后两种状态分别提供清除筛选和重试。仅操作按钮发信号，组件不持有模型。`state()` 和 `description()` 返回当前值，切换到另一个状态会清除旧说明，因此先设状态再设说明。重复设置同一状态保留说明。
+
+已有可用结果时，刷新期间保留数据视图。若刷新失败，在原视图上方用 [MessageBanner](#行内消息) 标注数据可能过期，让 `actionRequested()` 连接同一重试逻辑。业务负责忽略过期请求并恢复原选择。
+
+## 多字段错误摘要
+
+```cpp
+#include <basewidgets/Containers/ValidationSummary.h>
+#include <basewidgets/Inputs/FormField.h>
+#include <QScrollArea>
+
+auto* summary = new basewidgets::ValidationSummary(form);
+summary->setFields({emailField, tokenField});
+QObject::connect(summary, &basewidgets::ValidationSummary::fieldActivated,
+                 scroll, [scroll](basewidgets::FormField* field) {
+    scroll->ensureWidgetVisible(field);
+});
+```
+
+`setFields(const QList<FormField*>&)` 按传入顺序去重、忽略空指针，字段仍归原父对象持有。`errorCount()` 包含禁用字段的错误，禁用条目不可激活。摘要随标签、错误和字段销毁更新，清空后收起。仅用户激活条目时发送 `fieldActivated(FormField*)`。跨页时先在直接连接的槽里切换页面，随后摘要聚焦当前可见且启用的编辑器。校验和修改输入由应用负责。单条登录错误沿用预留提示区。
+
 ## 消息铃铛与关于页
 
 铃铛、消息模型/面板与关于页面的完整接入说明见[消息中心与关于页](notifications-and-about.md)。常用组件页提供模拟消息、共享未读数、名称/版本编辑和关于弹窗预览。
@@ -198,6 +250,8 @@ QObject::connect(empty, &basewidgets::EmptyState::actionRequested,
 ## 登录与状态栏
 
 `LoginWidget` 是可嵌入页面或对话框的 Qt Widgets 控件，最低 Qt 5.11；需要独立弹窗时使用下节的 `LoginDialog`。必填校验后发出 `authenticationRequested(account, password)`，同时进入 busy 状态；账号去除两端空白，密码原样传递。等待期间防止再次提交并恢复密码隐藏。空账号或密码的本地错误关联对应字段；有效提交及清空错误时同步清除可见错误和辅助描述。`setError` 保留将业务错误关联密码并聚焦该框的兼容行为。
+
+账号框回车将焦点移至密码框，密码框回车只校验和提交本表单。嵌入 `QDialog` 时两者都不会同时触发外层默认按钮。错误预留一行，超长内容可悬停查看，输入框辅助描述保留原文。字号变化时占位随行高更新。
 
 ```cpp
 #include <basewidgets/Containers/LoginWidget.h>
@@ -216,8 +270,10 @@ connect(login, &basewidgets::LoginWidget::authenticationRequested,
 `LoginDialog` 是无标题栏的 `QDialog`，只做必填校验，通过 `loginRequested(Credentials)` 交给应用认证。控件不访问网络。
 
 - 左侧显示 Logo、产品名和插画，右侧显示登录标题、说明、输入框和操作。使用 `setLogo()`、`setProductName()`、`setLoginTitle()`、`setTagline()` 和 `setFooterText()` 替换内容，文字传空字符串可隐藏对应标签。默认 Logo 为 BaseWidgets 程序图标。
+- “修改密码”是居中的文字按钮。点击、Tab 聚焦后按空格或回车均只发一次 `passwordChangeRequested()`，不校验账号、不提交登录、不关闭对话框。悬停显示下划线，键盘焦点有独立轮廓，登录始终是默认操作。忙碌时改密入口禁用，`setChangePasswordVisible(false)` 可隐藏它。
+- `LanguageChange` 刷新内置文案和可访问名称。调用方通过上述文案接口指定的文字（含空串）、已有输入、验证码图片、记住选项及等待状态均保留。业务错误由调用方提供翻译。字号支持点和像素单位，连续英文标识可折行，过长的按钮文字在提示和辅助名称中保留全文。
 - 账号、密码和可选的验证码按 Tab 顺序排列。账号框按 Enter 移至密码框；密码或验证码框按 Enter 触发一次校验，有效提交即使同步返回错误也不会重复请求。输入框内的图标不占用焦点，账号和密码保留关联标签及可访问名称。通过各 `set*Placeholder()`、`setRememberText()`、`setRevealText()`、`setCaptchaButtonText()`、`setSubmitText()`、`setBusyText()` 和 `setChangePasswordText()` 自定义提示与操作文字。
-- 默认全幅 SVG 插画随主题切换深浅色。启用验证码或显示多行提示时，窗口在可用高度内增高，空间不足时收紧间距。`setBannerPixmap()` 可替换整幅背景，建议在左上角和右侧为品牌与表单留白。传入空图恢复默认插画，`setBannerVisible(false)` 切换到主题渐变背景。
+- 默认全幅 SVG 插画随主题切换深浅色。启用验证码或显示多行标题时，窗口在可用高度内增高。高度不足时可滚动，Tab 跟随输入焦点。`setBannerPixmap()` 可替换整幅背景，建议在左上角和右侧为品牌与表单留白。传入空图恢复默认插画，`setBannerVisible(false)` 切换到主题渐变背景。
 - 按住鼠标左键拖动插画、展示文字或表单留白可移动弹窗。输入框内拖动仍用于选字。窗口边缘不提供缩放，双击不触发最大化。X11（xcb）下使用 `Qt::Window` 窗口类型，避免窗口管理器把模态弹窗固定到父窗口；`open()` 仍保留父窗口关联和窗口模态。
 
 此版本将登录弹窗的公共继承关系调整为 `QDialog`，保留登录业务信号、文本配置和状态接口；依赖旧 `FramelessDialog` 专有接口（如 `titleBar()`、`showWithModality()`）的调用方需要迁移到 Qt 对应 API 并重新编译。
@@ -255,7 +311,7 @@ dialog->show();
 - 错误提示预留一行高度，出现、替换、清除及重试时不推动输入框或登录按钮。长文本单行省略，悬停提示、`error()` 和关联输入框的辅助描述保留完整内容。无错误时隐藏提示并保留占位。
 - `setBusy(true)` 禁用输入并显示“正在登录…”，仍允许 Esc/关闭取消；非空 `setError()` 结束 busy 并把错误关联到指定字段，`setError("")` 只清除错误、保留 busy；成功时 `loginSucceeded()` 清除密码后 `accept()`。
 - 首次 `setCaptchaVisible(true)` 请求验证码图片；重复设置及隐藏/重显保留图片和输入。点击验证码图片或调用 `refreshCaptcha()` 才清空输入并发 `captchaRefreshRequested()`，图片和校验值由应用生成。`setRememberVisible()` 同样保留勾选状态。
-- 右上角 ×、Escape 和 `close()` 都会正常结束对话框。
+- 右上角 ×、Escape 和 `close()` 通过 `reject()` 取消登录。取消时清除密码和验证码输入、恢复密码遮罩、退出等待并清除错误，保留账号及记住选项。临时 `hide()` 保留编辑状态。异步认证由调用方负责取消或按请求标识忽略迟到的结果，避免影响下一次打开。
 - `reset()` 清空账号、密码、验证码、错误与 busy，并把“记住账号”恢复为未勾选。
 
 离线内网与在线版的差异：

@@ -90,8 +90,10 @@ void Toast::init()
     connect(static_cast<QAbstractButton*>(m_close), &QAbstractButton::clicked, this, &Toast::dismiss);
     connect(m_action, &PushButton::clicked, this, [this] {
         QPointer<Toast> guard(this);
+        const auto order = property("toastOrder");
         emit actionTriggered();
-        if (guard && m_dismissOnAction) dismiss();
+        // A direct handler may reuse this Toast for the result of the action.
+        if (guard && m_dismissOnAction && property("toastOrder") == order) dismiss();
     });
     connect(ThemeTokens::instance(), &ThemeTokens::tokensChanged, this, &Toast::updateColors);
     if (m_host) m_host->installEventFilter(this);
@@ -324,6 +326,11 @@ void Toast::changeEvent(QEvent* event)
     StyledWidget::changeEvent(event);
     if (event->type() == QEvent::EnabledChange) updateColors();
     if (event->type() == QEvent::FontChange) scheduleRestack(m_host);
+    if (event->type() == QEvent::LanguageChange) {
+        m_close->setAccessibleName(tr("关闭提示"));
+        m_close->setToolTip(m_close->accessibleName());
+        setAccessibleDescription(tr("通知"));
+    }
 }
 
 bool Toast::eventFilter(QObject* watched, QEvent* event)

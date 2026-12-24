@@ -2,6 +2,7 @@
 #include <basewidgets/Inputs/PushButton.h>
 #include "../Widgets/FeedbackPainting_p.h"
 #include <QLabel>
+#include <QEvent>
 #include <QVBoxLayout>
 
 namespace basewidgets {
@@ -40,15 +41,25 @@ EmptyState::EmptyState(QWidget* parent) : StyledWidget(parent),m_title(new QLabe
     m_action->setObjectName("EmptyStateAction"); m_action->setAppearance(ButtonAppearance::Primary);
     m_secondary->setObjectName("EmptyStateSecondaryAction"); m_secondary->setAppearance(ButtonAppearance::Subtle);
     layout->addWidget(m_action,0,Qt::AlignHCenter); layout->addWidget(m_secondary,0,Qt::AlignHCenter); layout->addStretch();
-    m_action->hide(); m_secondary->hide(); m_description->hide(); setTitle(tr("暂无数据"));
+    m_action->hide(); m_secondary->hide(); m_description->hide(); m_title->setText(tr("暂无数据")); setAccessibleName(m_title->text());
     connect(m_action,&QPushButton::clicked,this,&EmptyState::actionRequested);
     connect(m_secondary,&QPushButton::clicked,this,&EmptyState::secondaryActionRequested);
     connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,this,&EmptyState::updateColors); updateColors();
 }
-void EmptyState::setTitle(const QString& text) { m_title->setText(text); m_title->setVisible(!text.isEmpty()); setAccessibleName(text); updateGeometry(); }
+void EmptyState::changeEvent(QEvent* event)
+{
+    StyledWidget::changeEvent(event);
+    if (event->type()==QEvent::LanguageChange && !m_title->property("_bwCustomTitle").toBool()) {
+        m_title->setText(tr("暂无数据"));
+        setAccessibleName(m_title->text());
+    }
+}
+void EmptyState::setTitle(const QString& text) { m_title->setProperty("_bwCustomTitle",true); m_title->setText(text); m_title->setVisible(!text.isEmpty()); setAccessibleName(text); updateGeometry(); }
 QString EmptyState::title() const { return m_title->text(); }
 void EmptyState::setDescription(const QString& text) { m_description->setText(text); m_description->setVisible(!text.isEmpty()); setAccessibleDescription(text); updateGeometry(); }
 QString EmptyState::description() const { return m_description->text(); }
+void EmptyState::setArtworkVisible(bool visible) { m_art->setVisible(visible); }
+bool EmptyState::isArtworkVisible() const { return !m_art->isHidden(); }
 void EmptyState::setIcon(const QIcon& icon) { static_cast<EmptyArtwork*>(m_art)->icon=icon; m_art->update(); }
 QIcon EmptyState::icon() const { return static_cast<EmptyArtwork*>(m_art)->icon; }
 void EmptyState::setActionText(const QString& text) { static_cast<feedbackPainting::ActionButton*>(m_action)->setActionText(text); updateGeometry(); }

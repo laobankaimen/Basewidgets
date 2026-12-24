@@ -61,6 +61,21 @@ table->clearCheckedRows();
 
 行复选框点击切换，聚焦单元格后 `Ctrl+Space` 切换该记录；表头全选框可 Tab 聚焦并用 Space 操作。批量全选/清空只发送一次 `checkedRowsChanged`。Demo 显示跨页勾选数量并提供“清空勾选”。现有高亮选择、固定选中与 CSV Selection 的语义不变。
 
+## 显示列与恢复
+
+工具栏列菜单和右键“显示列”共用动作。只剩一列可见时，两个入口及“隐藏此列”都禁止隐藏最后一列。“恢复显示已隐藏的列”只处理通过菜单隐藏的列。应用预先用 `view()->hideColumn()` 隐藏的列在菜单中禁用。列显隐不提供数据访问控制，敏感列应由源模型或业务代理排除。
+
+更换模型、重置或变更列结构时关闭旧菜单，释放本轮用户隐藏状态后按新列重建。应用若在运行中接管同一列的显隐，应先恢复用户隐藏状态，再设置应用范围。未定义持久化列 ID，重复标题按当前逻辑列区分。过滤、分页、勾选、固定和导出仍按各自接口执行。
+
+无匹配时可叠放[结果状态](common-widgets.md#结果状态)，将清除动作接回当前表格，无需更换模型。
+
+```cpp
+#include <basewidgets/Containers/ResultState.h>
+
+QObject::connect(result, &basewidgets::ResultState::clearFilterRequested,
+                 table, [table] { table->setFilterText(QString()); });
+```
+
 ## 排序、选择、委托与菜单
 
 数值排序应给源模型存数值类型，或通过 `setSortRole` 指定一个数值 role；录音 ID 等字符串不自动强制转数值。`view()`、`header()`、`sortFilterProxy()` 支持 Qt 既有委托、表头调整、排序 role、单元格编辑等扩展。纯单元格数据更新只转发 `dataChanged`，不再整表 reset；结构/排序变化后恢复仍在当前页的源记录选择。
@@ -87,9 +102,9 @@ connect(table, &AdvancedTable::prepareContextMenu, table,
 
 菜单回调中的索引属于源模型，不要再进行分页映射。
 
-菜单非阻塞，关闭后销毁；同步添加动作，不保留裸 `QMenu*`。`contextMenuRequested` / `sourceActivated` 输出源索引，`mapToSource` / `mapFromSource` 显式跨两层代理映射。普通记录不在当前页或已过滤时，`mapFromSource` 返回无效索引。
+菜单非阻塞，关闭后销毁。请在 `prepareContextMenu` 的同步槽中添加动作，不保留裸 `QMenu*`。如果 `contextMenuRequested` 或 `prepareContextMenu` 的同步槽销毁了表格或菜单，本次弹出流程立即结束。`contextMenuRequested` / `sourceActivated` 输出源索引，`mapToSource` / `mapFromSource` 显式跨两层代理映射。普通记录不在当前页或已过滤时，`mapFromSource` 返回无效索引。
 
-输入筛选文本后等待 250 ms 自动应用，Enter 可立即应用并取消待发操作。无效正则通过 `filterRejected` 报错，表格保留上次有效的表达式和列。工具栏下方提示待应用、非法筛选、无数据及无匹配四种状态，辅助描述同步更新。待应用或无效筛选期间，导出按钮不可用，`exportCsv()` 也返回 `false`。CSV 的选区导出支持单元格选择，以所属行去重；过滤结果导出每条记录仅一次，当前页导出包含该页固定记录。使用 `QSaveFile` 提交，写入/提交失败返回 `false`，避免留下半个目标文件。
+输入筛选文本后等待 250 ms 自动应用。在筛选框中按 Return 或小键盘 Enter 会立即应用筛选并取消待发操作，保留 `returnPressed` 信号，且不会触发外层对话框的默认按钮。无效正则通过 `filterRejected` 报错，表格保留上次有效的表达式和列。工具栏下方提示待应用、非法筛选、无数据及无匹配四种状态，辅助描述同步更新。待应用或无效筛选期间，导出按钮不可用，`exportCsv()` 也返回 `false`。CSV 的选区导出支持单元格选择，以所属行去重；过滤结果导出每条记录仅一次，当前页导出包含该页固定记录。使用 `QSaveFile` 提交，写入/提交失败返回 `false`，避免留下半个目标文件。
 
 `AdvancedTable` 是可组合的平面表格入口，树表用 `TreeTable`。`setModel()` 借用源模型、`sourceModel()` 返回该模型，`model()` 返回展示代理。通过 `QAbstractProxyModel::mapToSource()` / `mapFromSource()` 转换索引；汇总行没有源索引，不参与选中、编辑或业务记录操作。`clearColumnAggregations()` 或 `setGroupSummaryEnabled(false)` 隐藏汇总，源数据与角色保持原样；数据库服务端排序/分页、千万级虚拟数据、Excel 公式引擎不由这个 UI 类隐式实现，应用仍应提供适合业务的数据模型。
 
@@ -134,7 +149,9 @@ connect(pager, &basewidgets::Pagination::pageSizeChanged, receiver, [](int size)
 
 - `setCurrentPage` 越界时夹取到 `[0, pageCount-1]`；`setPageCount(0)` 收敛到第 0 页并禁用跳转。只有一页时自动隐藏页码和跳页，避免一排禁用按钮。
 - `setPageSize` 拒绝非正数；`setPageSizeOptions` 忽略非法和重复值，全部非法时返回 `false` 并保留旧选项。每页条数、跳转框和页码按钮按当前字体及最大数值动态留白，页码区的槽位数取实际可用宽度。大字体或长数字无法排成一行时，摘要、每页条数、跳转和翻页自动分行。
-- `setSummaryVisible`、`setPageSizeVisible`、`setJumpVisible`、`setFirstLastVisible` 分别控制入口；窄宽度下页码窗口收缩为当前页，布局折行，均不影响已经配置的显隐。`setSummaryToolTip` 只给摘要文字设置说明，不覆盖页码按钮提示。
+- `setSummaryVisible`、`setPageSizeVisible`、`setJumpVisible`、`setFirstLastVisible` 分别控制入口；窄宽度下页码窗口收缩为当前页，布局折行，均不影响已经配置的显隐。
+- `setSummaryText` 接受单行纯文本。摘要过长时只在绘制时省略，`summaryText()` 与辅助名称保留原文。悬停默认显示完整摘要，`setSummaryToolTip` 可单独指定说明，传空字符串恢复默认提示。
+- 运行时切换语言会刷新分页自带的标签、按钮提示与辅助名称，业务摘要由调用方翻译。切换语言、字号或更新摘要时，跳页框保留正在输入的页码，按 Enter 或移开焦点后才跳页。
 - 摘要与字段标签使用主题次要文字色；主题切换时自动更新调色板，页码和当前页保持主对比度。
 - 页码按钮支持鼠标和键盘；焦点优先保留对应页码按钮，原页码不可见时回到当前页。控件在用户切换页码时立即发信号，不启动动画或定时器。
 

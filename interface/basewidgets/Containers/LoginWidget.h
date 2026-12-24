@@ -23,7 +23,10 @@ public:
     void clearPassword();
 signals:
     void authenticationRequested(const QString& account,const QString& password);
+protected:
+    void changeEvent(QEvent* event) override;
 private:
+    void retranslateUi();
     void submit();
     void showError(const QString& message, QLineEdit* field);
     QLineEdit* m_account=nullptr;

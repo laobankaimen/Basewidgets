@@ -22,6 +22,7 @@
 #include <basewidgets/Containers/MessageBanner.h>
 #include <basewidgets/Containers/Toast.h>
 #include <basewidgets/Containers/EmptyState.h>
+#include <basewidgets/Containers/ResultState.h>
 #include <basewidgets/Containers/GroupBox.h>
 #include <basewidgets/Containers/ScrollArea.h>
 #include <basewidgets/Containers/ResponsiveGridLayout.h>
@@ -92,13 +93,17 @@ void addUtilityExamples(ResponsiveGridLayout* cards,QWidget* content)
                     return;
                 }
                 const QString reason=captchaOk?QString("账号或密码错误。"):QString("验证码不正确。");
-                dialog->setError(reason,useCaptcha?LoginDialog::Field::Captcha:LoginDialog::Field::Password);
+                dialog->setError(reason,captchaOk?LoginDialog::Field::Password:LoginDialog::Field::Captcha);
                 loginResult->setText("登录失败："+reason+"（示例账号 admin / 123456）");
-                if(useCaptcha) refresh();
+                if(!captchaOk) dialog->refreshCaptcha();
             });
         });
+        auto* changeHint = new Toast(dialog);
+        changeHint->hide();
         QObject::connect(dialog,&LoginDialog::passwordChangeRequested,dialog,[=] {
-            loginResult->setText("业务入口：打开应用自己的修改密码流程。");
+            const QString message = QObject::tr("示例已收到改密请求，实际流程由应用提供。");
+            loginResult->setText(message);
+            changeHint->showMessage(message);
         });
         if(useCaptcha)dialog->setCaptchaVisible(true); // 连接完成后立即请求本地图片。
         dialog->open();
@@ -268,6 +273,19 @@ CommonWidgetsPage::CommonWidgetsPage(QWidget* parent) : StyledWidget(parent)
         banner->setTone(FeedbackTone::Warning); banner->setTitle("尚未选择数据目录");
         banner->setMessage("此处接入业务的目录选择与扫描逻辑；示例不访问或导入实际文件。"); banner->show();
     });
-    cards->addWidget(emptyCard); addMessageAndAboutExamples(cards,content); layout->addStretch(); scroll->setWidget(content);
+    cards->addWidget(emptyCard);
+    auto* stateCard=new GroupBox("结果状态",content);
+    auto* states=new QVBoxLayout(stateCard);
+    auto* chooser=new ComboBox(stateCard); chooser->setObjectName("DemoResultState");
+    chooser->addItems({"加载中","暂无数据","无匹配","加载失败"}); chooser->setCurrentIndex(1);
+    auto* resultState=new ResultState(stateCard);
+    states->addWidget(chooser); states->addWidget(resultState,1);
+    connect(chooser,QOverload<int>::of(&QComboBox::currentIndexChanged),resultState,[resultState](int index) {
+        resultState->setState(static_cast<ResultState::State>(index));
+        if (index==3) resultState->setDescription("演示数据暂不可用，请重试。");
+    });
+    connect(resultState,&ResultState::retryRequested,chooser,[chooser]{ chooser->setCurrentIndex(0); });
+    connect(resultState,&ResultState::clearFilterRequested,chooser,[chooser]{ chooser->setCurrentIndex(1); });
+    cards->addWidget(stateCard); addMessageAndAboutExamples(cards,content); layout->addStretch(); scroll->setWidget(content);
     auto* outer=new QVBoxLayout(this); outer->setContentsMargins(0,0,0,0); outer->addWidget(scroll);
 }

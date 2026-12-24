@@ -4,8 +4,8 @@
 #include <basewidgets/Core/StyleManagerAdapter.h>
 #include <basewidgets/Core/ThemeTokens.h>
 #include <basewidgets/Inputs/ElidedLabel.h>
-#include <basewidgets/Inputs/LineEdit.h>
-#include <basewidgets/Inputs/PushButton.h>
+#include "../Inputs/SubmitLineEdit_p.h"
+#include <basewidgets/Inputs/TextActionButton.h>
 #include <basewidgets/Inputs/CheckBox.h>
 #include <basewidgets/Inputs/ToolButton.h>
 
@@ -38,23 +38,15 @@ namespace basewidgets { namespace {
 constexpr int artworkWidth=846;
 constexpr int artworkHeight=499;
 // 图标只参与绘制，整个输入区域仍由 LineEdit 处理选区、清空和焦点。
-class LoginField final : public LineEdit {
+class LoginField final : public SubmitLineEdit {
 public:
-    explicit LoginField(LoginDialog::Field field, QWidget* parent) : LineEdit(parent), m_field(field)
+    explicit LoginField(LoginDialog::Field field, QWidget* parent) : SubmitLineEdit(parent), m_field(field)
     {
         setMinimumHeight(44);
         updateMargins();
     }
 
 protected:
-    void keyPressEvent(QKeyEvent* event) override
-    {
-        // returnPressed 已处理跳转或提交，不再让 QDialog 激活默认按钮。
-        LineEdit::keyPressEvent(event);
-        if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)
-            event->accept();
-    }
-
     void changeEvent(QEvent* event) override
     {
         LineEdit::changeEvent(event);
@@ -107,16 +99,9 @@ private:
     const LoginDialog::Field m_field;
 };
 
-// Keep native button input/accessibility, but paint only the supplied image.
-// In particular, neither NativeStyle nor the platform style paints a button frame.
-class CaptchaImageButton final : public QPushButton {
+class CaptchaImageButton final : public TextActionButton {
 public:
-    explicit CaptchaImageButton(QWidget* parent) : QPushButton(parent)
-    {
-        setAutoDefault(false);
-        setCursor(Qt::PointingHandCursor);
-        setFocusPolicy(Qt::StrongFocus);
-    }
+    using TextActionButton::TextActionButton;
 
 protected:
     void paintEvent(QPaintEvent*) override
@@ -125,7 +110,8 @@ protected:
         if (!isEnabled()) painter.setOpacity(0.45);
         if (icon().isNull()) {
             painter.setPen(palette().color(QPalette::ButtonText));
-            painter.drawText(rect(), Qt::AlignCenter, text());
+            painter.drawText(rect(), Qt::AlignCenter,
+                             fontMetrics().elidedText(text(), Qt::ElideRight, width() - 4));
         } else {
             const QSize imageSize = iconSize().boundedTo(size());
             const QRect target(QPoint((width() - imageSize.width()) / 2,

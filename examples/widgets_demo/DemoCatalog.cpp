@@ -14,6 +14,9 @@
 namespace widgets_demo {
 const QVector<CatalogEntry>& demoCatalog() {
     static const QVector<CatalogEntry> entries={
+        {"TextActionButton","文字操作",{},{DemoPage::Basic,DemoPage::InputsSub,"DemoTextAction"}},
+        {"ValidationSummary","错误摘要",{"表单校验"},{DemoPage::Basic,DemoPage::InputsSub,"DemoFieldValidate"}},
+        {"ResultState","结果状态",{"加载失败"},{DemoPage::Common,DemoPage::CommonWidgetsSub,"DemoResultState"}},
         {"LoginDialog","登录",{"验证码"},{DemoPage::Common,DemoPage::CommonWidgetsSub,"CommonDemoLoginOpen"}},
         {"Toast","轻提示",{},{DemoPage::Common,DemoPage::CommonWidgetsSub,"CommonDemoToastSuccess"}},
         {"SearchableComboBox","测站",{},{DemoPage::Basic,DemoPage::InputsSub,"DemoStationCombo"}},

@@ -5,11 +5,12 @@
  */
 #include <basewidgets/Views/AdvancedTable.h>
 #include "TableRowChecks_p.h"
+#include "TableColumnMenu_p.h"
 
 #include <QScrollBar>
 #include <QStyle>
 #include <basewidgets/Inputs/Label.h>
-#include <basewidgets/Inputs/LineEdit.h>
+#include "../Inputs/SubmitLineEdit_p.h"
 #include <basewidgets/Inputs/ComboBox.h>
 #include <basewidgets/Inputs/PushButton.h>
 #include <basewidgets/Inputs/ToolButton.h>
@@ -51,14 +52,16 @@ void AdvancedTable::initUi()
     // 顶部筛选、列选择、列可见性与导出
     auto* topRow = new QHBoxLayout();
     m_filterLabel = new Label(tr("过滤："), this);
-    m_filterEdit = new LineEdit(this);
+    m_filterEdit = new SubmitLineEdit(this);
     m_filterEdit->setObjectName("AdvancedTableFilter");
     m_filterEdit->setPlaceholderText(tr("输入关键字，支持任意列匹配"));
     m_columnLabel = new Label(tr("列："), this);
     m_columnCombo = new ComboBox(this);
     m_columnsBtn = new ToolButton(this);
     m_columnsBtn->setText(tr("列可见性"));
-    m_columnsMenu = new QMenu(m_columnsBtn);
+    m_columnsMenu = new TableColumnMenu(m_columnsBtn);
+    m_columnsMenu->setObjectName("AdvancedTableColumns");
+    connect(m_columnsMenu,&QMenu::aboutToShow,this,&AdvancedTable::updateColumnActions);
     m_columnsBtn->setMenu(m_columnsMenu);
     m_columnsBtn->setPopupMode(QToolButton::InstantPopup);
     topRow->addWidget(m_filterLabel);

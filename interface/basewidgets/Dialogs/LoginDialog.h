@@ -100,7 +100,7 @@ public:
     bool isRememberVisible() const;
     void setRemembered(bool remember);
     bool isRemembered() const;
-    /** “修改密码”入口，默认显示；点击只发 passwordChangeRequested()。 */
+    /** “修改密码”默认显示。点击、聚焦后按空格或回车仅发 passwordChangeRequested()，不改变默认登录动作。 */
     void setChangePasswordVisible(bool visible);
     bool isChangePasswordVisible() const;
     /** 本地验证码行，默认关闭。首次开启请求图片；重复配置及隐藏保留输入与图片。 */
@@ -119,7 +119,7 @@ public:
     void reset();
 
 public:
-    /** Escape、右上角 × 和 close() 正常结束对话框。 */
+    /** Escape、右上角 × 和 close() 取消并清理密码、验证码输入、错误和等待状态，保留账号及记住选项。 */
     void reject() override;
 
 public slots:
@@ -147,6 +147,7 @@ protected:
 
 private:
     void initUI();
+    void retranslateUi();
     void submit();
     void applyState();
     void updateBannerVisibility();

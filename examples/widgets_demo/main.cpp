@@ -15,6 +15,12 @@ int main(int argc, char* argv[])
     QCoreApplication::setApplicationName("widgets_demo");
     QCoreApplication::setApplicationVersion(BASEWIDGETS_DEMO_VERSION);
     QGuiApplication::setDesktopFileName("org.basewidgets.demo");
+#ifdef UI_DEMO_CHECKS
+    if (app.arguments().value(1)=="--benchmark-direction") {
+        extern int runDirectionBenchmark(QApplication&, const QString&);
+        return runDirectionBenchmark(app,app.arguments().value(2));
+    }
+#endif
     if(app.arguments().contains("--verify")) {
 #ifdef UI_DEMO_CHECKS
         extern int runDemoChecks();

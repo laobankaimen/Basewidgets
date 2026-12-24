@@ -4,6 +4,16 @@
 
 本项目以对外控件和组件为核心，demo 仅示例与自检。文档只维护当前设计与使用方法。函数签名以 `interface/basewidgets/` 为准；组件示例位于 `examples/widgets_demo/`。
 
+## 按任务查找
+
+| 任务 | 用法与示例 |
+|---|---|
+| 登录与表单 | [登录弹框](components/common-widgets.md#登录弹框-logindialog) · [字段错误摘要](components/common-widgets.md#多字段错误摘要) · [文字按钮](components/basic-widgets.md#文字操作按钮) |
+| 消息与反馈 | [消息清空与详情](components/notifications-and-about.md#消息面板与业务动作) · [结果状态](components/common-widgets.md#结果状态) · [操作提示](components/common-widgets.md#行内消息) |
+| 筛选与导出 | [高级表格](components/advanced-table.md) · [显示列与恢复](components/advanced-table.md#显示列与恢复) · [保存路径](components/basic-widgets.md#标准对话框入口) |
+| 实时绘图 | [导航与跟随](components/chart-interaction.md#导航复位与流式跟随) · [图片导出](components/chart-interaction.md#导出图像) · [测向模拟](components/direction-and-demon.md#示例线程与验证) |
+| 桌面集成 | [主题与密度](guides/themes-and-resources.md) · [多屏](components/multi-screen.md) · [运行演示](guides/demo.md#桌面交互自检) |
+
 ## 设计与接入
 
 | 文档 | 内容 |
@@ -33,5 +43,3 @@
 ## 许可证
 
 库以 [GPL-3.0](../LICENSE) 分发；第三方组件和素材见[第三方声明](../THIRD_PARTY_NOTICES.md)。
-
-按任务查找可参考 [登录与表单](components/common-widgets.md) · [输入与布局](components/basic-widgets.md) · [筛选与表格](components/advanced-table.md) · [主题与密度](guides/themes-and-resources.md) · [通知](components/notifications-and-about.md) · [多屏](components/multi-screen.md) · [绘图](components/chart-interaction.md)。组件定位见 [Demo 导览](guides/demo.md)。

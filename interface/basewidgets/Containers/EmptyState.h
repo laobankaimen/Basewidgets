@@ -12,10 +12,14 @@ class ACSS_UI_EXPORT EmptyState : public StyledWidget {
     Q_OBJECT
 public:
     explicit EmptyState(QWidget* parent=nullptr);
+    /** 默认标题随语言切换。显式文字（含空串）由调用方维护。 */
     void setTitle(const QString& title);
     QString title() const;
     void setDescription(const QString& description);
     QString description() const;
+    /** 默认展示插图。隐藏时保留自定义图标。 */
+    void setArtworkVisible(bool visible);
+    bool isArtworkVisible() const;
     /** 空图标恢复内置矢量图形；QIcon 在实际 DPI 目标绘制。 */
     void setIcon(const QIcon& icon);
     QIcon icon() const;
@@ -27,6 +31,8 @@ public:
 signals:
     void actionRequested();
     void secondaryActionRequested();
+protected:
+    void changeEvent(QEvent* event) override;
 private:
     void updateColors();
     QLabel *m_title, *m_description;

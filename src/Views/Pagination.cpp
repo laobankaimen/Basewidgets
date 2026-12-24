@@ -1,6 +1,7 @@
 #include <basewidgets/Views/Pagination.h>
 #include <basewidgets/Core/ThemeTokens.h>
 #include <basewidgets/Inputs/ComboBox.h>
+#include <basewidgets/Inputs/ElidedLabel.h>
 #include <basewidgets/Inputs/Label.h>
 #include <basewidgets/Inputs/PushButton.h>
 #include <basewidgets/Inputs/SpinBox.h>
@@ -12,6 +13,7 @@
 #include <QPointer>
 #include <QResizeEvent>
 #include <QSignalBlocker>
+#include <QTextDocument>
 
 namespace basewidgets {
 Pagination::Pagination(QWidget* parent) : StyledWidget(parent)
@@ -19,7 +21,11 @@ Pagination::Pagination(QWidget* parent) : StyledWidget(parent)
     init();
 }
 
-Pagination::~Pagination() = default;
+Pagination::~Pagination()
+{
+    // QWidget 析构时跳页框才可能失焦，此时分页布局成员已经销毁。
+    disconnect(m_jump, &QAbstractSpinBox::editingFinished, this, nullptr);
+}
 
 void Pagination::init()
 {
@@ -40,10 +46,8 @@ void Pagination::init()
         m_rows.append(row);
     }
 
-    m_summary = new Label(this);
+    m_summary = new ElidedLabel(this);
     m_summary->setObjectName("PaginationSummary");
-    m_summary->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
-    m_summary->setWordWrap(true);
     m_summary->hide();
 
     m_pageSizeLabel = new Label(tr("每页"), this);
@@ -52,16 +56,12 @@ void Pagination::init()
     m_pageSizeCombo->setObjectName("PaginationPageSize");
     m_pageSizeCombo->setAccessibleName(tr("每页条数"));
     m_pageSizeCombo->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Fixed);
+    m_pageSizeCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    m_pageSizeCombo->setMinimumWidth(84);
     {
         const QSignalBlocker block(m_pageSizeCombo);
         for (int size : m_pageSizeOptions) m_pageSizeCombo->addItem(QString::number(size), size);
         m_pageSizeCombo->setCurrentText(QString::number(m_pageSize));
-    }
-    {
-        int width = 0;
-        for (int size : m_pageSizeOptions)
-            width = qMax(width, m_pageSizeCombo->fontMetrics().horizontalAdvance(QString::number(size)));
-        m_pageSizeCombo->setFixedWidth(qMax(84, width + 34));
     }
 
     m_first = new PushButton(QString::fromUtf8("«"), this);
@@ -101,6 +101,7 @@ void Pagination::init()
     m_jump->setMinimum(1);
     m_jump->setKeyboardTracking(false);
     m_jump->setMinimumWidth(72);
+    m_jump->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Fixed);
     m_jump->setAlignment(Qt::AlignCenter);
     m_pageSizeLabel->setBuddy(m_pageSizeCombo);
     m_jumpLabel->setBuddy(m_jump);
@@ -181,7 +182,9 @@ void Pagination::reflow()
         if (!m_pageNumbers->isHidden() && used && row+1<m_rows.size()) { ++row; used=0; }
         addGroup(nav,groupWidth(nav));
     }
-    for (auto* layout:m_rows) if(layout->count())layout->addStretch(1);
+    // 摘要已占据剩余空间，重复增加弹性间隔会使摘要只能使用一半空白。
+    for (auto* layout:m_rows)
+        if (layout->count() && layout->indexOf(m_summary)<0) layout->addStretch(1);
     m_root->invalidate();
     updateGeometry();
 }
@@ -201,10 +204,6 @@ bool Pagination::setPageSizeOptions(const QList<int>& sizes)
     for (int size : m_pageSizeOptions) m_pageSizeCombo->addItem(QString::number(size), size);
     const int index = m_pageSizeCombo->findData(m_pageSize);
     if (index >= 0) m_pageSizeCombo->setCurrentIndex(index);
-    int width = 0;
-    for (int size : m_pageSizeOptions)
-        width = qMax(width, m_pageSizeCombo->fontMetrics().horizontalAdvance(QString::number(size)));
-    m_pageSizeCombo->setFixedWidth(qMax(84, width + 34));
     rebuild();
     return true;
 }
@@ -225,14 +224,21 @@ void Pagination::setSummaryText(const QString& text)
 {
     if (m_summaryText == text) return;
     m_summaryText = text;
-    updateState();
+    m_summary->setAccessibleName(text);
+    if (m_summaryToolTip.isEmpty()) setSummaryToolTip(QString());
+    updateSummary();
     rebuild();
 }
 
 void Pagination::setSummaryToolTip(const QString& tooltip)
 {
     m_summaryToolTip = tooltip;
-    m_summary->setToolTip(tooltip);
+    QString display = tooltip;
+    if (display.isEmpty()) {
+        display = Qt::mightBeRichText(m_summaryText)
+            ? QStringLiteral("<qt>%1</qt>").arg(m_summaryText.toHtmlEscaped()) : m_summaryText;
+    }
+    m_summary->setToolTip(display);
 }
 
 void Pagination::setCompactSummaryText(const QString& text)
@@ -248,8 +254,6 @@ void Pagination::updateSummary()
     // 窄宽度使用短摘要，避免“200 条 · 固定 0”在行尾被拆开；完整信息仍在 tooltip。
     const bool compact = width() < 560 && !m_compactSummaryText.isEmpty();
     m_summary->setText(compact ? m_compactSummaryText : m_summaryText);
-    m_summary->setWordWrap(true);
-    m_summary->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Preferred);
     m_summary->setVisible(m_summaryVisible && !m_summary->text().isEmpty());
 }
 
@@ -347,9 +351,6 @@ void Pagination::setPageSize(int size)
         const int index = m_pageSizeCombo->findData(size);
         if (index >= 0) m_pageSizeCombo->setCurrentIndex(index);
     }
-    int widest=0;
-    for (int option:m_pageSizeOptions) widest=qMax(widest,m_pageSizeCombo->fontMetrics().horizontalAdvance(QString::number(option)));
-    m_pageSizeCombo->setFixedWidth(qMax(84,widest+34));
     rebuild();
     emit pageSizeChanged(m_pageSize);
 }
@@ -370,12 +371,7 @@ void Pagination::resizeEvent(QResizeEvent* event)
 void Pagination::changeEvent(QEvent* event)
 {
     StyledWidget::changeEvent(event);
-    if (event->type() == QEvent::FontChange) {
-        int width = 0;
-        for (int size : m_pageSizeOptions)
-            width = qMax(width, m_pageSizeCombo->fontMetrics().horizontalAdvance(QString::number(size)));
-        m_pageSizeCombo->setFixedWidth(qMax(84, width + 34));
-        updateState();
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) {
         rebuild();
     }
     else if (event->type() == QEvent::LanguageChange) {
@@ -409,13 +405,11 @@ void Pagination::updateState()
     m_pageNumbers->setVisible(showNavigation);
 
     const int maximum = qMax(1, m_pageCount);
-    const int jumpWidth = m_jump->fontMetrics().horizontalAdvance(QString::number(maximum)) + 30;
-    m_jump->setMinimumWidth(qMax(72, jumpWidth));
-    const int visiblePage = m_pageCount > 0 ? m_currentPage + 1 : 0;
     {
         const QSignalBlocker block(m_jump);
-        m_jump->setMaximum(maximum);
-        m_jump->setValue(visiblePage > 0 ? visiblePage : 1);
+        // 重设相同值也会丢掉尚未按 Enter 提交的数字。
+        if (m_jump->maximum() != maximum) m_jump->setMaximum(maximum);
+        if (m_jump->value() != m_currentPage + 1) m_jump->setValue(m_currentPage + 1);
     }
     m_jump->setEnabled(m_pageCount > 0);
     m_first->setEnabled(m_pageCount > 0 && m_currentPage > 0);
@@ -528,7 +522,6 @@ void Pagination::updatePageMetrics()
 {
     const QString widest=QString::number(qMax(999,m_pageCount));
     m_pageButtonWidth=qMax(34,QFontMetrics(font()).horizontalAdvance(widest)+20);
-    m_jump->setMinimumWidth(qMax(72,m_jump->fontMetrics().horizontalAdvance(QString::number(qMax(1,m_pageCount)))+30));
 }
 
 void Pagination::updateEllipsisColors()
@@ -579,12 +572,12 @@ Label* Pagination::takeEllipsis()
     if (!label) {
         label = new Label(QStringLiteral("..."), m_pageNumbers);
         label->setObjectName("PaginationEllipsis");
-        label->setFixedWidth(16);
         label->setAlignment(Qt::AlignCenter);
         label->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
         label->setTextInteractionFlags(Qt::NoTextInteraction);
     }
     label->setText(QStringLiteral("..."));
+    label->setFixedWidth(qMax(16,label->sizeHint().width()));
     return label;
 }
 } // namespace basewidgets

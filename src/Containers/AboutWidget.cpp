@@ -3,7 +3,7 @@
 #include <basewidgets/Containers/ScrollArea.h>
 #include <basewidgets/Containers/CollapsibleSection.h>
 #include <basewidgets/Containers/ResponsiveGridLayout.h>
-#include <basewidgets/Inputs/PushButton.h>
+#include <basewidgets/Inputs/TextActionButton.h>
 #include <basewidgets/Core/ThemeTokens.h>
 #include <QApplication>
 #include <QClipboard>
@@ -136,7 +136,7 @@ void AboutWidget::rebuild()
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     m_page=scroll;
     m_outer->addWidget(scroll);
-    auto* body=new StyledWidget; auto* layout=new QVBoxLayout(body); layout->setContentsMargins(18,14,18,14); layout->setSpacing(10);
+    auto* body=new StyledWidget; auto* layout=new QVBoxLayout(body); layout->setContentsMargins(18,10,18,10); layout->setSpacing(6);
     auto* identity=new QHBoxLayout; identity->setSpacing(14);
     const QIcon icon=m_info.logo.isNull()?QApplication::windowIcon():m_info.logo;
     if(!icon.isNull())identity->addWidget(new ProductLogo(icon,body),0,Qt::AlignTop);
@@ -144,7 +144,7 @@ void AboutWidget::rebuild()
     auto* title=label(productName(),body); title->setObjectName("AboutProductName"); title->setFont(StyleMetrics::font(title->font(), StyleMetrics::TextRole::Display)); identityText->addWidget(title);
     if(!m_info.tagline.isEmpty())identityText->addWidget(label(m_info.tagline,body,true));
     identity->addLayout(identityText,1); layout->addLayout(identity);
-    auto* metadata=new QFormLayout; metadata->setRowWrapPolicy(QFormLayout::WrapLongRows); metadata->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow); metadata->setContentsMargins(0,0,0,0); metadata->setVerticalSpacing(4); metadata->setHorizontalSpacing(14);
+    auto* metadata=new QFormLayout; metadata->setRowWrapPolicy(QFormLayout::WrapLongRows); metadata->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow); metadata->setContentsMargins(0,0,0,0); metadata->setVerticalSpacing(2); metadata->setHorizontalSpacing(14);
     auto row=[&](const QString& name,const QString& value) {
         if(name.isEmpty()||value.isEmpty())return;
         auto* key=label(name,body,true); key->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Preferred);
@@ -156,7 +156,7 @@ void AboutWidget::rebuild()
     if(!m_info.links.isEmpty()) {
         auto* links=new ResponsiveGridLayout(nullptr,120,2); links->setContentsMargins(0,0,0,0); links->setSpacing(6);
         for(const auto& link:m_info.links) {
-            auto* button=new PushButton(link.text,body); button->setObjectName("AboutLink_"+link.id); button->setToolTip(link.url.toDisplayString()); button->setAppearance(ButtonAppearance::Subtle);
+            auto* button=new TextActionButton(link.text,body); button->setObjectName("AboutLink_"+link.id); button->setToolTip(link.url.toDisplayString()); button->setAppearance(ButtonAppearance::Subtle);
             links->addWidget(button); connect(button,&QPushButton::clicked,this,[this,link] { emit linkActivated(link.id,link.url); });
         }
         layout->addLayout(links);
@@ -164,10 +164,18 @@ void AboutWidget::rebuild()
     if(!m_info.license.isEmpty()) {
         auto* license=new CollapsibleSection(tr("许可与第三方声明"),body); license->setObjectName("AboutLicense");
         license->contentLayout()->addWidget(label(m_info.license,license->contentWidget())); license->setExpanded(false); layout->addWidget(license);
+        connect(license,&CollapsibleSection::expandedChanged,scroll,[body,scroll,layout] {
+            // QScrollArea normally responds to a queued layout request. Size the page
+            // before the next paint, so the form rows never absorb the new section.
+            layout->invalidate();
+            const QSize area=scroll->viewport()->size();
+            body->resize(area.width(),qMax(area.height(),layout->totalHeightForWidth(area.width())));
+            layout->activate();
+        });
     }
     if(!m_info.copyright.isEmpty())layout->addWidget(label(m_info.copyright,body,true));
     {
-        auto* copy=new PushButton(tr("复制版本信息"),body); copy->setObjectName("AboutCopyInformation"); copy->setAppearance(ButtonAppearance::Subtle); layout->addWidget(copy,0,Qt::AlignLeading);
+        auto* copy=new TextActionButton(tr("复制版本信息"),body); copy->setObjectName("AboutCopyInformation"); copy->setAppearance(ButtonAppearance::Subtle); layout->addWidget(copy,0,Qt::AlignLeading);
         connect(copy,&QPushButton::clicked,this,[this] { const QString text=informationText(); const QPointer<AboutWidget> self(this); QApplication::clipboard()->setText(text); if(self)emit informationCopied(text); });
         copy->setVisible(m_copyVisible);
     }

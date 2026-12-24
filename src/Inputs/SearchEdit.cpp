@@ -9,6 +9,7 @@ namespace basewidgets {
 SearchEdit::SearchEdit(QWidget* parent) : LineEdit(parent)
 {
     setPlaceholderText(tr("搜索…")); setAccessibleName(tr("搜索")); setClearButtonEnabled(true);
+    setProperty("_bwSearchPlaceholder",placeholderText());
     m_searchAction=addAction(QIcon(),QLineEdit::LeadingPosition); m_searchAction->setText(tr("搜索")); m_searchAction->setToolTip(tr("立即搜索"));
     m_timer=new QTimer(this); m_timer->setSingleShot(true); m_timer->setInterval(300);
     connect(this,&QLineEdit::textChanged,this,[this] { m_timer->stop(); if(isEnabled()&&hasAcceptableInput())m_timer->start(); });
@@ -47,5 +48,12 @@ void SearchEdit::changeEvent(QEvent* event)
 {
     LineEdit::changeEvent(event);
     if(event->type()==QEvent::EnabledChange && m_timer && !isEnabled())m_timer->stop();
+    if (event->type()==QEvent::LanguageChange && m_searchAction) {
+        if (placeholderText()==property("_bwSearchPlaceholder").toString()) setPlaceholderText(tr("搜索…"));
+        setProperty("_bwSearchPlaceholder",tr("搜索…"));
+        if (accessibleName()==m_searchAction->text()) setAccessibleName(tr("搜索"));
+        m_searchAction->setText(tr("搜索"));
+        m_searchAction->setToolTip(tr("立即搜索"));
+    }
 }
 }

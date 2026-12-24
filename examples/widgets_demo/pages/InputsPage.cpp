@@ -16,6 +16,8 @@
 #include <basewidgets/Inputs/DateTimePicker.h>
 #include <basewidgets/Inputs/ElidedLabel.h>
 #include <basewidgets/Inputs/FormField.h>
+#include <basewidgets/Inputs/TextActionButton.h>
+#include <basewidgets/Containers/ValidationSummary.h>
 #include <basewidgets/Inputs/Label.h>
 #include <basewidgets/Inputs/LineEdit.h>
 #include <basewidgets/Inputs/ProgressBar.h>
@@ -139,12 +141,23 @@ InputsPage::InputsPage(QWidget* parent) : StyledWidget(parent)
     tokenField->setHelpText("点击校验演示错误提示；输入达到 12 位后清除。");
     auto* validate = new PushButton("校验示例", fields);
     validate->setObjectName("DemoFieldValidate");
+    auto* summary=new ValidationSummary(fields);
+    summary->setFields({recipientField,tokenField});
+    connect(summary,&ValidationSummary::fieldActivated,scroll,[scroll](FormField* field) {
+        scroll->ensureWidgetVisible(field);
+    });
+    fieldLayout->addWidget(summary);
     fieldLayout->addWidget(recipientField);
     fieldLayout->addWidget(tokenField);
     fieldLayout->addWidget(validate);
+    auto* clear=new TextActionButton("清除错误提示",fields); clear->setObjectName("DemoTextAction");
+    fieldLayout->addWidget(clear,0,Qt::AlignLeading);
+    connect(clear,&QPushButton::clicked,recipientField,&FormField::clearError);
+    connect(clear,&QPushButton::clicked,tokenField,&FormField::clearError);
     fieldLayout->addStretch();
     // 控件只展示调用方给出的校验结果，不自行读取或校验业务数据。
-    connect(validate, &QPushButton::clicked, tokenField, [tokenField, token] {
+    connect(validate, &QPushButton::clicked, tokenField, [tokenField, token,recipientField,recipient] {
+        recipientField->setError(recipient->text().trimmed().isEmpty() ? QString("请输入通知邮箱。") : QString());
         tokenField->setError(token->text().size() >= 12 ? QString() : QString("访问令牌至少需要 12 个字符。"));
     });
 

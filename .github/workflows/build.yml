@@ -16,10 +16,10 @@ jobs:
     - name: Install Qt5
       run: |
         sudo apt-get update
-        sudo apt-get install -y qtbase5-dev libqt5svg5-dev
+        sudo apt-get install -y qtbase5-dev libqt5svg5-dev qttools5-dev-tools
 
     - name: Configure CMake
-      run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DUI_DEMO_CHECKS=ON
+      run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DUI_DEMO_CHECKS=ON -DUI_TEST_TRANSLATIONS=ON
 
     - name: Build
       run: cmake --build build --config Release -j$(nproc)

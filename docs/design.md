@@ -70,6 +70,10 @@ BaseWidgets 对外提供可复用 Qt Widgets 控件和组件。规范的验收�
 
 除非接口明确为“草稿+确认”，不要擅自让 Escape 撤销已经立即生效的多选操作。对受控值、程序赋值和用户实际变更，信号是否发出、发几次、是否触发校验要明确记录。
 
+在有默认按钮的对话框内，已处理回车的输入框和辅助操作应消费该次按键。一次操作只能产生一个意图。次级文字按钮应保留键盘焦点提示，避免因自动接管默认按钮而呈现持续高亮。确认清空等批量操作须说明作用范围和数量，默认聚焦取消，待确认的数据变化时撤销本次确认。消息中心用底部确认区替换操作栏，按内容定高，保留消息列表和当前阅读位置。撤销时焦点回到原入口。
+
+折叠内容位于滚动区时，应在下一次绘制前按视口宽度计算所需高度。检查快速连续展开、收起时每一帧的标题和相邻行位置，允许滚动范围收缩时的必要位置修正。
+
 ## 五、文本、错误与对话框结果
 
 - 调用方传入的普通字符串默认按纯文本展示；只有显式承诺富文本的接口才解释 HTML。
@@ -85,7 +89,7 @@ BaseWidgets 对外提供可复用 Qt Widgets 控件和组件。规范的验收�
 
 图形组件声明输入单位、有效范围、排序、缺样、容量及失败行为；领域组件可验证数学不变量，但不自行选定真实采样率、数据内容或存储策略。无效值、过期与零值分别展示，显示抽样不改变原始测量值。图表保存有界展示缓存，耗时 DSP/I/O 不进入 paintEvent。
 
-主题更新不清空图形数据，不覆盖明确指定的业务颜色。导出图像前同步待绘制数据；坐标、命中、选区与实际绘图范围一致。组件的详细容量仍以公开头文件与[图表使用说明](components/chart-interaction.md)为准。
+主题更新不清空图形数据，不覆盖明确指定的业务颜色。滚动区域中完全不可见的图表可合并排队重绘，重新可见时须补齐最新画面。不得丢弃原始帧、改变缺样语义或延迟同步导出。坐标、命中、选区与实际绘图范围一致。组件的详细容量仍以公开头文件与[图表使用说明](components/chart-interaction.md)为准。
 
 ## 七、窗口、兼容与交付
 
@@ -101,6 +105,9 @@ Windows 原生坐标和 Qt 逻辑坐标分别处理，最大化与弹窗以目�
 
 | 检查面 | 本项目入口 |
 |---|---|
+| 默认动作与焦点恢复 | `textActionKeyboardAndPointer`、`notificationConfirmationOwnsEnterInsideDialog`、`notificationInlineClearPreservesSelectionAndGuardsModel` |
+| 忙碌、禁用、清错与销毁 | `validationSummaryFollowsLiveFields`、`resultStateSignalsAndAnimation`、`resultClearRestoresCheckedAndPinnedRows` |
+| 语言与布局 | `installedEnglishCatalog`、`aboutExpansionNeverPaintsCompressedRows`。检查 16/24 px 字体、长英文、RTL、主题、0/1/2/1000 计数及运行时切换，保留自定义文案、选区和焦点 |
 | 选择和弹层契约 | `multiSelectKeepsDataWhenSelectAllVisibilityChanges`、`multiSelectMouseKeyboardAndLimit`、`multiSelectSearchModeRestoresAfterClose` |
 | 输入结果、文本与键盘 | `libraryInputDialogsReportAcceptedAndPreserveCancellation`、`libraryInputDialogBuddyMovesFocus`、`libraryLoginFieldErrorsClearOnRetry` |
 | 对外链接和生命周期 | `publicColorPickerFactoryUpdatesBorrowedOutputAndRespectsOwnership`、`toggleSwitchOwnsAnimationAndCentersInAllocatedSpace`；另以安装树构建消费端 |
@@ -108,6 +115,6 @@ Windows 原生坐标和 Qt 逻辑坐标分别处理，最大化与弹窗以目�
 | 兼容与平台 | 实际 Qt 5.11 和常用 Qt5 构建；Windows/Linux 目标桌面人工验收 |
 
 
-后续可继续完善的组件能力：让消息列表、详情和辅助文本完整共享严重程度/时间；为需要大字体或运行时切换语言的自绘组件增加逐项布局验收；为表格提供可选的空结果状态和列状态保存辅助。这些扩展应保持原有 API 兼容，按具体组件验证后再落地。字段级错误已由公开的 `FormField` 提供。
+已有内容刷新失败时保留数据和用户操作位置，用 `MessageBanner` 提供恢复入口。首次加载、空数据、无匹配和失败可使用 `ResultState`。多字段错误由 `ValidationSummary` 汇总，仅在用户选择错误后移动焦点。单字段即时反馈保留原输入区位置。
 
 修改完成后的交付说明包含可直接使用的提交摘要：简短标题、修改项、验证结果和未验证范围。只描述本次改动，不复制历史流水；组件用法更新在对应文档中，临时日志和测试截图留在构建目录。

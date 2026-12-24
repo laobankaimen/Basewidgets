@@ -30,6 +30,10 @@ public:
                             const QString& title = QString(),
                             const QString& initialDir = QString(),
                             const QString& filter = QString());
+    /** 保存指定格式。suffix 为不含点的扩展名，忽略大小写，缺少时先追加再检查覆盖。
+     * 无效后缀、取消或宿主销毁返回空。与 saveFile 一样仅返回路径，不写入文件。 */
+    static QString saveFileWithSuffix(QWidget* parent, const QString& title, const QString& initialDir,
+                                      const QString& filter, const QString& suffix);
     static QString openDirectory(QWidget* parent = nullptr,
                                  const QString& title = QString(),
                                  const QString& initialDir = QString());

@@ -15,9 +15,12 @@ bool validSettings(int count,double rate,const DemonSettings& settings)
         ||settings.floorDb< -600||settings.floorDb>300) return false;
     return settings.spectrumWindow==AcousticWindow::Hann||settings.spectrumWindow==AcousticWindow::Rectangular;
 }
-void fft(QVector<std::complex<double>>& values,bool inverse)
+void fft(QVector<std::complex<double>>& buffer,bool inverse)
 {
-    const int n=values.size();
+    // The transform never resizes the buffer. Avoid a QVector detach check
+    // on each read/write in all four forward/inverse passes.
+    const int n=buffer.size();
+    auto* values=buffer.data();
     for(int i=1,j=0;i<n;++i) { int bit=n>>1; for(;j&bit;bit>>=1) j^=bit; j^=bit; if(i<j) std::swap(values[i],values[j]); }
     for(int length=2;length<=n;length<<=1) {
         const auto step=std::polar(1.,(inverse?2:-2)*pi/length);
@@ -29,7 +32,7 @@ void fft(QVector<std::complex<double>>& values,bool inverse)
             }
         }
     }
-    if(inverse) for(auto& value:values) value/=n;
+    if(inverse) for(auto& value:buffer) value/=n;
 }
 }
 bool DemonSettings::operator==(const DemonSettings& other) const

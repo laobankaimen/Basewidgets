@@ -1,3 +1,7 @@
+#include <basewidgets/Containers/ValidationSummary.h>
+#include <basewidgets/Inputs/TextActionButton.h>
+#include <basewidgets/Containers/ResultState.h>
+#include <QStackedWidget>
 #include "../support/TestSupport.h"
 
 class ContainersTests : public QObject {
@@ -27,6 +31,54 @@ private slots:
         QVERIFY(qApp->styleSheet().isEmpty());
         StyleManagerAdapter::instance()->setOutputDirPath(output.path());
     }
+    void validationSummaryFollowsLiveFields()
+    {
+        QWidget host; QVBoxLayout layout(&host);
+        ValidationSummary summary(&host); QStackedWidget pages(&host);
+        layout.addWidget(&summary); layout.addWidget(&pages);
+        auto* first=new FormField("&Name",new QLineEdit("draft"));
+        auto* second=new FormField("Code",new QLineEdit);
+        pages.addWidget(first); pages.addWidget(second);
+        summary.setFields({first,nullptr,first,second}); QVERIFY(summary.isHidden());
+        host.resize(460,280); host.show(); host.activateWindow(); QTRY_VERIFY(host.isActiveWindow());
+        int activations=0;
+        connect(&summary,&ValidationSummary::fieldActivated,&pages,[&](FormField* field) {
+            ++activations; pages.setCurrentWidget(field);
+        });
+        first->setError("必填"); second->setError("<invalid> & retry"); second->setLabel("R&&D");
+        summary.setFields({first,second,second}); QCOMPARE(summary.errorCount(),2);
+        QVERIFY(summary.isVisible()); QCOMPARE(activations,0); QCOMPARE(pages.currentIndex(),0);
+        auto actions=summary.findChildren<TextActionButton*>(); QCOMPARE(actions.size(),2);
+        QCOMPARE(actions[1]->accessibleName(),QString("R&D · <invalid> & retry"));
+        QVERIFY(actions[1]->toolTip().contains("&lt;invalid&gt;"));
+        second->setEnabled(false); QVERIFY(!actions[1]->isEnabled()); actions[1]->click(); QCOMPARE(activations,0);
+        second->setEnabled(true); auto* replacement=new QLineEdit("new"); second->setField(replacement);
+        QTest::keyClick(actions[1],Qt::Key_Return); QCOMPARE(activations,1);
+        QTRY_VERIFY(replacement->hasFocus()); QCOMPARE(replacement->text(),QString("new"));
+        delete second; QCOMPARE(summary.errorCount(),1); QVERIFY(actions[1]->isHidden());
+        first->clearError(); QCOMPARE(summary.errorCount(),0); QVERIFY(summary.isHidden());
+        summary.setFields({}); first->setError("Again"); QCOMPARE(summary.errorCount(),0);
+    }
+    void resultStateSignalsAndAnimation()
+    {
+        using State=ResultState::State;
+        ResultState result; result.resize(440,320); result.show();
+        auto* action=result.findChild<QPushButton*>("EmptyStateAction"); QVERIFY(action);
+        auto* busy=result.findChild<BusyIndicator*>(); QVERIFY(busy);
+        auto* timer=busy->findChild<QTimer*>(); QVERIFY(timer);
+        QSignalSpy retry(&result,&ResultState::retryRequested),clear(&result,&ResultState::clearFilterRequested);
+        QCOMPARE(result.state(),State::Empty); QVERIFY(!timer->isActive()); QVERIFY(!action->isVisible());
+        result.setState(State::Loading); QTRY_VERIFY(timer->isActive());
+        result.hide(); QVERIFY(!timer->isActive()); result.show(); QVERIFY(timer->isActive());
+        result.setState(State::Failed); result.setDescription("Network / 请检查连接");
+        result.setState(State::Failed); result.setState(static_cast<State>(99));
+        QCOMPARE(result.description(),QString("Network / 请检查连接")); QVERIFY(!timer->isActive());
+        QVERIFY(action->isVisible()); QCOMPARE(retry.count(),0); QCOMPARE(clear.count(),0);
+        action->click(); QCOMPARE(retry.count(),1);
+        result.setState(State::NoMatch); QVERIFY(result.description().isEmpty());
+        action->click(); QCOMPARE(clear.count(),1); QCOMPARE(retry.count(),1);
+        result.setState(State::Empty); QVERIFY(!action->isVisible());
+    }
     void gridMeasuresOnlyVisibleItems()
     {
         QWidget host;
@@ -45,6 +97,43 @@ private slots:
         QCOMPARE(grid->sizeHint(), QSize(24, 24));
     }
 
+    void feedbackActionsLeaveHostDefaultAlone()
+    {
+        QDialog host;
+        QVBoxLayout layout(&host);
+        MessageBanner banner(&host); banner.setActionText("Details");
+        EmptyState empty(&host); empty.setSecondaryActionText("Reset");
+        QPushButton submit("Submit", &host); submit.setDefault(true);
+        layout.addWidget(&banner); layout.addWidget(&empty); layout.addWidget(&submit);
+        host.resize(640,480); host.show(); host.activateWindow();
+        QSignalSpy submitted(&submit,&QPushButton::clicked);
+        for (const auto name : {"MessageBannerAction", "EmptyStateSecondaryAction"}) {
+            auto* action=host.findChild<QPushButton*>(name); QVERIFY(action);
+            action->setFocus(Qt::TabFocusReason);
+            QTRY_VERIFY(action->hasFocus());
+            QVERIFY(!action->isDefault()); QVERIFY(submit.isDefault());
+            QSignalSpy activated(action,&QPushButton::clicked);
+            QTest::keyClick(action,Qt::Key_Return); QCOMPARE(activated.count(),1);
+            QTest::keyClick(action,Qt::Key_Space); QCOMPARE(activated.count(),2);
+            QCOMPARE(submitted.count(),0);
+        }
+    }
+    void toastActionPreservesReplacement()
+    {
+        QWidget host; host.resize(640,400); host.show();
+        Toast toast(&host); toast.setActionText("Retry");
+        toast.showMessage("Before",FeedbackTone::Warning,0);
+        auto* button=toast.findChild<QPushButton*>("ToastAction"); QVERIFY(button);
+        QSignalSpy dismissed(&toast,&Toast::dismissed);
+        auto retry=connect(&toast,&Toast::actionTriggered,&toast,[&toast] {
+            toast.showMessage("After",FeedbackTone::Success,0);
+        });
+        QTest::keyClick(button,Qt::Key_Enter);
+        QCOMPARE(toast.message(),QString("After")); QVERIFY(toast.isVisible());
+        QCOMPARE(dismissed.count(),0);
+        disconnect(retry);
+        button->click(); QCOMPARE(dismissed.count(),1); QVERIFY(toast.isHidden());
+    }
     void latestToastOrderFollowsShowMessage()
     {
         QWidget host; host.resize(330,120); host.show();
@@ -77,6 +166,38 @@ private slots:
         auto* toastAction=toast.findChild<QPushButton*>("ToastAction");
         QVERIFY(toast.isVisible()); QVERIFY(toast.rect().contains(toastAction->geometry()));
         QCOMPARE(toastAction->toolTip(),longAction);
+    }
+    void aboutExpansionNeverPaintsCompressedRows()
+    {
+        AboutDialog dialog;
+        AboutInfo info; info.productName="Workspace"; info.version="1.0"; info.build="Qt Widgets";
+        info.organization="Sample"; info.details={{"Mode","Analysis"},{"Data","Demo"}};
+        info.description=QStringLiteral("工作区介绍 Description ").repeated(5);
+        info.license=QStringLiteral("许可声明 / License terms\n").repeated(14);
+        QVERIFY(dialog.setInfo(info)); dialog.resize(540,580); dialog.show(); QTest::qWait(30);
+        auto* section=dialog.findChild<CollapsibleSection*>("AboutLicense"); QVERIFY(section);
+        auto* header=section->findChild<QToolButton*>("CollapsibleSectionHeader"); QVERIFY(header);
+        auto* scroll=dialog.findChild<QScrollArea*>("AboutScroll"); QVERIFY(scroll);
+        const auto initial=header->mapTo(scroll->viewport(),{});
+        struct Observer : QObject {
+            QList<QPoint> paints;
+            QWidget* viewport=nullptr;
+            bool eventFilter(QObject* object,QEvent* event) override {
+                if (event->type()==QEvent::Paint) paints.append(static_cast<QWidget*>(object)->mapTo(viewport,{}));
+                return false;
+            }
+        } observer;
+        observer.viewport=scroll->viewport(); header->installEventFilter(&observer);
+        for (int n=0;n<12;++n) {
+            QTest::mouseClick(header,Qt::LeftButton);
+            // A window-system paint may arrive before the next queued scroll-area layout.
+            QCoreApplication::sendPostedEvents(nullptr,QEvent::LayoutRequest);
+            header->repaint(); QApplication::processEvents();
+            QCOMPARE(header->mapTo(scroll->viewport(),{}),initial);
+            QCOMPARE(section->isExpanded(),n%2==0);
+        }
+        QVERIFY(!observer.paints.isEmpty());
+        for (const auto& pos:observer.paints) QCOMPARE(pos,initial);
     }
     void aboutLicenseExpansionKeepsViewportWidth()
     {

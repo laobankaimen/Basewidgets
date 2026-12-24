@@ -6,6 +6,7 @@
  */
 #include <basewidgets/Views/AdvancedTable.h>
 #include "TableRowChecks_p.h"
+#include "TableColumnMenu_p.h"
 
 #include <QScrollBar>
 #include <QEvent>
@@ -75,17 +76,23 @@ void AdvancedTable::setSourceModel(QAbstractItemModel* source)
         model=proxy ? proxy->sourceModel() : nullptr;
     }
     for (const auto& connection : m_sourceConnections) disconnect(connection);
+    invalidateColumnActions(true);
     m_sourceConnections.clear(); m_topPins.clear(); m_bottomPins.clear();
     clearCheckedRows();
     m_paged->setPinnedIndexes({},{});
     m_source = source;
     m_sortFilter->setSourceModel(source);
     if (source) {
+        auto invalidate=[this] { invalidateColumnActions(true); };
         auto refresh=[this] { scheduleColumnRefresh(); };
         m_sourceConnections << connect(source,&QAbstractItemModel::rowsInserted,this,[this] { refreshCheckedRows(); })
             << connect(source,&QAbstractItemModel::rowsRemoved,this,[this] { refreshCheckedRows(); })
             << connect(source,&QAbstractItemModel::layoutChanged,this,[this] { refreshCheckedRows(); })
             << connect(source,&QAbstractItemModel::rowsMoved,this,[this] { refreshCheckedRows(); })
+            << connect(source,&QAbstractItemModel::columnsAboutToBeInserted,this,invalidate)
+            << connect(source,&QAbstractItemModel::columnsAboutToBeRemoved,this,invalidate)
+            << connect(source,&QAbstractItemModel::columnsAboutToBeMoved,this,invalidate)
+            << connect(source,&QAbstractItemModel::modelAboutToBeReset,this,invalidate)
             << connect(source,&QAbstractItemModel::columnsInserted,this,refresh)
             << connect(source,&QAbstractItemModel::columnsRemoved,this,refresh)
             << connect(source,&QAbstractItemModel::columnsMoved,this,refresh)
@@ -93,10 +100,10 @@ void AdvancedTable::setSourceModel(QAbstractItemModel* source)
                 if (orientation==Qt::Horizontal) scheduleColumnRefresh();
             })
             << connect(source,&QAbstractItemModel::modelReset,this,[this] {
-                m_topPins.clear(); m_bottomPins.clear(); refreshCheckedRows(); scheduleColumnRefresh(); emit pinnedRowsChanged();
+                m_topPins.clear(); m_bottomPins.clear(); invalidateColumnActions(true); refreshCheckedRows(); scheduleColumnRefresh(); emit pinnedRowsChanged();
             })
             << connect(source,&QObject::destroyed,this,[this] {
-                m_topPins.clear(); m_bottomPins.clear(); refreshCheckedRows(); scheduleColumnRefresh(); emit pinnedRowsChanged();
+                m_topPins.clear(); m_bottomPins.clear(); invalidateColumnActions(true); refreshCheckedRows(); scheduleColumnRefresh(); emit pinnedRowsChanged();
             });
     }
     rebuildColumnUi(); updatePageInfo(); refreshCheckedRows(); emit pinnedRowsChanged();
@@ -114,17 +121,81 @@ QAbstractItemModel* AdvancedTable::sourceModel() const
     return m_source;
 }
 
+void AdvancedTable::invalidateColumnActions(bool structureChanged)
+{
+    // Logical column numbers cease to identify the original fields after a schema change.
+    if (m_columnsMenu->contextMenu) m_columnsMenu->contextMenu->close();
+    m_columnsMenu->contextMenu=nullptr;
+    m_columnsMenu->close();
+    if (structureChanged) {
+        // Release only menu-owned hiding while the old logical indexes are still valid.
+        const auto hidden=m_columnsMenu->userHiddenColumns;
+        for (int c:hidden) setColumnVisibleFromMenu(c,true);
+        m_columnsMenu->userHiddenColumns.clear();
+    }
+    const auto actions=m_columnsMenu->actions();
+    for (auto* action:actions) {
+        action->disconnect(this);
+        action->setEnabled(false);
+        m_columnsMenu->removeAction(action);
+        action->deleteLater();
+    }
+}
+
+bool AdvancedTable::setColumnVisibleFromMenu(int column,bool visible)
+{
+    auto* header=m_tableView->horizontalHeader();
+    if (!m_source || column<0 || column>=header->count()) return false;
+    if (visible && !m_columnsMenu->userHiddenColumns.contains(column)) return false;
+    if (!visible && (header->isSectionHidden(column) || header->count()-header->hiddenSectionCount()<=1)) return false;
+    if (visible) m_columnsMenu->userHiddenColumns.remove(column);
+    else m_columnsMenu->userHiddenColumns.insert(column);
+    m_tableView->setColumnHidden(column,!visible);
+    return true;
+}
+
+void AdvancedTable::updateColumnActions()
+{
+    auto* header=m_tableView->horizontalHeader();
+    const bool canHide=header->count()-header->hiddenSectionCount()>1;
+    for (auto* action:m_columnsMenu->actions()) {
+        const int c=action->data().toInt();
+        if (c<0) { action->setEnabled(!m_columnsMenu->userHiddenColumns.isEmpty()); continue; }
+        const bool hidden=header->isSectionHidden(c);
+        if (!hidden) m_columnsMenu->userHiddenColumns.remove(c);
+        action->setChecked(!hidden);
+        action->setEnabled(hidden ? m_columnsMenu->userHiddenColumns.contains(c) : canHide);
+    }
+    if (m_columnsMenu->contextMenu) {
+        auto* hide=m_columnsMenu->contextMenu->findChild<QAction*>("hideColumn");
+        if (hide) hide->setEnabled(canHide && hide->data().toInt()>=0 && !header->isSectionHidden(hide->data().toInt()));
+    }
+}
+
 void AdvancedTable::rebuildColumnUi()
 {
-    m_columnsMenu->clear();
+    invalidateColumnActions(false);
     const int oldColumn=qMax(-1,m_columnCombo->currentIndex()-1);
     const int appliedColumn=m_sortFilter->filterKeyColumn();
     const auto headers=currentHeaderLabels();
     for (int c=0;c<headers.size();++c) {
         auto* action=m_columnsMenu->addAction(headers[c]);
-        action->setCheckable(true); action->setChecked(!m_tableView->isColumnHidden(c));
-        connect(action,&QAction::toggled,this,[this,c](bool checked) { m_tableView->setColumnHidden(c,!checked); });
+        action->setData(c); action->setCheckable(true);
+        connect(action,&QAction::triggered,this,[this,c](bool checked) {
+            setColumnVisibleFromMenu(c,checked);
+            updateColumnActions();
+        });
     }
+    if (!headers.isEmpty()) {
+        auto* restore=m_columnsMenu->addAction(tr("恢复显示已隐藏的列"));
+        restore->setObjectName("restoreColumns"); restore->setData(-1);
+        connect(restore,&QAction::triggered,this,[this] {
+            const auto columns=m_columnsMenu->userHiddenColumns;
+            for (int c:columns) setColumnVisibleFromMenu(c,true);
+            updateColumnActions();
+        });
+    }
+    updateColumnActions();
     const QSignalBlocker block(m_columnCombo);
     m_columnCombo->clear(); m_columnCombo->addItem(tr("全部列")); m_columnCombo->addItems(headers);
     const int column=oldColumn>=headers.size() ? -1 : oldColumn;
@@ -728,8 +799,13 @@ void AdvancedTable::showContextMenu(const QPoint& pos)
             (m_tableView->selectionBehavior()==QAbstractItemView::SelectRows?QItemSelectionModel::Rows:QItemSelectionModel::NoUpdate));
     const QPersistentModelIndex source=mapToSource(clicked);
     const QPoint global=m_tableView->viewport()->mapToGlobal(pos);
+    // 业务槽可能同步销毁表格或正在准备的菜单。
+    const QPointer<AdvancedTable> self(this);
     emit contextMenuRequested(source,global);
-    auto* menu=new QMenu(m_tableView);
+    if (!self) return;
+    if (m_columnsMenu->contextMenu) m_columnsMenu->contextMenu->close();
+    const QPointer<QMenu> menu = new QMenu(m_tableView);
+    m_columnsMenu->contextMenu=menu;
     menu->setAttribute(Qt::WA_DeleteOnClose);
     const auto rows=selectedSourceRows();
     QVector<QPersistentModelIndex> persistent;
@@ -771,19 +847,23 @@ void AdvancedTable::showContextMenu(const QPoint& pos)
         connect(clear,&QAction::triggered,this,&AdvancedTable::clearPinnedRows);
         menu->addSeparator();
         auto* fit=menu->addAction(tr("列宽适应内容")); connect(fit,&QAction::triggered,m_tableView,&QTableView::resizeColumnsToContents);
-        auto* hide=menu->addAction(tr("隐藏此列")); hide->setEnabled(source.isValid());
-        connect(hide,&QAction::triggered,this,[this,source] { if(source.isValid()&&source.model()==m_source) { m_tableView->hideColumn(source.column()); rebuildColumnUi(); } });
-        auto* columns=menu->addMenu(tr("显示列"));
-        const auto headers=currentHeaderLabels();
-        for(int c=0;c<headers.size();++c) {
-            auto* action=columns->addAction(headers[c]); action->setCheckable(true); action->setChecked(!m_tableView->isColumnHidden(c));
-            connect(action,&QAction::toggled,this,[this,c](bool checked) { m_tableView->setColumnHidden(c,!checked); rebuildColumnUi(); });
-        }
+        auto* hide=menu->addAction(tr("隐藏此列"));
+        hide->setObjectName("hideColumn"); hide->setData(source.column());
+        connect(hide,&QAction::triggered,this,[this,source,menu] {
+            if (m_columnsMenu->contextMenu!=menu || !source.isValid() || source.model()!=m_source) return;
+            setColumnVisibleFromMenu(source.column(),false);
+            updateColumnActions();
+        });
+        auto* columns=menu->addMenu(tr("显示列")); columns->setObjectName("contextColumns");
+        columns->addActions(m_columnsMenu->actions());
+        connect(columns,&QMenu::aboutToShow,this,&AdvancedTable::updateColumnActions);
+        updateColumnActions();
         auto* filter=menu->addAction(tr("清空筛选")); filter->setEnabled(!m_filterEdit->text().isEmpty());
         connect(filter,&QAction::triggered,this,[this] { setFilterText(QString()); });
     }
     emit prepareContextMenu(menu,rows);
-    if (menu->isEmpty()) { menu->deleteLater(); return; }
+    if (!self || !menu) return;
+    if (m_columnsMenu->contextMenu!=menu || menu->isEmpty()) { menu->deleteLater(); return; }
     menu->popup(global);
 }
 
