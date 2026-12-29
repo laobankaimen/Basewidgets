@@ -12,6 +12,19 @@ ResponsiveGridLayout::~ResponsiveGridLayout()
 {
     while (auto* item = takeAt(0)) delete item;
 }
+void ResponsiveGridLayout::setStretchRows(bool enabled)
+{
+    if (m_stretchRows == enabled) return;
+    m_stretchRows = enabled;
+    invalidate();
+}
+void ResponsiveGridLayout::setMinimumColumnWidth(int width)
+{
+    width = qMax(1, width);
+    if (m_columnWidth == width) return;
+    m_columnWidth = width;
+    invalidate();
+}
 void ResponsiveGridLayout::addItem(QLayoutItem* item) { m_items.append(item); invalidate(); }
 int ResponsiveGridLayout::count() const { return m_items.size(); }
 QLayoutItem* ResponsiveGridLayout::itemAt(int index) const { return m_items.value(index); }
@@ -69,6 +82,8 @@ int ResponsiveGridLayout::arrange(const QRect& rect, bool apply) const
     if (visible.isEmpty()) return m.top()+m.bottom();
     const int columns = qMin(visible.size(), qBound(1,(available+gap)/(required+gap),m_maxColumns));
     const int cellWidth = qMax(0,(available-gap*(columns-1))/columns);
+    const int rows = (visible.size()+columns-1)/columns;
+    int extra = apply && m_stretchRows ? qMax(0, rect.height()-heightForWidth(rect.width())) : 0;
     int y = rect.top()+m.top();
     for (int start=0; start<visible.size(); start+=columns) {
         int rowHeight = 0;
@@ -78,6 +93,9 @@ int ResponsiveGridLayout::arrange(const QRect& rect, bool apply) const
             rowHeight = qMax(rowHeight,qMax(hint,item->minimumSize().height()));
         }
         if (apply) {
+            const int share = extra / (rows-start/columns);
+            rowHeight += share;
+            extra -= share;
             for (int col=0; col<columns && start+col<visible.size(); ++col) {
                 const int logicalX = col*(cellWidth+gap);
                 const int x = parentWidget() && parentWidget()->layoutDirection()==Qt::RightToLeft

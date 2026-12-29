@@ -2,6 +2,7 @@
  * Author: zhoutao@zkhx.com
  * Date: 2026-03-16
  */
+#include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Views/NavigationList.h>
 #include <basewidgets/Core/StyleManagerAdapter.h>
 
@@ -19,7 +20,7 @@ namespace basewidgets {
         using QStyledItemDelegate::QStyledItemDelegate;
         QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
             QSize size = QStyledItemDelegate::sizeHint(option,index);
-            size.setHeight(qMax(32,option.fontMetrics.height()+12));
+            size.setHeight(qMax(UiMetrics::dp(32),option.fontMetrics.height()+UiMetrics::dp(12)));
             return size;
         }
     };

@@ -1,3 +1,4 @@
+#include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Core/NativeStyle.h>
 #include <basewidgets/Core/ButtonAppearance.h>
 #include <basewidgets/Core/ThemeTokens.h>
@@ -35,7 +36,7 @@ QRect NativeStyle::subElementRect(SubElement element, const QStyleOption* option
     if (element == SE_LineEditContents) {
         const auto* edit = qobject_cast<const QLineEdit*>(widget);
         if (edit && edit->hasFrame() && edit->textMargins().isNull()) {
-            const int pad = qMin(metrics().gap() - 2, qMax(0, (area.width() - 16) / 2));
+            const int pad = qMin(UiMetrics::dp(metrics().gap()) - 2, qMax(0, (area.width() - 16) / 2));
             area.adjust(pad, 0, -pad, 0);
         }
     }
@@ -80,29 +81,32 @@ int NativeStyle::pixelMetric(PixelMetric metric, const QStyleOption* option, con
 {
     switch (metric) {
     case PM_DefaultFrameWidth: return 1;
-    case PM_ButtonMargin: return metrics().inset();
-    case PM_LayoutHorizontalSpacing: case PM_LayoutVerticalSpacing: return metrics().gap();
+    case PM_ButtonMargin: return UiMetrics::dp(metrics().inset());
+    case PM_LayoutHorizontalSpacing: case PM_LayoutVerticalSpacing: return UiMetrics::dp(metrics().gap());
     case PM_HeaderDefaultSectionSizeVertical:
         if (widget) return metrics().controlHeight(widget->fontMetrics()) - 4;
         return QProxyStyle::pixelMetric(metric, option, widget);
+    case PM_SmallIconSize: case PM_LargeIconSize: case PM_ToolBarIconSize:
+    case PM_ButtonIconSize: case PM_ListViewIconSize: case PM_IconViewIconSize:
+        return UiMetrics::dp(QProxyStyle::pixelMetric(metric, option, widget));
     case PM_IndicatorWidth: case PM_IndicatorHeight:
-    case PM_ExclusiveIndicatorWidth: case PM_ExclusiveIndicatorHeight: return 16;
-    case PM_CheckBoxLabelSpacing: case PM_RadioButtonLabelSpacing: return 6;
-    case PM_SliderLength: case PM_SliderControlThickness: return 22;
-    case PM_SliderThickness: return 26;
-    case PM_ScrollBarExtent: return 14;
-    case PM_ScrollBarSliderMin: return 24;
-    case PM_TabBarTabHSpace: return 28;
-    case PM_TabBarTabVSpace: return 16;
-    case PM_ToolBarItemSpacing: return 6;
-    case PM_ToolBarItemMargin: return 3;
+    case PM_ExclusiveIndicatorWidth: case PM_ExclusiveIndicatorHeight: return UiMetrics::dp(16);
+    case PM_CheckBoxLabelSpacing: case PM_RadioButtonLabelSpacing: return UiMetrics::dp(6);
+    case PM_SliderLength: case PM_SliderControlThickness: return UiMetrics::dp(22);
+    case PM_SliderThickness: return UiMetrics::dp(26);
+    case PM_ScrollBarExtent: return UiMetrics::dp(14);
+    case PM_ScrollBarSliderMin: return UiMetrics::dp(24);
+    case PM_TabBarTabHSpace: return UiMetrics::dp(28);
+    case PM_TabBarTabVSpace: return UiMetrics::dp(16);
+    case PM_ToolBarItemSpacing: return UiMetrics::dp(6);
+    case PM_ToolBarItemMargin: return UiMetrics::dp(3);
     case PM_ToolBarFrameWidth: return 0;
-    case PM_ToolBarSeparatorExtent: return 16;
-    case PM_ToolBarExtensionExtent: return 28;
+    case PM_ToolBarSeparatorExtent: return UiMetrics::dp(16);
+    case PM_ToolBarExtensionExtent: return UiMetrics::dp(28);
     case PM_MenuBarPanelWidth: return 0;
-    case PM_MenuBarItemSpacing: return 2;
-    case PM_MenuBarHMargin: return 8;
-    case PM_MenuBarVMargin: return 2;
+    case PM_MenuBarItemSpacing: return UiMetrics::dp(2);
+    case PM_MenuBarHMargin: return UiMetrics::dp(8);
+    case PM_MenuBarVMargin: return UiMetrics::dp(2);
     default: return QProxyStyle::pixelMetric(metric, option, widget);
     }
 }
@@ -122,11 +126,11 @@ QSize NativeStyle::sizeFromContents(ContentsType type, const QStyleOption* optio
         || type == CT_ComboBox || type == CT_SpinBox)
         result.setHeight(qMax(result.height(), metrics().controlHeight(option->fontMetrics)));
     if (type == CT_ComboBox || type == CT_SpinBox)
-        result.rwidth() += metrics().gap();
+        result.rwidth() += UiMetrics::dp(metrics().gap());
     if (type == CT_GroupBox) {
         const auto* group = qstyleoption_cast<const QStyleOptionGroupBox*>(option);
         if (group && !group->text.isEmpty() && !(group->features & QStyleOptionFrame::Flat))
-            result.rwidth() += 2 * metrics().gap();
+            result.rwidth() += 2 * UiMetrics::dp(metrics().gap());
     }
     if (type == CT_HeaderSection) {
         const auto* header = qstyleoption_cast<const QStyleOptionHeader*>(option);
@@ -135,8 +139,8 @@ QSize NativeStyle::sizeFromContents(ContentsType type, const QStyleOption* optio
     }
     if(type==CT_MenuBarItem) {
         if(const auto* item=qstyleoption_cast<const QStyleOptionMenuItem*>(option))
-            result.setWidth(qMax(result.width(),option->fontMetrics.size(Qt::TextShowMnemonic,item->text).width()+20));
-        result.setHeight(qMax(result.height(),option->fontMetrics.height()+8));
+            result.setWidth(qMax(result.width(),option->fontMetrics.size(Qt::TextShowMnemonic,item->text).width()+UiMetrics::dp(20)));
+        result.setHeight(qMax(result.height(),option->fontMetrics.height()+UiMetrics::dp(8)));
     }
     if (type == CT_ToolButton) {
         const auto* tool=qstyleoption_cast<const QStyleOptionToolButton*>(option);
@@ -165,7 +169,7 @@ QRect NativeStyle::subControlRect(ComplexControl control, const QStyleOptionComp
     if (control == CC_GroupBox) {
         const auto* group = qstyleoption_cast<const QStyleOptionGroupBox*>(option);
         if (group && !group->text.isEmpty() && !(group->features & QStyleOptionFrame::Flat)) {
-            const int gap = metrics().gap();
+            const int gap = UiMetrics::dp(metrics().gap());
             if (subControl == SC_GroupBoxContents) return original.adjusted(0, gap, 0, 0);
             if (subControl == SC_GroupBoxFrame) return option->rect;
             if (subControl == SC_GroupBoxLabel || subControl == SC_GroupBoxCheckBox) {
@@ -182,7 +186,7 @@ QRect NativeStyle::subControlRect(ComplexControl control, const QStyleOptionComp
     }
     if (((control == CC_ComboBox && subControl == SC_ComboBoxEditField) ||
          (control == CC_SpinBox && subControl == SC_SpinBoxEditField)) && original.width() > 24) {
-        const int pad = metrics().gap() / 2;
+        const int pad = UiMetrics::dp(metrics().gap()) / 2;
         return original.adjusted(pad, 0, -pad, 0);
     }
     const auto* slider = qstyleoption_cast<const QStyleOptionSlider*>(option);
@@ -190,17 +194,17 @@ QRect NativeStyle::subControlRect(ComplexControl control, const QStyleOptionComp
     const bool horizontal = slider->orientation == Qt::Horizontal;
     QRect handle = QProxyStyle::subControlRect(control, option, SC_SliderHandle, widget);
     if (horizontal) {
-        handle.setHeight(qMin(22, option->rect.height()));
+        handle.setHeight(qMin(UiMetrics::dp(22), option->rect.height()));
         handle.moveCenter(QPoint(handle.center().x(), option->rect.center().y()));
     } else {
-        handle.setWidth(qMin(22, option->rect.width()));
+        handle.setWidth(qMin(UiMetrics::dp(22), option->rect.width()));
         handle.moveCenter(QPoint(option->rect.center().x(), handle.center().y()));
     }
     if (subControl == SC_SliderHandle) return handle;
     if (subControl == SC_SliderGroove) {
         const QRect r = option->rect;
-        return horizontal ? QRect(r.left() + 11, handle.center().y() - 2, qMax(0, r.width() - 22), 4)
-                          : QRect(handle.center().x() - 2, r.top() + 11, 4, qMax(0, r.height() - 22));
+        return horizontal ? QRect(r.left() + UiMetrics::dp(11), handle.center().y() - 2, qMax(0, r.width() - UiMetrics::dp(22)), 4)
+                          : QRect(handle.center().x() - 2, r.top() + UiMetrics::dp(11), 4, qMax(0, r.height() - UiMetrics::dp(22)));
     }
     return original;
 }

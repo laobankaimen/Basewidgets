@@ -1,4 +1,5 @@
 #pragma once
+#include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Core/StyledWidget.h>
 #include <basewidgets/Acoustics/AcousticAnalysis.h>
 namespace basewidgets {
@@ -16,8 +17,8 @@ public:
     bool setStatistics(const SignalStatistics& statistics);
     const SignalStatistics& statistics() const { return m_statistics; }
     bool setDisplayRange(double lowerDb,double upperDb); ///< 仅改变仪表范围，不改变数据或削波阈值。
-    QSize sizeHint() const override { return QSize(360,230); }
-    QSize minimumSizeHint() const override { return QSize(260,210); }
+    QSize sizeHint() const override { return UiMetrics::size(360,230); }
+    QSize minimumSizeHint() const override { return UiMetrics::size(260,210); }
 protected:
     void paintEvent(QPaintEvent*) override;
 private:

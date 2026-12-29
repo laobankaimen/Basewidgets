@@ -1,5 +1,6 @@
 #ifndef BASEWIDGETS_COMPASSGAUGE_H
 #define BASEWIDGETS_COMPASSGAUGE_H
+#include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Core/StyledWidget.h>
 namespace basewidgets {
 /** 航向可视化：北=0°，东=90°，数值顺时针增加。刻度固定，指针表示航向。
@@ -17,8 +18,8 @@ public:
     QString directionText() const;
     bool valueAvailable() const { return m_available; }
     void setValueAvailable(bool available);
-    QSize sizeHint() const override { return QSize(300,300); }
-    QSize minimumSizeHint() const override { return QSize(180,210); }
+    QSize sizeHint() const override { return UiMetrics::size(300,300); }
+    QSize minimumSizeHint() const override { return UiMetrics::size(180,210); }
 signals:
     void headingChanged(double degrees);
 protected:

@@ -1,5 +1,6 @@
 // 仪表接入示例：数值、量程、单位、阈值文字和目标值相互独立；不用 QSS。
 // 所有数字都是演示输入。自动数据只用于观察重绘，绝不由控件自己轮询业务数据。
+#include <basewidgets/Core/UiScaleManager.h>
 #include "GaugesPage.h"
 #include <basewidgets/Containers/ResponsiveGridLayout.h>
 #include <basewidgets/Containers/GroupBox.h>
@@ -35,7 +36,11 @@ GaugesPage::GaugesPage(QWidget* parent) : StyledWidget(parent)
         return layout;
     };
     auto addGauge=[](QVBoxLayout* layout,QWidget* gauge) {
-        gauge->setMinimumHeight(280); gauge->setMaximumHeight(340); layout->addWidget(gauge);
+        UiScaleManager::instance()->bind(gauge,[gauge] {
+            gauge->setMinimumHeight(UiMetrics::dp(280));
+            gauge->setMaximumHeight(UiMetrics::dp(340));
+        });
+        layout->addWidget(gauge);
     };
     auto addSlider=[](QVBoxLayout* layout,int low,int high,int value) {
         auto* slider=new Slider(Qt::Horizontal); slider->setRange(low,high); slider->setValue(value); layout->addWidget(slider); return slider;

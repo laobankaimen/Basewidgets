@@ -1,3 +1,4 @@
+#include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Gauges/StorageCapacityMeter.h>
 #include <basewidgets/Core/ThemeTokens.h>
 #include "GaugePainting_p.h"
@@ -36,14 +37,14 @@ StorageCapacityMeter::StorageCapacityMeter(QWidget* parent) : StyledWidget(paren
 }
 QSize StorageCapacityMeter::sizeHint() const
 {
-    const auto geometry=layoutForWidth(380,false);
+    const auto geometry=layoutForWidth(UiMetrics::dp(380),false);
     const int rows=(legendCount()+geometry.columns-1)/geometry.columns;
-    return QSize(380,qMax(210, qCeil(geometry.legend.top())+rows*geometry.rowHeight+8));
+    return QSize(UiMetrics::dp(380),qMax(UiMetrics::dp(210), qCeil(geometry.legend.top())+rows*geometry.rowHeight+8));
 }
 QSize StorageCapacityMeter::minimumSizeHint() const
 {
-    const auto geometry=layoutForWidth(260,false);
-    return QSize(260,qMax(210,qCeil(geometry.legend.top())+geometry.rowHeight+8));
+    const auto geometry=layoutForWidth(UiMetrics::dp(260),false);
+    return QSize(UiMetrics::dp(260),qMax(UiMetrics::dp(210),qCeil(geometry.legend.top())+geometry.rowHeight+8));
 }
 bool StorageCapacityMeter::setCapacity(quint64 total,const QVector<StorageSegment>& segments)
 {
@@ -174,7 +175,7 @@ void StorageCapacityMeter::paintEvent(QPaintEvent*)
     const auto leading=layoutDirection()==Qt::RightToLeft?Qt::AlignRight:Qt::AlignLeft;
     const double percent=m_total?100.*double(m_used)/m_total:0;
     text(p,geometry.title,tr("存储容量 / 分类"),font(),t->textSecondary(),leading|Qt::AlignVCenter);
-    QFont usage=font(); usage.setBold(true); usage.setPixelSize(qMax(24,fontMetrics().height()+8));
+    QFont usage=font(); usage.setBold(true); usage.setPixelSize(qMax(UiMetrics::dp(24),fontMetrics().height()+UiMetrics::dp(8)));
     text(p,geometry.usage,m_total?tr("%1% 已用").arg(percent,0,'f',1):tr("容量未知"),usage,foreground,leading|Qt::AlignVCenter);
     p.setPen(Qt::NoPen); p.setBrush(t->bg2()); p.drawRoundedRect(geometry.bar,4,4);
     for(int position=0;position<m_segments.size();++position) {

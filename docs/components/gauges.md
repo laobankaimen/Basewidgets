@@ -4,6 +4,8 @@
 
 `CircularGauge`、`CompassGauge`、`AttitudeMeter` 直接使用 QPainter，统一由 ThemeTokens 适配明暗主题。它们只展示调用方数值，不创建内部采样/动画定时器。
 
+仪表按[应用界面缩放](../guides/themes-and-resources.md#应用界面缩放)调整绘制和建议尺寸。外层布局应使用当前 `minimumSizeHint()`，给仪表预留足够空间。设置固定高度时需随比例更新。
+
 ## 数据及绘制约定
 
 ### CircularGauge

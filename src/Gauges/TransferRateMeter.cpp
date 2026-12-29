@@ -6,7 +6,7 @@ namespace basewidgets {
 using namespace gaugePainting;
 TransferRateMeter::TransferRateMeter(QWidget* parent) : StyledWidget(parent)
 {
-    setMinimumSize(minimumSizeHint()); setAccessibleName(tr("双向网络 / 传输速率"));
+    UiScaleManager::instance()->bind(this,[this] { setMinimumSize(minimumSizeHint()); }); setAccessibleName(tr("双向网络 / 传输速率"));
     connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,this,[this] { update(); });
 }
 double TransferRateMeter::receiveBytesPerSecond() const { return hasRates()?m_rx:std::numeric_limits<double>::quiet_NaN(); }
@@ -41,21 +41,23 @@ bool TransferRateMeter::addCounters(double time,quint64 received,quint64 sent)
 }
 void TransferRateMeter::paintEvent(QPaintEvent*)
 {
-    QPainter p(this); p.setRenderHint(QPainter::Antialiasing); auto* t=ThemeTokens::instance();
+    QPainter p(this);
+    const QSize canvas=designCanvas(p,size());
+    p.setRenderHint(QPainter::Antialiasing); auto* t=ThemeTokens::instance();
     const QColor foreground=isEnabled()?t->textPrimary():t->textDisabled();
     const bool valid=hasRates(); const double scale=m_unit==DisplayUnit::NetworkMbps?8./1e6:1./1048576;
     const QString unit=m_unit==DisplayUnit::NetworkMbps?"Mbps":"MiB/s";
-    text(p,QRectF(12,8,width()-24,22),tr("双向速率 · %1").arg(unit),sizedFont(font(),12),t->textSecondary(),Qt::AlignLeft|Qt::AlignVCenter);
+    text(p,QRectF(12,8,canvas.width()-24,22),tr("双向速率 · %1").arg(unit),sizedFont(font(),12),t->textSecondary(),Qt::AlignLeft|Qt::AlignVCenter);
     for(int row=0;row<2;++row) {
         const double rate=row?m_tx:m_rx; const QString name=row?tr("发送"):tr("接收"); const int y=40+row*64;
-        text(p,QRectF(12,y,width()-24,28),valid?name+" "+QString::number(rate*scale,'f',2)+" "+unit:name+" —",sizedFont(font(),19,true),foreground,Qt::AlignLeft|Qt::AlignVCenter);
-        const QRectF track(12,y+33,width()-24,10); p.setPen(Qt::NoPen); p.setBrush(t->bg2()); p.drawRoundedRect(track,3,3);
+        text(p,QRectF(12,y,canvas.width()-24,28),valid?name+" "+QString::number(rate*scale,'f',2)+" "+unit:name+" —",sizedFont(font(),19,true),foreground,Qt::AlignLeft|Qt::AlignVCenter);
+        const QRectF track(12,y+33,canvas.width()-24,10); p.setPen(Qt::NoPen); p.setBrush(t->bg2()); p.drawRoundedRect(track,3,3);
         if(valid&&m_capacityBits>0) {
             QRectF fill=track; fill.setWidth(track.width()*qBound(0.,rate*8/m_capacityBits,1.));
             p.setBrush(isEnabled()?(row?t->success():t->primary()):t->textDisabled()); if(fill.width()>0)p.drawRoundedRect(fill,3,3);
         }
     }
     const QString state=m_stale?tr("数据已过期"):!m_hasRates?tr("等待两个有效计数快照 / 直接速率"):m_capacityBits>0?tr("单方向容量 %1 Mbps").arg(m_capacityBits/1e6,0,'f',1):tr("未配置链路容量，不显示占用比例");
-    text(p,QRectF(12,181,width()-24,30),state,sizedFont(font(),11),t->textSecondary(),Qt::AlignLeft|Qt::AlignVCenter);
+    text(p,QRectF(12,181,canvas.width()-24,30),state,sizedFont(font(),11),t->textSecondary(),Qt::AlignLeft|Qt::AlignVCenter);
 }
 }

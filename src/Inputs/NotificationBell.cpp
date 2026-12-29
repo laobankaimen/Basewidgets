@@ -1,3 +1,4 @@
+#include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Inputs/NotificationBell.h>
 #include <basewidgets/Views/NotificationModel.h>
 #include <basewidgets/Core/ThemeTokens.h>
@@ -10,7 +11,7 @@ NotificationBell::NotificationBell(QWidget* parent) : ToolButton(parent)
 {
     setAutoRaise(true); setAppearance(ButtonAppearance::Subtle); setFocusPolicy(Qt::StrongFocus); setToolButtonStyle(Qt::ToolButtonIconOnly);
     setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Fixed); setToolTip(tr("消息：暂无未读")); setAccessibleName(toolTip());
-    setIconSize(QSize(20,20));
+    UiScaleManager::instance()->bind(this,[this] { setIconSize(UiMetrics::size(20,20)); });
     auto refreshIcon=[this] {
         setIcon(StyleManagerAdapter::instance()->loadThemeAwareSvgIcon(":/styles/themes/common/icons/titlebar/bell.svg"));
         update();
@@ -44,14 +45,14 @@ void NotificationBell::changeEvent(QEvent* event)
     }
 }
 void NotificationBell::setDotOnly(bool enabled) { m_dotOnly=enabled; update(); }
-QSize NotificationBell::sizeHint() const { const int side=qMax(36,fontMetrics().height()+14); return QSize(side,side); }
+QSize NotificationBell::sizeHint() const { const int side=qMax(UiMetrics::dp(36),fontMetrics().height()+UiMetrics::dp(14)); return QSize(side,side); }
 void NotificationBell::paintEvent(QPaintEvent* event)
 {
     ToolButton::paintEvent(event); auto* t=ThemeTokens::instance(); QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
     if(!m_unread)return;
     const QString text=m_unread>99?QStringLiteral("99+"):QString::number(m_unread);
-    QFont badge=font(); badge.setPixelSize(10); badge.setBold(true); p.setFont(badge);
-    const int h=m_dotOnly?8:14,w=m_dotOnly?8:qMax(14,p.fontMetrics().horizontalAdvance(text)+6);
+    QFont badge=font(); badge.setPixelSize(UiMetrics::sp(10)); badge.setBold(true); p.setFont(badge);
+    const int h=UiMetrics::dp(m_dotOnly?8:14),w=m_dotOnly?h:qMax(h,p.fontMetrics().horizontalAdvance(text)+6);
     QRectF area(width()-w-2,2,w,h); if(layoutDirection()==Qt::RightToLeft)area.moveLeft(2);
     // Use a readable text/background pair; muted when the entry is disabled.
     p.setBrush(isEnabled()?t->danger():t->textDisabled()); p.setPen(Qt::NoPen); p.drawRoundedRect(area,h/2.,h/2.);

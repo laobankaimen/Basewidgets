@@ -9,6 +9,7 @@ file(GLOB_RECURSE UI_PUBLIC_HEADERS CONFIGURE_DEPENDS
 set(UI_SOURCES
     # Core
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/NativeStyleMetrics.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/UiScaleManager.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/StyleManagerAdapter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/NativeStyle.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/ThemeTokens.cpp

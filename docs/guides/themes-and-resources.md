@@ -24,6 +24,25 @@ QObject::connect(basewidgets::ThemeTokens::instance(),
 
 内置 `dark`、`light`、`ocean`、`sg-blue` 四套配色：炭灰、浅灰、深海蓝灰与数据管理蓝。默认项由 `assets/styles/themes/themes.json` 的 `default_theme` 决定，demo 可用 `--theme sg-blue` 选择。配色不控制布局；居中标题使用[标题栏接口](../components/title-bar.md)。
 
+## 应用界面缩放
+
+在创建 QApplication 前调用 `StyleManagerAdapter::EnableHighDpi()`。Qt 处理各屏幕的系统缩放。应用可在 GUI 线程设置额外比例，默认 1.0，无需按屏幕分辨率或 DPR 再放大。工作区示例的「界面缩放」菜单提供 90%、100%、110%、125%、150%、175%、200%，选择只在本次运行中有效。
+
+```cpp
+#include <basewidgets/Core/UiScaleManager.h>
+
+// QApplication 已创建，应用字体和主题已初始化
+auto* scale = basewidgets::UiScaleManager::instance();
+scale->setScaleFactor(1.25);
+scale->bind(sidebar, [sidebar] {
+    sidebar->setFixedWidth(basewidgets::UiMetrics::dp(152));
+});
+```
+
+- QApplication 持有管理器。`setScaleFactor()` 接受 0.9 到 2.0 的有限值，越界返回 false 并保持原状。相同比例返回 true，实际变化时更新应用字体，再发出 `scaleFactorChanged(qreal)`。从 100% 离开时记录基准字体，恢复 100% 时还原。需要更换全局基准字体时先恢复 100%。
+- `bind(context, callback)` 立即执行无参回调，并在比例变化时重新执行。context 销毁后自动断开。回调应始终使用原始设计值，避免累计误差。`UiMetrics::dp()` 换算间距等整数尺寸，`size(w,h)` 换算 QSize，`sp()` 用于显式像素字号，最小为 1。
+- 继承应用字体的控件直接使用当前字体。NativeStyle 按比例调整常用控件度量。业务自定义的固定尺寸、显式字号和 QSS 像素值由调用方更新，框架不改写样式表。应用负责保存偏好。
+
 ## 控件密度与字体
 
 默认初始化沿用 `Normal`。如需紧凑或宽松布局，在创建 QApplication 后、初始化主题和创建控件前选择一次密度。QApplication 接管样式对象，之后切换配色会保留密度。

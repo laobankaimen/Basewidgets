@@ -8,6 +8,27 @@ class ContainersTests : public QObject {
     Q_OBJECT
     QTemporaryDir output;
 private slots:
+    void stretchRowsPreservesNaturalHeight()
+    {
+        QWidget host;
+        auto* grid=new ResponsiveGridLayout(&host,100,2);
+        grid->setContentsMargins(0,0,0,0);
+        grid->setSpacing(10);
+        for (int i=0;i<3;++i) {
+            auto* item=new QWidget(&host);
+            item->setMinimumSize(100,50);
+            grid->addWidget(item);
+        }
+        grid->setGeometry(QRect(0,0,240,201));
+        QCOMPARE(grid->itemAt(2)->geometry().bottom(),109);
+        grid->setStretchRows(true);
+        grid->setGeometry(QRect(0,0,240,201));
+        QCOMPARE(grid->heightForWidth(240),110);
+        QCOMPARE(grid->itemAt(2)->geometry().bottom(),200);
+        QCOMPARE(grid->heightForWidth(110),170);
+        grid->setGeometry(QRect(0,0,110,100));
+        QCOMPARE(grid->itemAt(2)->geometry().bottom(),169);
+    }
     void wideGridDoesNotKeepSingleColumnScrollHeight()
     {
         QScrollArea scroll; scroll.setWidgetResizable(true);

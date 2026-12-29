@@ -1,3 +1,4 @@
+#include <basewidgets/Core/UiScaleManager.h>
 #include <QApplication>
 #include <basewidgets/Inputs/TextActionButton.h>
 #include <basewidgets/Inputs/FormField.h>
@@ -31,6 +32,8 @@ int main(int argc, char* argv[])
     if (!style || style->metrics().density != basewidgets::StyleMetrics::Density::Compact) return 6;
 
     if (app.arguments().contains(QStringLiteral("--verify"))) {
+        auto* scale = basewidgets::UiScaleManager::instance();
+        if (!scale->setScaleFactor(1.25) || basewidgets::UiMetrics::dp(16)!=20 || !scale->setScaleFactor(1.0)) return 20;
         auto* manager = basewidgets::StyleManagerAdapter::instance();
         for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark"), QStringLiteral("sg-blue")})
             if (!manager->setCurrentTheme(theme) || !manager->updateTheme()) return 1;

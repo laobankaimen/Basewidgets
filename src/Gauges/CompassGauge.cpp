@@ -5,7 +5,7 @@ namespace basewidgets {
 using namespace gaugePainting;
 CompassGauge::CompassGauge(QWidget* parent) : StyledWidget(parent),m_title(tr("航向"))
 {
-    setMinimumSize(minimumSizeHint()); setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
+    UiScaleManager::instance()->bind(this,[this] { setMinimumSize(minimumSizeHint()); }); setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
     connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,this,[this] { update(); });
     refreshDescription();
 }
@@ -33,14 +33,16 @@ void CompassGauge::refreshDescription()
 }
 void CompassGauge::paintEvent(QPaintEvent*)
 {
-    QPainter painter(this); painter.setRenderHint(QPainter::Antialiasing);
+    QPainter painter(this);
+    const QSize canvas=designCanvas(painter,size());
+    painter.setRenderHint(QPainter::Antialiasing);
     const auto* tokens=ThemeTokens::instance();
     const QColor foreground=isEnabled() ? tokens->textPrimary() : tokens->textDisabled();
     const QColor secondary=isEnabled() ? tokens->textSecondary() : tokens->textDisabled();
     const QColor accent=isEnabled() ? tokens->primary() : tokens->textDisabled();
-    const qreal diameter=qMax(1,qMin(width()-24,height()-80)), radius=diameter/2-4;
-    const QPointF center(width()/2.,36+diameter/2);
-    text(painter,QRectF(12,8,width()-24,22),m_title,sizedFont(font(),13),secondary);
+    const qreal diameter=qMax(1,qMin(canvas.width()-24,canvas.height()-80)), radius=diameter/2-4;
+    const QPointF center(canvas.width()/2.,36+diameter/2);
+    text(painter,QRectF(12,8,canvas.width()-24,22),m_title,sizedFont(font(),13),secondary);
     painter.setPen(QPen(tokens->borderLight(),2)); painter.setBrush(Qt::NoBrush); painter.drawEllipse(center,radius,radius);
     const QFont cardinal=sizedFont(font(),qBound(12.,diameter*.065,18.),true);
     for (int degrees=0;degrees<360;degrees+=15) {
@@ -63,7 +65,7 @@ void CompassGauge::paintEvent(QPaintEvent*)
         painter.setBrush(tokens->bg1()); painter.setPen(QPen(accent,2)); painter.drawEllipse(center,4,4);
     } else text(painter,QRectF(center.x()-30,center.y()-18,60,36),QString::fromUtf8("—"),sizedFont(font(),28,true),secondary);
     const QString value=m_available ? QString("%1°").arg(qRound(m_heading)%360,3,10,QChar('0')) : QString::fromUtf8("—");
-    text(painter,QRectF(12,height()-44,width()-24,25),value,sizedFont(font(),22,true),foreground);
-    text(painter,QRectF(12,height()-20,width()-24,18),directionText(),sizedFont(font(),11),secondary);
+    text(painter,QRectF(12,canvas.height()-44,canvas.width()-24,25),value,sizedFont(font(),22,true),foreground);
+    text(painter,QRectF(12,canvas.height()-20,canvas.width()-24,18),directionText(),sizedFont(font(),11),secondary);
 }
 }

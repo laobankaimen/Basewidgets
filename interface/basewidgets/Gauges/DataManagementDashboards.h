@@ -1,4 +1,5 @@
 #pragma once
+#include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Core/StyledWidget.h>
 #include <QDateTime>
 #include <QVector>
@@ -73,8 +74,8 @@ public:
     quint64 uncheckedRecords() const;
     double coveragePercent() const; ///< 无快照或 total=0 返回 NaN。
     double passPercent() const;     ///< 尚未核验任何记录时返回 NaN。
-    QSize sizeHint() const override { return QSize(420,380); }
-    QSize minimumSizeHint() const override { return QSize(280,380); }
+    QSize sizeHint() const override { return UiMetrics::size(420,380); }
+    QSize minimumSizeHint() const override { return UiMetrics::size(280,380); }
 signals:
     void snapshotChanged();
     void categoryActivated(basewidgets::DataQualityDashboard::Category category);

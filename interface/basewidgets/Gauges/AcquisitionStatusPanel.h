@@ -1,4 +1,5 @@
 #pragma once
+#include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Core/StyledWidget.h>
 #include <QMetaType>
 namespace basewidgets {
@@ -21,8 +22,8 @@ public:
     const AcquisitionStatus& status() const { return m_status; }
     double lossPercent() const; ///< 尚无计数返回 NaN。
     double remainingSeconds() const; ///< 容量/速率未知返回 NaN；不含额外预留空间策略。
-    QSize sizeHint() const override { return QSize(360,230); }
-    QSize minimumSizeHint() const override { return QSize(260,210); }
+    QSize sizeHint() const override { return UiMetrics::size(360,230); }
+    QSize minimumSizeHint() const override { return UiMetrics::size(260,210); }
 protected:
     void paintEvent(QPaintEvent*) override;
 private:

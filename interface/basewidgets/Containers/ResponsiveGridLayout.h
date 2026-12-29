@@ -25,13 +25,20 @@ public:
     QSize minimumSize() const override;
     bool hasHeightForWidth() const override { return true; }
     int heightForWidth(int width) const override;
-    Qt::Orientations expandingDirections() const override { return Qt::Horizontal; }
+    /** 默认关闭。开启后将多余高度平均分给可见行，保留各行的自然高度。 */
+    void setStretchRows(bool enabled);
+    bool stretchRows() const { return m_stretchRows; }
+    void setMinimumColumnWidth(int width);
+    Qt::Orientations expandingDirections() const override {
+        return m_stretchRows ? Qt::Horizontal | Qt::Vertical : Qt::Orientations(Qt::Horizontal);
+    }
     void setGeometry(const QRect& rect) override;
 private:
     int arrange(const QRect& rect, bool apply) const;
     QList<QLayoutItem*> m_items;
     int m_columnWidth;
     int m_maxColumns;
+    bool m_stretchRows = false;
 };
 }
 #endif

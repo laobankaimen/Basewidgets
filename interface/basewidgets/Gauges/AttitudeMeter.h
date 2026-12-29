@@ -1,5 +1,6 @@
 #ifndef BASEWIDGETS_ATTITUDEMETER_H
 #define BASEWIDGETS_ATTITUDEMETER_H
+#include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Core/StyledWidget.h>
 namespace basewidgets {
 /** 姿态可视化：pitch 正值表示抬头（地平线向下），roll 正值表示向右倾侧。
@@ -18,8 +19,8 @@ public:
     void setTitle(const QString& title);
     void setValueAvailable(bool available);
     bool valueAvailable() const { return m_available; }
-    QSize sizeHint() const override { return QSize(300,300); }
-    QSize minimumSizeHint() const override { return QSize(180,210); }
+    QSize sizeHint() const override { return UiMetrics::size(300,300); }
+    QSize minimumSizeHint() const override { return UiMetrics::size(180,210); }
 signals:
     void attitudeChanged(double pitch,double roll);
 protected:

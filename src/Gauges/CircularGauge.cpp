@@ -10,7 +10,7 @@ using namespace gaugePainting;
 CircularGauge::CircularGauge(QWidget* parent) : CircularGauge(nullptr,parent) {}
 CircularGauge::CircularGauge(acss::QtAdvancedStylesheet* manager,QWidget* parent) : StyledWidget(manager,parent)
 {
-    setMinimumSize(minimumSizeHint());
+    UiScaleManager::instance()->bind(this,[this] { setMinimumSize(minimumSizeHint()); });
     setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
     connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,this,[this] { update(); });
     refreshDescription();
@@ -117,22 +117,24 @@ void CircularGauge::setValueArcColor(const QColor& color) { m_valueArcColor=colo
 
 void CircularGauge::paintEvent(QPaintEvent*)
 {
-    QPainter painter(this); painter.setRenderHint(QPainter::Antialiasing);
+    QPainter painter(this);
+    const QSize canvas=designCanvas(painter,size());
+    painter.setRenderHint(QPainter::Antialiasing);
     const auto* tokens=ThemeTokens::instance();
     const QColor foreground=isEnabled() ? tokens->textPrimary() : tokens->textDisabled();
     const QColor secondary=isEnabled() ? tokens->textSecondary() : tokens->textDisabled();
     QColor accent=m_valueArcColor.isValid() ? m_valueArcColor : tokens->primary();
     if (const auto* band=activeRange()) if (band->color.isValid()) accent=band->color;
     if (!isEnabled() || !m_available) accent=tokens->textDisabled();
-    const qreal diameter=qMax(1,qMin(width()-24,height()-80));
+    const qreal diameter=qMax(1,qMin(canvas.width()-24,canvas.height()-80));
     const qreal outer=diameter/2;
     // At compact sizes dense labels/needles obscure the reading. Keep the same data
     // as an arc + number + explicit endpoints, instead of painting overlapping text.
     const bool compact=diameter<180;
     const bool needleMode=m_mode==DisplayMode::Needle && !compact;
-    const QPointF center(width()/2.,36+outer);
-    const QFont caption=sizedFont(font(),qBound(10.,QFontMetricsF(font()).height()*.9,16.));
-    text(painter,QRectF(12,8,width()-24,22),m_title,caption,secondary);
+    const QPointF center(canvas.width()/2.,36+outer);
+    const QFont caption=sizedFont(font(),qBound(10.,QFontMetricsF(font()).height()*.9/UiScaleManager::instance()->scaleFactor(),16.));
+    text(painter,QRectF(12,8,canvas.width()-24,22),m_title,caption,secondary);
     if (m_dialColor.isValid()) { painter.setBrush(m_dialColor); painter.setPen(Qt::NoPen); painter.drawEllipse(center,outer,outer); }
     const qreal radius=qMax(1.,outer-9);
     const qreal ringWidth=qMin(qreal(m_ringWidth),qMax(4.,radius*.12));
@@ -188,7 +190,7 @@ void CircularGauge::paintEvent(QPaintEvent*)
         const QString label=number(ticks[i]); const QPointF position=polar(center,labelRadius,angleForValue(ticks[i]));
         const qreal w=tickMetrics.horizontalAdvance(label)+4,h=tickMetrics.height()+2;
         const QRectF box(position.x()-w/2,position.y()-h/2,w,h);
-        if (!QRectF(4,32,width()-8,diameter+8).contains(box)) continue;
+        if (!QRectF(4,32,canvas.width()-8,diameter+8).contains(box)) continue;
         bool overlaps=false; for (const QRectF& prior:occupied) if (prior.adjusted(-3,-2,3,2).intersects(box)) overlaps=true;
         if (overlaps) continue;
         occupied.append(box); text(painter,box,label,tickFont,tickColor);
@@ -213,12 +215,12 @@ void CircularGauge::paintEvent(QPaintEvent*)
     text(painter,readingRect,reading,valueFont,foreground);
     text(painter,unitRect,m_unit,caption,secondary);
     if (m_showTickLabels && (!firstLabel || !lastLabel)) {
-        text(painter,QRectF(12,height()-64,width()-24,18),number(m_min)+" – "+number(m_max),sizedFont(font(),10),secondary);
+        text(painter,QRectF(12,canvas.height()-64,canvas.width()-24,18),number(m_min)+" – "+number(m_max),sizedFont(font(),10),secondary);
     }
     const QString status=statusText();
-    text(painter,QRectF(12,height()-42,width()-24,20),status,caption,m_available ? foreground : secondary);
+    text(painter,QRectF(12,canvas.height()-42,canvas.width()-24,20),status,caption,m_available ? foreground : secondary);
     const QString target=m_hasTarget ? tr("目标 %1 %2").arg(number(m_target),m_unit) : QString();
-    text(painter,QRectF(12,height()-22,width()-24,18),target,sizedFont(font(),11),secondary);
+    text(painter,QRectF(12,canvas.height()-22,canvas.width()-24,18),target,sizedFont(font(),11),secondary);
 }
 void CircularGauge::useCompletionRatePreset(const QString& title,const QString& unit)
 {

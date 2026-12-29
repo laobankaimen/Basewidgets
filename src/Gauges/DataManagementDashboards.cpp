@@ -1,3 +1,4 @@
+#include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Gauges/DataManagementDashboards.h>
 #include <basewidgets/Core/ThemeTokens.h>
 #include "GaugePainting_p.h"
@@ -34,11 +35,15 @@ QString percentText(double value) { return std::isfinite(value)?QString::number(
 TaskQueueDashboard::TaskQueueDashboard(QWidget* parent) : StyledWidget(parent)
 {
     setMouseTracking(true); setFocusPolicy(Qt::StrongFocus); setAccessibleName(tr("数据处理任务队列"));
-    setMinimumSize(minimumSizeHint());
+    UiScaleManager::instance()->bind(this,[this] {
+        setMinimumSize(minimumSizeHint());
+        updateGeometry();
+        update();
+    });
     connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,this,[this] { update(); });
 }
-QSize TaskQueueDashboard::sizeHint() const { return QSize(420,qMax(150,50+m_queues.size()*QueueHeight)); }
-QSize TaskQueueDashboard::minimumSizeHint() const { return QSize(280,sizeHint().height()); }
+QSize TaskQueueDashboard::sizeHint() const { return UiMetrics::size(420,qMax(150,50+m_queues.size()*QueueHeight)); }
+QSize TaskQueueDashboard::minimumSizeHint() const { return QSize(UiMetrics::dp(280),sizeHint().height()); }
 bool TaskQueueDashboard::setQueues(const QVector<TaskQueueSnapshot>& queues)
 {
     if(queues.size()>12)return false;
@@ -70,7 +75,11 @@ bool TaskQueueDashboard::setQueues(const QVector<TaskQueueSnapshot>& queues)
 }
 QRectF TaskQueueDashboard::stateRect(int queue,int state) const
 {
-    const qreal column=(width()-24)/4.; return QRectF(12+state*column,88+queue*QueueHeight,column,44);
+    const int inset=UiMetrics::dp(12);
+    const qreal column=(width()-2*inset)/4.;
+    const int extra=qMax(0,height()-sizeHint().height())/qMax(1,m_queues.size());
+    const int y=UiMetrics::dp(44+queue*QueueHeight)+queue*extra;
+    return QRectF(inset+state*column,y+UiMetrics::dp(44),column,UiMetrics::dp(44));
 }
 int TaskQueueDashboard::hit(const QPoint& point) const
 {
@@ -82,16 +91,17 @@ void TaskQueueDashboard::paintEvent(QPaintEvent*)
 {
     QPainter p(this); p.setRenderHint(QPainter::Antialiasing); surface(p,rect()); auto* t=ThemeTokens::instance();
     const QColor foreground=isEnabled()?t->textPrimary():t->textDisabled();
-    text(p,QRectF(14,10,width()-28,24),tr("任务队列 / 处理进度"),sizedFont(font(),14,true),foreground,Qt::AlignLeft|Qt::AlignVCenter);
-    if(m_queues.isEmpty()) { text(p,QRectF(14,62,width()-28,32),tr("暂无任务队列快照"),font(),t->textSecondary()); return; }
+    const auto dp=UiMetrics::dp;
+    text(p,QRectF(dp(14),dp(10),width()-dp(28),dp(24)),tr("任务队列 / 处理进度"),sizedFont(font(),dp(14),true),foreground,Qt::AlignLeft|Qt::AlignVCenter);
+    if(m_queues.isEmpty()) { text(p,QRectF(dp(14),dp(62),width()-dp(28),dp(32)),tr("暂无任务队列快照"),font(),t->textSecondary()); return; }
     const auto labels=taskLabels(); const auto colors=taskColors();
     for(int i=0;i<m_queues.size();++i) {
         const auto& queue=m_queues[i]; const auto counts=taskCounts(queue);
         quint64 total=0; for(auto count:counts)total+=count;
-        const int y=44+i*QueueHeight;
-        text(p,QRectF(14,y,width()-146,24),queue.title,sizedFont(font(),13,true),foreground,Qt::AlignLeft|Qt::AlignVCenter);
-        text(p,QRectF(width()-132,y,116,24),total?tr("完成 %1%").arg(100.*double(queue.succeeded+queue.failed)/double(total),0,'f',1):tr("暂无任务"),sizedFont(font(),12),t->textSecondary(),Qt::AlignRight|Qt::AlignVCenter);
-        const QRectF bar(14,y+29,width()-28,8); p.fillRect(bar,t->bg2()); double x=bar.left();
+        const int y=qRound(stateRect(i,0).top())-dp(44);
+        text(p,QRectF(dp(14),y,width()-dp(146),dp(24)),queue.title,sizedFont(font(),dp(13),true),foreground,Qt::AlignLeft|Qt::AlignVCenter);
+        text(p,QRectF(width()-dp(132),y,dp(116),dp(24)),total?tr("完成 %1%").arg(100.*double(queue.succeeded+queue.failed)/double(total),0,'f',1):tr("暂无任务"),sizedFont(font(),dp(12)),t->textSecondary(),Qt::AlignRight|Qt::AlignVCenter);
+        const QRectF bar(dp(14),y+dp(29),width()-dp(28),dp(8)); p.fillRect(bar,t->bg2()); double x=bar.left();
         for(int state=0;state<4;++state) {
             const qreal portion=total?bar.width()*double(counts[state])/double(total):0;
             p.fillRect(QRectF(x,bar.top(),portion,bar.height()),isEnabled()?colors[state]:t->textDisabled()); x+=portion;
@@ -99,11 +109,11 @@ void TaskQueueDashboard::paintEvent(QPaintEvent*)
             const bool pressed=queue.id==m_pressedId && state==m_pressedState;
             if(isEnabled()&&(pressed||m_hovered==i*4+state))
                 p.fillRect(box,pressed?t->bgPressed():t->bgHover());
-            text(p,QRectF(box.x(),box.y(),box.width(),18),labels[state],sizedFont(font(),11),isEnabled()?colors[state]:t->textDisabled());
-            text(p,QRectF(box.x(),box.y()+18,box.width(),24),QString::number(counts[state]),sizedFont(font(),15,true),foreground);
+            text(p,QRectF(box.x(),box.y(),box.width(),dp(18)),labels[state],sizedFont(font(),dp(11)),isEnabled()?colors[state]:t->textDisabled());
+            text(p,QRectF(box.x(),box.y()+dp(18),box.width(),dp(24)),QString::number(counts[state]),sizedFont(font(),dp(15),true),foreground);
             if(hasFocus()&&m_selected==i*4+state)focus(p,box);
         }
-        if(i+1<m_queues.size()) { p.setPen(t->borderLight()); p.drawLine(14,y+89,width()-14,y+89); }
+        if(i+1<m_queues.size()) { p.setPen(t->borderLight()); p.drawLine(dp(14),y+dp(89),width()-dp(14),y+dp(89)); }
     }
 }
 void TaskQueueDashboard::activate()
@@ -186,7 +196,8 @@ void TaskQueueDashboard::focusInEvent(QFocusEvent* event) { StyledWidget::focusI
 void TaskQueueDashboard::focusOutEvent(QFocusEvent* event) { StyledWidget::focusOutEvent(event); update(); }
 DataQualityDashboard::DataQualityDashboard(QWidget* parent) : StyledWidget(parent)
 {
-    setMouseTracking(true); setFocusPolicy(Qt::StrongFocus); setAccessibleName(tr("数据质量概览")); setMinimumSize(minimumSizeHint());
+    setMouseTracking(true); setFocusPolicy(Qt::StrongFocus); setAccessibleName(tr("数据质量概览"));
+    UiScaleManager::instance()->bind(this,[this] { setMinimumSize(minimumSizeHint()); });
     connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,this,[this] { update(); });
     clear();
 }
@@ -211,7 +222,11 @@ void DataQualityDashboard::clear()
 {
     m_known=false; m_snapshot={}; m_selected=0; m_pressed=-1; m_hovered=-1; setAccessibleDescription(tr("尚未采样")); setToolTip(tr("尚未采样")); update(); emit snapshotChanged();
 }
-QRectF DataQualityDashboard::categoryRect(int category) const { return QRectF(12,169+category*34,width()-24,32); }
+QRectF DataQualityDashboard::categoryRect(int category) const
+{
+    const auto dp=UiMetrics::dp;
+    return QRectF(dp(12),dp(169+category*34),width()-dp(24),dp(32));
+}
 int DataQualityDashboard::hit(const QPoint& point) const
 {
     if(!m_known)return -1;
@@ -222,17 +237,18 @@ void DataQualityDashboard::paintEvent(QPaintEvent*)
 {
     QPainter p(this); p.setRenderHint(QPainter::Antialiasing); surface(p,rect()); auto* t=ThemeTokens::instance();
     const QColor foreground=isEnabled()?t->textPrimary():t->textDisabled();
-    text(p,QRectF(14,10,width()-28,24),tr("数据质量 / 核验概览"),sizedFont(font(),14,true),foreground,Qt::AlignLeft|Qt::AlignVCenter);
-    const qreal half=(width()-28)/2.;
+    const auto dp=UiMetrics::dp;
+    text(p,QRectF(dp(14),dp(10),width()-dp(28),dp(24)),tr("数据质量 / 核验概览"),sizedFont(font(),dp(14),true),foreground,Qt::AlignLeft|Qt::AlignVCenter);
+    const qreal half=(width()-dp(28))/2.;
     for(int i=0;i<2;++i) {
-        text(p,QRectF(14+i*half,46,half,20),i?tr("已核验通过率"):tr("核验覆盖率"),sizedFont(font(),12),t->textSecondary(),Qt::AlignLeft|Qt::AlignVCenter);
-        text(p,QRectF(14+i*half,70,half,36),percentText(i?passPercent():coveragePercent()),sizedFont(font(),27,true),foreground,Qt::AlignLeft|Qt::AlignVCenter);
+        text(p,QRectF(dp(14)+i*half,dp(46),half,dp(20)),i?tr("已核验通过率"):tr("核验覆盖率"),sizedFont(font(),dp(12)),t->textSecondary(),Qt::AlignLeft|Qt::AlignVCenter);
+        text(p,QRectF(dp(14)+i*half,dp(70),half,dp(36)),percentText(i?passPercent():coveragePercent()),sizedFont(font(),dp(27),true),foreground,Qt::AlignLeft|Qt::AlignVCenter);
     }
     const QString status=!m_known?tr("尚未采样"):!m_snapshot.total?tr("空数据集"):tr("%1 / %2 条已核验").arg(checkedRecords()).arg(m_snapshot.total);
-    text(p,QRectF(14,112,width()-28,22),status,sizedFont(font(),12),t->textSecondary(),Qt::AlignLeft|Qt::AlignVCenter);
+    text(p,QRectF(dp(14),dp(112),width()-dp(28),dp(22)),status,sizedFont(font(),dp(12)),t->textSecondary(),Qt::AlignLeft|Qt::AlignVCenter);
     const QVector<quint64> counts{m_snapshot.valid,m_snapshot.missing,m_snapshot.corrupt,m_snapshot.duplicate,uncheckedRecords()};
     const auto colors=qualityColors(); const auto labels=qualityLabels();
-    const QRectF bar(14,146,width()-28,10); p.fillRect(bar,t->bg2()); double x=bar.left();
+    const QRectF bar(dp(14),dp(146),width()-dp(28),dp(10)); p.fillRect(bar,t->bg2()); double x=bar.left();
     for(int i=0;i<5;++i) {
         const QColor color=isEnabled()?colors[i]:t->textDisabled();
         const double portion=m_snapshot.total?bar.width()*double(counts[i])/double(m_snapshot.total):0;
@@ -240,12 +256,12 @@ void DataQualityDashboard::paintEvent(QPaintEvent*)
         const auto box=categoryRect(i);
         if(m_known&&isEnabled()&&(m_pressed==i||m_hovered==i))
             p.fillRect(box,m_pressed==i?t->bgPressed():t->bgHover());
-        p.fillRect(QRectF(box.x()+3,box.y()+12,7,7),color);
-        text(p,QRectF(box.x()+18,box.y(),box.width()*.48-18,box.height()),labels[i],sizedFont(font(),12),foreground,Qt::AlignLeft|Qt::AlignVCenter);
-        text(p,QRectF(box.x()+box.width()*.48,box.y(),box.width()*.52-4,box.height()),m_known?QString::number(counts[i]):QString::fromUtf8("—"),sizedFont(font(),14,true),foreground,Qt::AlignRight|Qt::AlignVCenter);
+        p.fillRect(QRectF(box.x()+3,box.y()+dp(12),dp(7),dp(7)),color);
+        text(p,QRectF(box.x()+dp(18),box.y(),box.width()*.48-dp(18),box.height()),labels[i],sizedFont(font(),dp(12)),foreground,Qt::AlignLeft|Qt::AlignVCenter);
+        text(p,QRectF(box.x()+box.width()*.48,box.y(),box.width()*.52-4,box.height()),m_known?QString::number(counts[i]):QString::fromUtf8("—"),sizedFont(font(),dp(14),true),foreground,Qt::AlignRight|Qt::AlignVCenter);
         if(m_known&&hasFocus()&&m_selected==i)focus(p,box);
     }
-    text(p,QRectF(14,348,width()-28,20),m_snapshot.observedAt.isValid()?tr("采样 %1").arg(m_snapshot.observedAt.toLocalTime().toString("yyyy-MM-dd HH:mm:ss")):tr("未提供采样时间"),sizedFont(font(),11),t->textSecondary(),Qt::AlignLeft|Qt::AlignVCenter);
+    text(p,QRectF(dp(14),dp(348),width()-dp(28),dp(20)),m_snapshot.observedAt.isValid()?tr("采样 %1").arg(m_snapshot.observedAt.toLocalTime().toString("yyyy-MM-dd HH:mm:ss")):tr("未提供采样时间"),sizedFont(font(),dp(11)),t->textSecondary(),Qt::AlignLeft|Qt::AlignVCenter);
 }
 void DataQualityDashboard::mousePressEvent(QMouseEvent* event)
 {

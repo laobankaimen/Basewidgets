@@ -1,3 +1,4 @@
+#include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Core/WindowPlacement.h>
 #include <basewidgets/Core/CustomTitleBar.h>
 #include <basewidgets/Core/StyleManagerAdapter.h>
@@ -102,7 +103,12 @@ QIcon avatarIcon(const QString& name,const QPixmap& image,const QFont& font)
 CustomTitleBar::CustomTitleBar(QWidget* parent) : QWidget(parent)
 {
     setProperty("title",true); setAttribute(Qt::WA_StyledBackground,true); setAutoFillBackground(true); setMouseTracking(true);
-    initUI(); setMinimumWidth(220); updateHeight();
+    initUI();
+    UiScaleManager::instance()->bind(this,[this] {
+        setMinimumWidth(UiMetrics::dp(220));
+        updateHeight();
+        layoutChildren();
+    });
     connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,this,&CustomTitleBar::updateIcons);
     updateIcons();
 }
@@ -159,7 +165,7 @@ void CustomTitleBar::setProfile(Profile profile)
     if(profile!=Profile::MainWindow) { m_searchPopup->hide(); m_moreMenu->hide(); }
     updateHeight(); syncIdentity(); updateForWindowState();
 }
-void CustomTitleBar::updateHeight() { setFixedHeight(qMax(m_profile==Profile::MainWindow?48:40,fontMetrics().height()+20)); }
+void CustomTitleBar::updateHeight() { setFixedHeight(qMax(UiMetrics::dp(m_profile==Profile::MainWindow?48:40),fontMetrics().height()+UiMetrics::dp(20))); }
 void CustomTitleBar::setSearchVisible(bool visible) { m_searchVisible=visible; if(!visible)m_searchPopup->hide(); layoutChildren(); }
 void CustomTitleBar::setSettingsVisible(bool visible) { m_settingsVisible=visible; layoutChildren(); }
 void CustomTitleBar::setUserVisible(bool visible) { m_userVisible=visible; layoutChildren(); }
@@ -213,14 +219,15 @@ void CustomTitleBar::initUI()
     m_titleLabel->setProperty("title",true);
     auto button=[this](const QString& name,const QString& tooltip) {
         auto* result=new TitleToolButton(this); result->setObjectName(name); result->setToolTip(tooltip); result->setAccessibleName(tooltip);
-        result->setAutoRaise(true); result->setAppearance(ButtonAppearance::Subtle); result->setIconSize(QSize(20,20));
+        result->setAutoRaise(true); result->setAppearance(ButtonAppearance::Subtle);
+        UiScaleManager::instance()->bind(result,[result] { result->setIconSize(UiMetrics::size(20,20)); });
         result->setToolButtonStyle(Qt::ToolButtonIconOnly); result->setFocusPolicy(Qt::StrongFocus); return result;
     };
     m_btnMin=button("TitleBarMinButton",tr("最小化")); m_btnMin->setProperty("bwWindowControl","minimize");
     m_btnMax=button("TitleBarMaxButton",tr("最大化")); m_btnMax->setProperty("bwWindowControl","maximize");
     m_btnClose=button("TitleBarCloseButton",tr("关闭")); m_btnClose->setProperty("bwWindowControl","close"); m_btnClose->setAppearance(ButtonAppearance::Danger);
     m_settings=button("TitleBarSettingsButton",tr("设置")); m_settings->setPopupMode(QToolButton::InstantPopup);
-    m_user=button("TitleBarUserButton",tr("用户")); m_user->setPopupMode(QToolButton::InstantPopup); m_user->setIconSize(QSize(20,20));
+    m_user=button("TitleBarUserButton",tr("用户")); m_user->setPopupMode(QToolButton::InstantPopup);
     m_notifications=new NotificationBell(this); m_notifications->setObjectName("TitleBarNotificationButton"); m_notifications->installEventFilter(this);
     m_notificationsOverflow=new QAction(tr("消息中心"),this);
     connect(m_notifications,&QToolButton::clicked,this,&CustomTitleBar::notificationsRequested);
@@ -269,7 +276,8 @@ void CustomTitleBar::addTitleAction(QAction* action,ActionPosition position)
         item.position=position; layoutChildren(); return;
     }
     auto* button=new TitleToolButton(this); button->setAutoRaise(true); button->setAppearance(ButtonAppearance::Subtle);
-    button->setFocusPolicy(Qt::StrongFocus); button->setDefaultAction(action); button->setIconSize(QSize(20,20));
+    button->setFocusPolicy(Qt::StrongFocus); button->setDefaultAction(action);
+    UiScaleManager::instance()->bind(button,[button] { button->setIconSize(UiMetrics::size(20,20)); });
     button->setObjectName("TitleBarCustomAction"); m_actions.append({action,button,position});
     connect(action,&QAction::changed,this,[this] { layoutChildren(); });
     connect(action,&QObject::destroyed,this,[this] {
@@ -301,7 +309,8 @@ void CustomTitleBar::layoutChildren()
         else to->setCursorPosition(cursor);
     };
     const bool extended=m_profile==Profile::MainWindow;
-    const int h=height(),buttonWidth=44,spacing=4,top=6,actionHeight=qMax(24,h-12);
+    const auto dp = UiMetrics::dp;
+    const int h=height(),buttonWidth=dp(44),spacing=dp(4),top=dp(6),actionHeight=qMax(dp(24),h-dp(12));
     int right=width();
     auto placeRight=[&](QWidget* widget,int w,bool visible,bool caption=false) {
         widget->setVisible(visible);
@@ -311,35 +320,35 @@ void CustomTitleBar::layoutChildren()
     placeRight(m_btnClose,buttonWidth,m_showClose,true);
     placeRight(m_btnMax,buttonWidth,m_showMaximize&&!isFullScreen(),true);
     placeRight(m_btnMin,buttonWidth,m_showMinimize&&!isFullScreen(),true);
-    right-=8;
+    right-=dp(8);
     const bool user=extended&&m_userVisible,settings=extended&&m_settingsVisible,search=extended&&m_searchVisible;
     const bool notifications=extended&&m_notificationsVisible;
-    const bool overflowNotifications=notifications&&width()<600;
+    const bool overflowNotifications=notifications&&width()<dp(600);
     m_notificationsOverflow->setText(m_notifications->unreadCount()?tr("消息中心（%1 条未读）").arg(m_notifications->unreadCount()):tr("消息中心"));
     m_notificationsOverflow->setEnabled(m_notifications->isEnabled());
     const bool centered=m_alignment==TitleAlignment::Center;
-    const bool compact=width()<900 || centered;
-    const bool overflowSettings=settings && (width()<500 || (centered&&width()<800));
-    const bool overflowUser=user && (width()<360 || (centered&&width()<700));
-    const bool overflowSearch=search && (width()<300 || (centered&&width()<500));
+    const bool compact=width()<dp(900) || centered;
+    const bool overflowSettings=settings && (width()<dp(500) || (centered&&width()<dp(800)));
+    const bool overflowUser=user && (width()<dp(360) || (centered&&width()<dp(700)));
+    const bool overflowSearch=search && (width()<dp(300) || (centered&&width()<dp(500)));
     m_searchOverflow->setEnabled(m_searchButton->isEnabled());
     m_settingsOverflow->setMenu(m_settings->menu()); m_settingsOverflow->setEnabled(m_settings->isEnabled());
     m_userOverflow->setMenu(m_user->menu()); m_userOverflow->setEnabled(m_user->isEnabled());
     m_userOverflow->setText(m_userName.isEmpty()?tr("用户"):tr("用户：%1").arg(m_userName));
     m_user->setText(m_userName); m_user->setToolButtonStyle(compact?Qt::ToolButtonIconOnly:Qt::ToolButtonTextBesideIcon);
-    const int userWidth=compact?36:qMin(180,qMax(36,m_user->sizeHint().width()));
+    const int userWidth=compact?dp(36):qMin(dp(180),qMax(dp(36),m_user->sizeHint().width()));
     placeRight(m_user,userWidth,user&&!overflowUser);
-    placeRight(m_settings,36,settings&&!overflowSettings);
-    placeRight(m_notifications,36,notifications&&!overflowNotifications);
+    placeRight(m_settings,dp(36),settings&&!overflowSettings);
+    placeRight(m_notifications,dp(36),notifications&&!overflowNotifications);
     // Reserve identity/drag space and an overflow entry before allocating actions.
     // Left actions remain visible with a centered title whenever they fit; right
     // actions keep the existing compact behavior for global search/user controls.
     const bool withTitle=m_iconPlacement==IconPlacement::WithTitle;
     const bool wantsIcon=m_iconVisible&&!icon().isNull();
-    int left=(!withTitle&&wantsIcon)?44:14;
+    int left=(!withTitle&&wantsIcon)?dp(44):dp(14);
     QVector<int> leftActions,visibleActions; QList<QAction*> overflow;
-    int actionBudget=qMax(0,right-170-(search?40:0));
-    int leftBudget=centered?qMax(0,width()/2-left-140):actionBudget;
+    int actionBudget=qMax(0,right-dp(170)-(search?dp(40):0));
+    int leftBudget=centered?qMax(0,width()/2-left-dp(140)):actionBudget;
     if(overflowSettings)overflow.append(m_settingsOverflow);
     if(overflowUser)overflow.append(m_userOverflow);
     if(overflowSearch)overflow.append(m_searchOverflow);
@@ -351,10 +360,10 @@ void CustomTitleBar::layoutChildren()
         const bool hasIcon=!item.action->icon().isNull();
         item.button->setToolButtonStyle(hasIcon?Qt::ToolButtonIconOnly:Qt::ToolButtonTextOnly);
         item.button->setToolTip(item.action->toolTip().isEmpty()?item.action->text():item.action->toolTip());
-        const int w=hasIcon?36:qBound(36,item.button->sizeHint().width(),160);
+        const int w=hasIcon?dp(36):qBound(dp(36),item.button->sizeHint().width(),dp(160));
         const bool isLeft=side==ActionPosition::Left;
-        const bool fits=isLeft?(width()>=500&&leftBudget>=w+spacing):!compact;
-        if(fits && actionBudget>=w+40) {
+        const bool fits=isLeft?(width()>=dp(500)&&leftBudget>=w+spacing):!compact;
+        if(fits && actionBudget>=w+dp(40)) {
             (isLeft?leftActions:visibleActions).append(i); actionBudget-=w+spacing;
             if(isLeft)leftBudget-=w+spacing;
             item.button->setProperty("titleActionWidth",w);
@@ -368,19 +377,19 @@ void CustomTitleBar::layoutChildren()
         auto* button=m_actions[i].button.data(); const int w=button->property("titleActionWidth").toInt();
         button->setGeometry(left,top,w,actionHeight); button->show(); left+=w+spacing;
     }
-    if(!leftActions.isEmpty())left+=6;
+    if(!leftActions.isEmpty())left+=dp(6);
     const auto oldActions=m_moreMenu->actions();
     if(oldActions!=overflow) {
         for(auto* action:oldActions)m_moreMenu->removeAction(action);
         for(auto* action:overflow)m_moreMenu->addAction(action);
     }
-    placeRight(m_more,36,!overflow.isEmpty());
+    placeRight(m_more,dp(36),!overflow.isEmpty());
     for(auto it=visibleActions.crbegin();it!=visibleActions.crend();++it) {
         auto* button=m_actions[*it].button.data(); placeRight(button,button->property("titleActionWidth").toInt(),true);
     }
-    const bool inlineSearch=search&&!compact&&right-left>=386;
-    placeRight(m_searchEdit,qMin(220,qMax(160,right-left-286)),inlineSearch);
-    placeRight(m_searchButton,36,search&&!inlineSearch&&!overflowSearch);
+    const bool inlineSearch=search&&!compact&&right-left>=dp(386);
+    placeRight(m_searchEdit,qMin(dp(220),qMax(dp(160),right-left-dp(286))),inlineSearch);
+    placeRight(m_searchButton,dp(36),search&&!inlineSearch&&!overflowSearch);
     if(!search)m_searchPopup->hide();
     m_searchShortcut->setEnabled(search&&m_searchButton->isEnabled()&&!m_searchShortcut->key().isEmpty());
     if (search && editingPopup && inlineSearch) {
@@ -389,26 +398,26 @@ void CustomTitleBar::layoutChildren()
     } else if (search && editingInline && !inlineSearch) {
         focusSearch(); transferSelection(m_searchEdit,m_popupSearchEdit);
     }
-    right=qMax(left,right-8);
+    right=qMax(left,right-dp(8));
     if(centered) {
         const int symmetric=qMax(left,width()-right);
-        if(width()-2*symmetric>=72) { left=symmetric; right=width()-symmetric; }
+        if(width()-2*symmetric>=dp(72)) { left=symmetric; right=width()-symmetric; }
         // Extremely narrow: use the remaining safe area, with elision if needed.
     }
     bool showIcon=wantsIcon;
     if(withTitle) {
         const int available=qMax(0,right-left);
-        showIcon=wantsIcon&&available>=20;
+        showIcon=wantsIcon&&available>=dp(20);
         const bool hasText=m_titleVisible&&!title().isEmpty();
-        const int iconWidth=showIcon?(hasText?28:20):0;
+        const int iconWidth=showIcon?(hasText?dp(28):dp(20)):0;
         const int textWidth=hasText?qMin(qMax(0,available-iconWidth),m_titleLabel->fontMetrics().horizontalAdvance(title())+2):0;
         const int groupWidth=qMin(available,iconWidth+textWidth);
         const int x=centered?left+(available-groupWidth)/2:left;
-        m_iconLabel->setGeometry(x,(h-20)/2,20,20);
+        m_iconLabel->setGeometry(x,(h-dp(20))/2,dp(20),dp(20));
         m_titleLabel->setGeometry(x+qMin(iconWidth,groupWidth),0,textWidth,h);
         m_titleLabel->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);
     } else {
-        m_iconLabel->setGeometry(14,(h-20)/2,20,20);
+        m_iconLabel->setGeometry(dp(14),(h-dp(20))/2,dp(20),dp(20));
         m_titleLabel->setAlignment((centered?Qt::AlignHCenter:Qt::AlignLeft)|Qt::AlignVCenter);
         m_titleLabel->setGeometry(left,0,qMax(0,right-left),h);
     }

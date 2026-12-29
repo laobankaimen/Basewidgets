@@ -6,7 +6,7 @@ namespace basewidgets {
 using namespace gaugePainting;
 AttitudeMeter::AttitudeMeter(QWidget* parent) : StyledWidget(parent),m_title(tr("姿态"))
 {
-    setMinimumSize(minimumSizeHint()); setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
+    UiScaleManager::instance()->bind(this,[this] { setMinimumSize(minimumSizeHint()); }); setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
     connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,this,[this] { update(); }); refreshDescription();
 }
 void AttitudeMeter::setAttitude(double pitch,double roll)
@@ -28,13 +28,15 @@ void AttitudeMeter::refreshDescription()
 }
 void AttitudeMeter::paintEvent(QPaintEvent*)
 {
-    QPainter painter(this); painter.setRenderHint(QPainter::Antialiasing);
+    QPainter painter(this);
+    const QSize canvas=designCanvas(painter,size());
+    painter.setRenderHint(QPainter::Antialiasing);
     const auto* tokens=ThemeTokens::instance();
     const QColor foreground=isEnabled() ? tokens->textPrimary() : tokens->textDisabled();
     const QColor secondary=isEnabled() ? tokens->textSecondary() : tokens->textDisabled();
-    const qreal diameter=qMax(1,qMin(width()-24,height()-80)),radius=qMax(1.,diameter/2-14);
-    const QPointF center(width()/2.,36+diameter/2);
-    text(painter,QRectF(12,8,width()-24,22),m_title,sizedFont(font(),13),secondary);
+    const qreal diameter=qMax(1,qMin(canvas.width()-24,canvas.height()-80)),radius=qMax(1.,diameter/2-14);
+    const QPointF center(canvas.width()/2.,36+diameter/2);
+    text(painter,QRectF(12,8,canvas.width()-24,22),m_title,sizedFont(font(),13),secondary);
     QPainterPath dial; dial.addEllipse(center,radius,radius);
     painter.save(); painter.setClipPath(dial);
     if (m_available) {
@@ -79,7 +81,7 @@ void AttitudeMeter::paintEvent(QPaintEvent*)
     } else text(painter,QRectF(center.x()-50,center.y()-15,100,30),tr("无数据"),sizedFont(font(),16,true),secondary);
     const QString pitch=m_available ? tr("俯仰 %1°").arg(locale().toString(m_pitch,'f',1)) : tr("俯仰 —");
     const QString roll=m_available ? tr("横滚 %1°").arg(locale().toString(m_roll,'f',1)) : tr("横滚 —");
-    text(painter,QRectF(6,height()-44,width()-12,22),pitch,sizedFont(font(),15,true),foreground);
-    text(painter,QRectF(6,height()-22,width()-12,18),roll,sizedFont(font(),12),secondary);
+    text(painter,QRectF(6,canvas.height()-44,canvas.width()-12,22),pitch,sizedFont(font(),15,true),foreground);
+    text(painter,QRectF(6,canvas.height()-22,canvas.width()-12,18),roll,sizedFont(font(),12),secondary);
 }
 }

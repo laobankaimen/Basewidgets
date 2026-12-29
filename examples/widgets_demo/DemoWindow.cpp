@@ -1,5 +1,6 @@
 // 完整接入示例：高 DPI 设置→QApplication→初始化主题→组合主窗口。
 // --smoke-test 遍历所有页面并退出；普通启动展示交互，--verify 开启可选回归验证。
+#include <basewidgets/Core/UiScaleManager.h>
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QCloseEvent>
@@ -172,6 +173,20 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     exportAction->setObjectName("WorkspaceExportAction"); exportAction->setToolTip("导出当前筛选后的录音记录"); fileMenu->addAction(exportAction);
     fileMenu->addSeparator();
     fileMenu->addAction("退出(&X)",window,&QWidget::close);
+    auto* zoomMenu=menuBar->addMenu(QObject::tr("界面缩放(&Z)"));
+    zoomMenu->setObjectName("WorkspaceZoomMenu");
+    auto* zoomGroup=new QActionGroup(zoomMenu);
+    auto* scale=UiScaleManager::instance();
+    for (int percent : {90,100,110,125,150,175,200}) {
+        auto* action=zoomMenu->addAction(QString::number(percent)+"%");
+        zoomGroup->addAction(action);
+        action->setCheckable(true);
+        const qreal factor=percent/100.;
+        scale->bind(action,[action,scale,factor] {
+            action->setChecked(qFuzzyCompare(scale->scaleFactor(),factor));
+        });
+        QObject::connect(action,&QAction::triggered,scale,[scale,factor] { scale->setScaleFactor(factor); });
+    }
     auto* helpMenu=menuBar->addMenu("帮助(&H)");
     helpMenu->addAction("关于组件示例",window,[window] {
         auto* dialog=new AboutDialog(window); dialog->setObjectName("DemoAboutDialog"); dialog->setAttribute(Qt::WA_DeleteOnClose); dialog->setInfo(demoAboutInfo());
@@ -185,7 +200,8 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     auto* toolBar=new ToolBar(window);
     toolBar->setWindowTitle("工作区命令"); toolBar->setObjectName("DemoToolBar");
     toolBar->setMovable(false); toolBar->setFloatable(false);
-    toolBar->setIconSize(QSize(18,18)); toolBar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    UiScaleManager::instance()->bind(toolBar,[toolBar] { toolBar->setIconSize(UiMetrics::size(18,18)); });
+    toolBar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     auto* workspaceLabel=new Label("工作区",toolBar);
     workspaceLabel->setContentsMargins(10,0,6,0);
     auto updateWorkspaceLabel=[workspaceLabel] {
@@ -328,7 +344,10 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     navigation->setObjectName("DemoSidebarNavigation");
     navigation->setFrameShape(QFrame::NoFrame);
     navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    navigation->setFixedWidth(152);
+    UiScaleManager::instance()->bind(navigation,[navigation] {
+        navigation->setFixedWidth(UiMetrics::dp(152));
+        navigation->doItemsLayout();
+    });
     navigation->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     navigation->addButton("总览", DemoPage::Dashboard);
     navigation->addButton("基础控件", DemoPage::Basic);

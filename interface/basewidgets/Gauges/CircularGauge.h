@@ -1,6 +1,7 @@
 #ifndef BASEWIDGETS_CIRCULARGAUGE_H
 #define BASEWIDGETS_CIRCULARGAUGE_H
 
+#include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Core/StyledWidget.h>
 #include <QColor>
 #include <QVector>
@@ -81,8 +82,8 @@ public:
         int first = 30, int middle = 50, int last = 20,
         const QColor& firstColor = QColor("#67C23A"), const QColor& middleColor = QColor("#E6A23C"),
         const QColor& lastColor = QColor("#F56C6C"));
-    QSize sizeHint() const override { return QSize(300,300); }
-    QSize minimumSizeHint() const override { return QSize(180,210); }
+    QSize sizeHint() const override { return UiMetrics::size(300,300); }
+    QSize minimumSizeHint() const override { return UiMetrics::size(180,210); }
 signals:
     void valueChanged(double value);
     void availabilityChanged(bool available);

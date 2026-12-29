@@ -1,3 +1,4 @@
+#include <basewidgets/Core/UiScaleManager.h>
 #include "../support/TestSupport.h"
 
 class GaugesTests : public QObject {
@@ -188,6 +189,24 @@ private slots:
         QTest::mouseClick(&meter,Qt::LeftButton,Qt::NoModifier,at); QCOMPARE(selected.count(),1); QCOMPARE(selected.first().at(0).toInt(),0);
         QTest::mouseClick(&meter,Qt::LeftButton,Qt::NoModifier,QPoint(meter.width()-30,at.y())); QCOMPARE(selected.last().at(0).toInt(),-1);
         QVERIFY(!meter.setWarningPercent(101)); QVERIFY(meter.setWarningPercent(80));
+    }
+    void scaledDashboardHitRegions()
+    {
+        TaskQueueDashboard tasks;
+        DataQualityDashboard quality;
+        QVERIFY(tasks.setQueues({{"a","First",1,2,3,4}}));
+        QVERIFY(quality.setSnapshot({100,1,2,3,4}));
+        QSignalSpy states(&tasks,&TaskQueueDashboard::stateActivated);
+        QSignalSpy categories(&quality,&DataQualityDashboard::categoryActivated);
+        UiScaleManager::instance()->setScaleFactor(1.5);
+        tasks.resize(tasks.sizeHint()); quality.resize(quality.sizeHint());
+        tasks.show(); quality.show();
+        QTest::mouseClick(&tasks,Qt::LeftButton,Qt::NoModifier,QPoint(540,158));
+        QTest::mouseClick(&quality,Qt::LeftButton,Qt::NoModifier,QPoint(75,263));
+        UiScaleManager::instance()->setScaleFactor(1.0);
+        QCOMPARE(states.count(),1);
+        QCOMPARE(categories.count(),1);
+        QCOMPARE(qvariant_cast<TaskQueueDashboard::State>(states.first().at(1)),TaskQueueDashboard::State::Failed);
     }
     void taskQueueDashboardValidationAndInteraction()
     {

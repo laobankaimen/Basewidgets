@@ -133,6 +133,7 @@ NativeStyle 为有边框且未设置文字边距的单行输入框增加水平�
 - TableView/ListView/TreeView 保留 Qt model/view 接口；需要表格筛选、分页和勾选时使用 [AdvancedTable](advanced-table.md)。树形聚合使用 TreeTable。
 - NavigationList 的 `buttonActivated(id, title, row)` 在单击或 Enter/Space 激活可用项时发送一次。方向键移动当前项以及 `setCurrentButton` 只定位，程序调整不发送激活信号。业务 ID 与行号分别使用，重复显式 ID/空标题被忽略。
 - ResponsiveGridLayout 根据逻辑宽度减少列数，支持 height-for-width、隐藏项和 RTL。推荐宽度按可见项计算，只计一次外边距。最小高度取可见项最小高度的最大值并加上下边距，给定宽度的实际排布高度由 `heightForWidth()` 返回，避免宽屏滚动区保留单列高度。极窄窗口可外包 ScrollArea，避免业务最小尺寸强撑主窗口。
+- `ResponsiveGridLayout::setStretchRows(true)` 将多出的高度平均分配给可见行。默认关闭，`stretchRows()` 可查询。开启后 `heightForWidth()` 仍返回自然高度。外层 QVBoxLayout 可用 `addWidget(panel, 3)` 和 `addWidget(other, 2)` 分配空间。嵌套网格需分别开启拉伸。`setMinimumColumnWidth(int)` 调整换列阈值，最小为 1 个逻辑像素，可配合[应用界面缩放](../guides/themes-and-resources.md#应用界面缩放)更新。
 - ElidedLabel 在绘制时省略长文本，text() 保留全文；tooltip 由调用方配置。
 - TabWidget 的标签和页面内容框默认都不画鼠标 hover 强调。`setHoverEffectEnabled(true)` 只启用标签；`setContentHoverEffectEnabled(true)` 单独启用页面外框。选中和键盘焦点保持，内容里的输入框仍有正常反馈。
 - GroupBox、Frame 等容器边框默认静态；需要鼠标强调时显式设置 `bwFrameHoverEnabled=true`，不把容器视为输入控件。

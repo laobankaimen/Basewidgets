@@ -1,3 +1,4 @@
+#include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Charts/StyledPlot.h>
 #include <basewidgets/Core/StyleManagerAdapter.h>
 #include <basewidgets/Core/ThemeTokens.h>
@@ -62,6 +63,30 @@ StyledPlot::StyledPlot(QWidget* parent) : QCustomPlot(parent)
     axisRect()->setupFullAxesBox(true);
     plotLayout()->insertRow(0);
     m_title=new QCPTextElement(this,QString(),font()); plotLayout()->addElement(0,0,m_title);
+    // QCustomPlot 在构造时复制字体，后续只同步仍使用默认字体的元素。
+    connect(UiScaleManager::instance(),&UiScaleManager::scaleFactorChanged,this,
+            [this,previous=font()] (qreal) mutable {
+        const QFont current=font();
+        for (auto* rect : axisRects()) {
+            for (auto* axis : rect->axes()) {
+                if (axis->tickLabelFont()==previous) axis->setTickLabelFont(current);
+                if (axis->labelFont()==previous) axis->setLabelFont(current);
+            }
+        }
+        if (m_title->font()==previous) m_title->setFont(current);
+        if (legend && legend->font()==previous) {
+            // QCPLegend::setFont 会覆盖所有图例项，保留单独设置的字体。
+            QVector<QPair<QCPAbstractLegendItem*,QFont>> overrides;
+            for (int i=0;i<legend->itemCount();++i) {
+                auto* item=legend->item(i);
+                if (item && item->font()!=previous) overrides.append(qMakePair(item,item->font()));
+            }
+            legend->setFont(current);
+            for (const auto& entry : overrides) entry.first->setFont(entry.second);
+        }
+        previous=current;
+        replot(QCustomPlot::rpQueuedReplot);
+    });
     setInteractions(QCP::iRangeDrag|QCP::iRangeZoom);
     setNavigationAxes(Qt::Orientations(Qt::Horizontal)|Qt::Vertical);
     setCursor(Qt::CrossCursor); setFocusPolicy(Qt::StrongFocus); setMouseTracking(true);

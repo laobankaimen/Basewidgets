@@ -1,3 +1,4 @@
+#include <basewidgets/Core/UiScaleManager.h>
 #include "DemoOptions.h"
 #include "DemoCatalog.h"
 #include "DemoWindow.h"
@@ -24,6 +25,47 @@ class DemoTests : public QObject {
     Q_OBJECT
     QTemporaryDir output;
 private slots:
+    void dashboardZoomAndStretch()
+    {
+        DemoOptions options; options.smokeTest=true;
+        QScopedPointer<DemoMainWindow> window(createDemoWindow(*qApp,options));
+        auto* zoom=window->findChild<QMenu*>("WorkspaceZoomMenu"); QVERIFY(zoom);
+        // offscreen 平台会将无边框主窗口限制在虚拟屏幕内，直接给页面分配逻辑空间。
+        DashboardPage page;
+        auto* scroll=page.findChild<QScrollArea*>("DashboardScroll"); QVERIFY(scroll);
+        auto* tasks=scroll->findChild<TaskQueueDashboard*>(); QVERIFY(tasks);
+        auto* plot=scroll->findChild<RateHistoryPlot*>("DashboardPacketLoss"); QVERIFY(plot);
+        page.resize(2340,1300);
+        page.show();
+        struct RestoreScale { ~RestoreScale() { UiScaleManager::instance()->setScaleFactor(1.0); } } restore;
+        const auto initial=plot->xAxis->tickLabelFont();
+        QFont custom=initial; custom.setPixelSize(23);
+        plot->yAxis->setLabelFont(custom);
+        QCOMPARE(zoom->actions().size(),7);
+        for (auto* action : zoom->actions()) {
+            action->trigger();
+            QTest::qWait(30);
+            const int percent=action->text().chopped(1).toInt();
+            QCOMPARE(UiScaleManager::instance()->scaleFactor(),percent/100.);
+            QCOMPARE(plot->storedPointCount(),25);
+            QCOMPARE(plot->xAxis->tickLabelFont(),plot->font());
+            QCOMPARE(plot->yAxis->labelFont(),custom);
+            if (percent>=125) QVERIFY(QFontMetrics(plot->font()).height()>QFontMetrics(initial).height());
+            QCOMPARE(scroll->horizontalScrollBar()->maximum(),0);
+            const int bottom=tasks->mapTo(scroll->widget(),QPoint(0,tasks->height())).y();
+            if (percent<=125) {
+                QCOMPARE(scroll->verticalScrollBar()->maximum(),0);
+                QCOMPARE(bottom,scroll->viewport()->height());
+            }
+        }
+        UiScaleManager::instance()->setScaleFactor(1.);
+        QCOMPARE(plot->xAxis->tickLabelFont(),initial);
+        for (const QSize size : {QSize(1920,1080),QSize(2560,1440),QSize(3840,2160)}) {
+            page.resize(size);
+            QTRY_COMPARE(scroll->verticalScrollBar()->maximum(),0);
+            QTRY_COMPARE(tasks->mapTo(scroll->widget(),QPoint(0,tasks->height())).y(),scroll->viewport()->height());
+        }
+    }
     void catalogNavigationAndKeyboardSearch()
     {
         DemoOptions options; options.mode=DemoMode::Catalog; options.smokeTest=true;

@@ -1,3 +1,4 @@
+#include <basewidgets/Core/UiScaleManager.h>
 #include "../support/TestSupport.h"
 
 class CoreTests : public QObject {
@@ -14,6 +15,25 @@ private slots:
         QVERIFY(qobject_cast<NativeStyle*>(qApp->style()));
         QVERIFY(qApp->styleSheet().isEmpty());
         StyleManagerAdapter::instance()->setOutputDirPath(output.path());
+    }
+    void applicationScaleRoundTrip()
+    {
+        auto* scale=UiScaleManager::instance();
+        const QFont original=qApp->font();
+        ToggleSwitch toggle;
+        QSignalSpy changes(scale,&UiScaleManager::scaleFactorChanged);
+        QVERIFY(!scale->setScaleFactor(0.8));
+        QVERIFY(!scale->setScaleFactor(2.1));
+        QVERIFY(scale->setScaleFactor(1.25));
+        QVERIFY(scale->setScaleFactor(1.25));
+        QCOMPARE(toggle.sizeHint(),QSize(55,30));
+        QCOMPARE(qApp->style()->pixelMetric(QStyle::PM_IndicatorWidth),20);
+        QVERIFY(scale->setScaleFactor(2.0));
+        QCOMPARE(UiMetrics::sp(14),28);
+        QCOMPARE(toggle.sizeHint(),QSize(88,48));
+        QVERIFY(scale->setScaleFactor(1.0));
+        QCOMPARE(qApp->font(),original);
+        QCOMPARE(changes.count(),3);
     }
     void themesWithoutStylesheets()
     {
