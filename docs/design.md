@@ -5,7 +5,7 @@
 | 章节 | 快速定位 |
 |---|---|
 | [设计规范](#设计规范) | [范围与职责](#范围与职责) · [一、公开接口与组合能力](#一公开接口与组合能力) · [二、主题与视觉层级](#二主题与视觉层级) · [三、尺寸、图标与布局](#三尺寸图标与布局) · [四、交互状态矩阵](#四交互状态矩阵) · [五、文本、错误与对话框结果](#五文本错误与对话框结果) · [六、数据视图与图形组件](#六数据视图与图形组件) · [七、窗口、兼容与交付](#七窗口兼容与交付) · [八、组件验收与检查落点](#八组件验收与检查落点) |
-| [主题与资源](#主题与资源) | [主题入口](#主题入口) · [应用界面缩放](#应用界面缩放) · [控件密度与字体](#控件密度与字体) · [明暗配色与文字层级](#明暗配色与文字层级) · [资源目录](#资源目录) · [新增配色模式：只改配置](#新增配色模式只改配置) · [图标与高 DPI](#图标与高-dpi) |
+| [主题与资源](#主题与资源) | [主题入口](#主题入口) · [应用界面缩放](#应用界面缩放) · [尺寸绑定](#设计尺寸绑定) · [控件密度与字体](#控件密度与字体) · [明暗配色与文字层级](#明暗配色与文字层级) · [资源目录](#资源目录) · [新增配色模式：只改配置](#新增配色模式只改配置) · [图标与高 DPI](#图标与高-dpi) |
 
 ## 设计规范
 
@@ -139,10 +139,10 @@ auto* manager = basewidgets::StyleManagerAdapter::instance();
 if (manager->setCurrentTheme("light")) manager->updateTheme();
 
 // widget 为应用提供的自绘控件。
-QObject::connect(basewidgets::ThemeTokens::instance(),
-                 &basewidgets::ThemeTokens::tokensChanged, widget,
-                 [widget] { widget->update(); });
+basewidgets::ThemeTokens::instance()->bind(widget, [widget] { widget->update(); });
 ```
+
+`ThemeTokens::bind(context, callback)` 立即执行一次无参回调，在色板更新时再次执行。连接随 `context` 销毁而断开。适合重新取色、加载图标或请求重绘。重复调用会增加订阅，通常只在初始化时绑定一次。
 
 默认使用库内嵌 `:/styles`，与工作目录无关；不会自动加载可执行文件旁的 RCC。管理器由 QApplication 持有，主题是应用级的。使用 `updateTheme/themeChanged`；旧 `updateStylesheet/stylesheetChanged` 仅作兼容，`styleSheet()` 不提供 QSS。不要通过 setStyleSheet 注入局部样式。
 
@@ -177,21 +177,47 @@ QObject::connect(basewidgets::ThemeTokens::instance(),
 
 ```cpp
 #include <basewidgets/Core/UiScaleManager.h>
+#include <basewidgets/Core/UiLayout.h>
 #include <QSettings>
 
-// app 为 QApplication 实例，sidebar 为当前窗口内的控件
+// 在创建主窗口前加载各屏的偏好，初始窗口尺寸也会使用该比例。
 auto* scale = basewidgets::UiScaleManager::instance();
-scale->setSettings(new QSettings(&app));  // 应用启动时调用一次
-scale->bind(sidebar, [sidebar] {
-    sidebar->setFixedWidth(basewidgets::UiMetrics::dp(sidebar, 152));
-});
+scale->setSettings(new QSettings(&app));
+// 创建页面后，绑定需要固定设计宽度的侧栏。
+basewidgets::UiLayout::bindFixedWidth(sidebar, 152);
 ```
 
-- `scaleFactor(widget)` 和 `isAutoScaleEnabled(widget)` 查询所在屏幕。省略控件时使用操作系统主屏。窗口句柄尚未创建时优先跟随父窗口，否则回退到主屏。显示和跨屏后在事件循环中刷新。
+- `scaleFactor(widget)` 和 `isAutoScaleEnabled(widget)` 查询所在屏幕。省略控件时使用操作系统主屏。`UiScaleManager::screenFor(widget)` 优先使用窗口句柄所在屏。尚无句柄时，已显式定位的窗口按位置找屏，其余窗口跟随父窗口或回退到主屏。显示和跨屏后在事件循环中刷新。
 - `setScaleFactor(1.25, widget)` 设置手动比例，接受 0.9 到 2.0 的有限值，非法值返回 false 并保持原状。`setAutoScaleEnabled(false, widget)` 锁定当前比例。`resetScale(widget)` 和 `setAutoScaleEnabled(true, widget)` 恢复自动。
 - 管理器由 QApplication 持有，借用设置对象。`setSettings()` 会替换内存偏好并加载 `UiScale/screens/<屏幕键>`，传入 nullptr 切回空的内存偏好。设置对象销毁后保留内存值。屏幕键规则见[多屏工作区](desktop.md#多屏工作区)。
 - `scaleFactorChanged(qreal)` 仅在系统主屏比例变化后发出。`metricsChanged()` 通知界面重新查询所在屏幕，也可能在比例相同时发出。`bind(context, callback)` 立即执行无参回调并订阅后者，context 销毁时断开。回调应使用原始设计值，避免累计误差。
-- `UiMetrics::dp(widget, value)` 换算间距，`size(widget, w, h)` 换算尺寸，`sp(widget, pixels)` 换算像素字号，最小为 1。无需再乘 DPR。继承字体和 NativeStyle 度量会自动更新，业务固定尺寸、显式字号及 QSS 像素值需由应用更新。
+- `UiMetrics::dp(widget, value)` 换算间距，`size(widget, w, h)` 换算尺寸，`sp(widget, pixels)` 换算像素字号，最小为 1。无需再乘 DPR。`margins(widget, QMargins)` 一次换算四边。继承字体和 NativeStyle 度量自动更新。自绘坐标和显式字号可在 `bind` 回调中按设计值更新。
+
+#### 设计尺寸绑定
+
+优先让布局按字体和内容确定自然高度。图表最小高度、图标固定尺寸和自定义留白等显式约束使用 `UiLayout`，在 GUI 线程设置一次。它只管理主动绑定的尺寸，不会改写 QSS 或接管外部控件的样式。
+
+```cpp
+#include <basewidgets/Core/UiLayout.h>
+using basewidgets::UiLayout;
+
+// layout 是页面布局，plot 和 gauge 是页面内的图表及仪表。
+UiLayout::bindMargins(layout, 16, 12, 16, 16);
+UiLayout::bindSpacing(layout, 10);
+UiLayout::bindMinimumSize(plot, 240, 290);
+UiLayout::bindHeightRange(gauge, 280, 340);
+```
+
+| 用途 | 接口 |
+|---|---|
+| 最小宽、高或两者 | `bindMinimumWidth`、`bindMinimumHeight`、`bindMinimumSize` |
+| 最小到最大范围 | `bindWidthRange`、`bindHeightRange` |
+| 固定宽、高或两者 | `bindFixedWidth`、`bindFixedHeight`、`bindFixedSize` |
+| 布局留白 | `bindSpacing` 和 `bindMargins`，边距可传统一值或左、上、右、下四个值 |
+
+所有参数均为 100% 设计值。应用缩放为 150% 时，290 变为 435，回到 100% 时重新得到 290。布局按其所在窗口换算，建议先把子布局加入页面。重复绑定同一方向会替换旧规则，改为仅绑定最小值时恢复原先的最大值。负数和倒置区间会被忽略。`UiLayout::unbind(target)` 停止该对象的尺寸绑定并保留当前值，目标销毁时自动清理。要改回手动设置，可先解除绑定再调用对应 setter。
+
+换列和折叠按[容器实际宽度](widgets.md#响应式网格与断点)判断。已换算过的尺寸、字体度量和屏幕工作区坐标均直接使用，不再乘缩放比例或 DPR。
 
 ### 控件密度与字体
 
@@ -215,7 +241,7 @@ StyleManagerAdapter::initialize();
 
 以上为逻辑像素基准，Qt 基础样式和控件自身的最小尺寸仍可要求更大的空间。显式布局间距、指定行高与组件专用尺寸仍由调用方或组件控制。`NativeStyle::metrics()` 返回当前度量，可使用 `gap()`、`inset()`、`controlHeight(fontMetrics)`。
 
-`StyleMetrics::font(base, role)` 保留字体族及像素或点数单位。`TextRole` 包括展示标题 Display、页面标题 Heading、分组标题 SectionTitle、正文 Body 和辅助说明 Caption。分组标题和横向表头使用 SectionTitle。
+`StyleMetrics::font(base, role)` 保留字体族及像素或点数单位。`TextRole` 包括展示标题 Display、页面标题 Heading、分组标题 SectionTitle、正文 Body 和辅助说明 Caption。分组标题和横向表头使用 SectionTitle。`StyleMetrics::rowHeight(widget, fontMetrics, minimum, padding)` 取缩放后的设计下限与实际字体高度加缩放后总留白中的较大值。字体度量应取自目标控件。
 
 ### 明暗配色与文字层级
 

@@ -4,6 +4,7 @@
 #include "DemoWindow.h"
 #include <QListWidget>
 #include "../../tests/support/TestSupport.h"
+#include "../../tests/support/LayoutChecks.h"
 #include "pages/GaugesPage.h"
 #include "pages/AcousticPage.h"
 #include "pages/DirectionAnalysisPage.h"
@@ -61,7 +62,7 @@ private slots:
             QCOMPARE(plot->yAxis->labelFont(),custom);
             if (percent==100) baseFontHeight=plot->fontMetrics().height();
             if (percent>=125) QVERIFY(baseFontHeight>0 && plot->fontMetrics().height()>baseFontHeight);
-            QCOMPARE(scroll->horizontalScrollBar()->maximum(),0);
+            bwtests::checkReflow(scroll);
             const int bottom=tasks->mapTo(scroll->widget(),QPoint(0,tasks->height())).y();
             if (percent<=125) {
                 QCOMPARE(scroll->verticalScrollBar()->maximum(),0);
@@ -241,7 +242,7 @@ private slots:
                 page.resize(width,700); QTest::qWait(20); QVERIFY(!render(page).isNull());
                 QCOMPARE(page.width(),width);
                 auto* scroll=page.findChild<QScrollArea*>("CommonDemoScroll"); QVERIFY(scroll);
-                QCOMPARE(scroll->horizontalScrollBar()->maximum(),0);
+                bwtests::checkReflow(scroll);
                 if(!capture.isEmpty()) { QDir().mkpath(capture); QVERIFY(page.grab().save(capture+QString("/common-%1-%2.png").arg(theme).arg(width))); }
             }
         }
@@ -286,10 +287,10 @@ private slots:
             for(int width:{1600,1100,640}) {
                 page.resize(width,850); QApplication::processEvents(); QCOMPARE(page.width(),width);
                 auto* scroll=page.findChild<QScrollArea*>("DashboardScroll"); QVERIFY(scroll);
-                QCOMPARE(scroll->horizontalScrollBar()->maximum(),0);
+                bwtests::checkReflow(scroll);
                 for(auto* meter:page.findChildren<StorageDonutMeter*>()) {
-                    QCOMPARE(meter->percent(),10.); QVERIFY(meter->width()>=meter->minimumSizeHint().width());
-                    QVERIFY(meter->height()>=meter->minimumSizeHint().height());
+                    QCOMPARE(meter->percent(),10.);
+                    bwtests::checkMinimumSize(meter);
                 }
                 if(!directory.isEmpty()) { QDir().mkpath(directory); QVERIFY(render(page).save(QString("%1/Dashboard-%2-%3.png").arg(directory,theme).arg(width))); }
             }
@@ -556,7 +557,7 @@ private slots:
             QTest::keyClick(&popup,Qt::Key_Escape); QVERIFY(!popup.isVisible());
             for(const QSize size:{QSize(540,580),QSize(400,480)}) {
                 about.resize(size); about.show(); QApplication::processEvents();
-                auto* scroll=about.aboutWidget()->findChild<QScrollArea*>("AboutScroll"); QVERIFY(scroll); QCOMPARE(scroll->horizontalScrollBar()->maximum(),0);
+                auto* scroll=about.aboutWidget()->findChild<QScrollArea*>("AboutScroll"); QVERIFY(scroll); bwtests::checkReflow(scroll);
                 if(!directory.isEmpty())QVERIFY(about.grab().save(directory+QString("/about-%1-%2.png").arg(theme).arg(size.width())));
                 about.hide();
             }

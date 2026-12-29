@@ -1,4 +1,5 @@
 #include <basewidgets/Core/UiScaleManager.h>
+#include <basewidgets/Core/UiLayout.h>
 #include <basewidgets/Containers/DashboardPanel.h>
 #include <basewidgets/Core/ThemeTokens.h>
 #include <QLabel>
@@ -12,12 +13,9 @@ DashboardPanel::DashboardPanel(const QString& title,QWidget* parent) : StyledWid
     m_title=new QLabel(this); m_title->setTextFormat(Qt::PlainText); m_title->setWordWrap(true);
     QFont font=m_title->font(); font.setBold(true); m_title->setFont(font); outer->addWidget(m_title);
     m_content=new QVBoxLayout; outer->addLayout(m_content,1); setTitle(title);
-    UiScaleManager::instance()->bind(this,[this,outer] {
-        const int inset=UiMetrics::dp(this,16);
-        outer->setContentsMargins(inset,UiMetrics::dp(this,12),inset,inset);
-        outer->setSpacing(inset);
-        m_content->setSpacing(UiMetrics::dp(this,10));
-    });
+    UiLayout::bindMargins(outer, 16, 12, 16, 16);
+    UiLayout::bindSpacing(outer, 16);
+    UiLayout::bindSpacing(m_content, 10);
     connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,this,[this] { update(); });
 }
 void DashboardPanel::setTitle(const QString& title) { m_title->setText(title); m_title->setVisible(!title.isEmpty()); updateGeometry(); update(); }

@@ -10,6 +10,9 @@ set(UI_SOURCES
     # Core
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/NativeStyleMetrics.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/UiScaleManager.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/UiLayout.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/ResponsiveBreakpoint.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/PopupPlacement.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/StyleManagerAdapter.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/NativeStyle.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/ThemeTokens.cpp

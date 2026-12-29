@@ -1,7 +1,8 @@
 // 数据视图示例：各模型以视图为 QObject 父对象，页面销毁时自动释放；
 // 选择、排序和筛选沿用 Qt model/view API，控件不访问真实业务数据。
 #include "CommonViewsPage.h"
-#include "DemoMetrics.h"
+#include <basewidgets/Core/UiLayout.h>
+#include <basewidgets/Core/StyleMetrics.h>
 #include <basewidgets/Containers/GroupBox.h>
 #include <basewidgets/Containers/ResultState.h>
 #include <basewidgets/Containers/ResponsiveGridLayout.h>
@@ -29,30 +30,26 @@ CommonViewsPage::CommonViewsPage(QWidget* parent) : StyledWidget(parent)
     scroll->setObjectName("CommonViewsScroll");
     auto* content = new StyledWidget;
     auto* layout = new QVBoxLayout(content);
-    layout->setContentsMargins(10, 10, 10, 10);
-    layout->setSpacing(8);
-    auto* cards = new ResponsiveGridLayout(nullptr, 300, 2);
+    UiLayout::bindMargins(layout, 10);
+    UiLayout::bindSpacing(layout, 8);
+    auto* cards = new ResponsiveGridLayout(nullptr, {300, 8}, 2);
     cards->setStretchRows(true);
-    UiScaleManager::instance()->bind(cards,[cards,content] {
-        cards->setMinimumColumnWidth(UiMetrics::dp(content,300));
-    });
     cards->setContentsMargins(0, 0, 0, 0);
-    cards->setSpacing(8);
     layout->addLayout(cards);
 
     auto* navigation = new GroupBox("导航与列表", content);
     navigation->setObjectName("CommonNavigationCard");
     auto* navLayout = new QVBoxLayout(navigation);
-    navLayout->setContentsMargins(8, 6, 8, 8);
-    navLayout->setSpacing(6);
+    UiLayout::bindMargins(navLayout, 8, 6, 8, 8);
+    UiLayout::bindSpacing(navLayout, 6);
     auto* row = new QHBoxLayout;
-    row->setSpacing(8);
+    UiLayout::bindSpacing(row, 8);
     auto* nav = new NavigationList(navigation);
     nav->setObjectName("CommonDemoNavigation");
     nav->addButton("首页"); nav->addButton("设置"); nav->addButton("关于");
     nav->insertButton("个人中心", 1); nav->insertButton("消息", 2, 10); nav->addButton("帮助", 11);
     nav->setCurrentButton(0);
-    nav->setMinimumWidth(100);
+    UiLayout::bindMinimumWidth(nav, 100);
     nav->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     auto* list = new ListView(navigation);
     list->setObjectName("CommonDemoList");
@@ -75,8 +72,8 @@ CommonViewsPage::CommonViewsPage(QWidget* parent) : StyledWidget(parent)
     auto* searchCard = new GroupBox("搜索与列表筛选", content);
     searchCard->setObjectName("CommonSearchCard");
     auto* searchLayout = new QVBoxLayout(searchCard);
-    searchLayout->setContentsMargins(8, 6, 8, 8);
-    searchLayout->setSpacing(8);
+    UiLayout::bindMargins(searchLayout, 8, 6, 8, 8);
+    UiLayout::bindSpacing(searchLayout, 8);
     auto* search = new SearchEdit(searchCard);
     search->setObjectName("CommonDemoSearch");
     search->setPlaceholderText("筛选上方任务列表，如 A");
@@ -119,7 +116,7 @@ CommonViewsPage::CommonViewsPage(QWidget* parent) : StyledWidget(parent)
     auto* tableCard = new GroupBox("基础表格", content);
     tableCard->setObjectName("CommonTableCard");
     auto* tableLayout = new QVBoxLayout(tableCard);
-    tableLayout->setContentsMargins(8, 6, 8, 8);
+    UiLayout::bindMargins(tableLayout, 8, 6, 8, 8);
     auto* table = new TableView(tableCard);
     table->setObjectName("CommonDemoTable");
     table->setMinimumWidth(0);
@@ -131,7 +128,7 @@ CommonViewsPage::CommonViewsPage(QWidget* parent) : StyledWidget(parent)
     table->setModel(tableModel);
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     UiScaleManager::instance()->bind(table,[table] {
-        table->verticalHeader()->setDefaultSectionSize(qMax(UiMetrics::dp(table,26),table->fontMetrics().height()+8));
+        table->verticalHeader()->setDefaultSectionSize(StyleMetrics::rowHeight(table, table->fontMetrics(), 26, 8));
     });
     tableLayout->addWidget(table,1);
     cards->addWidget(tableCard);
@@ -139,7 +136,7 @@ CommonViewsPage::CommonViewsPage(QWidget* parent) : StyledWidget(parent)
     auto* treeCard = new GroupBox("树形表格 · 分组汇总", content);
     treeCard->setObjectName("CommonTreeCard");
     auto* treeLayout = new QVBoxLayout(treeCard);
-    treeLayout->setContentsMargins(8, 6, 8, 8);
+    UiLayout::bindMargins(treeLayout, 8, 6, 8, 8);
     auto* tree = new TreeTable(treeCard);
     tree->setObjectName("CommonDemoTree");
     tree->setMinimumWidth(0);
@@ -165,10 +162,10 @@ CommonViewsPage::CommonViewsPage(QWidget* parent) : StyledWidget(parent)
 
     // 宽屏把剩余高度分给数据视图，窄屏换行后保留可用的列表高度。
     for (auto* view : QList<QAbstractItemView*>{nav, list, table, tree}) {
-        widgets_demo::bindMinimumHeight(view,140);
+        UiLayout::bindMinimumHeight(view,140);
         view->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     }
-    for (auto* card : {navigation, tableCard, treeCard}) widgets_demo::bindMinimumHeight(card,220);
+    for (auto* card : {navigation, tableCard, treeCard}) UiLayout::bindMinimumHeight(card,220);
     scroll->setWidget(content);
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);

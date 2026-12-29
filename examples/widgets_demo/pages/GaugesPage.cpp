@@ -1,6 +1,6 @@
 // 仪表接入示例：数值、量程、单位、阈值文字和目标值相互独立；不用 QSS。
 // 所有数字都是演示输入。自动数据只用于观察重绘，绝不由控件自己轮询业务数据。
-#include <basewidgets/Core/UiScaleManager.h>
+#include <basewidgets/Core/UiLayout.h>
 #include "GaugesPage.h"
 #include <basewidgets/Containers/ResponsiveGridLayout.h>
 #include <basewidgets/Containers/GroupBox.h>
@@ -23,23 +23,21 @@ using namespace basewidgets;
 
 GaugesPage::GaugesPage(QWidget* parent) : StyledWidget(parent)
 {
-    auto* outer=new QVBoxLayout(this); outer->setContentsMargins(12,12,12,12); outer->setSpacing(10);
+    auto* outer=new QVBoxLayout(this); UiLayout::bindMargins(outer, 12); UiLayout::bindSpacing(outer, 10);
     auto* introduction=new Label("数据优先 · 阈值与目标分层 · 明暗主题一致",this);
     introduction->setWordWrap(true); outer->addWidget(introduction);
     m_animate=new CheckBox("自动演示数据（离开本页自动暂停）",this); m_animate->setObjectName("GaugeDemoAnimate"); outer->addWidget(m_animate);
     auto* scroll=new ScrollArea(this); scroll->setFrameShape(QFrame::NoFrame); outer->addWidget(scroll,1);
-    auto* content=new StyledWidget; auto* grid=new ResponsiveGridLayout(content,300,2);
+    auto* content=new StyledWidget; auto* grid=new ResponsiveGridLayout(content, {300, 12}, 2);
+    UiLayout::bindMargins(grid, 12);
     auto card=[&](const QString& heading,const QString& description) {
         auto* group=new GroupBox(heading,content); grid->addWidget(group);
-        auto* layout=new QVBoxLayout(group); layout->setContentsMargins(12,18,12,12); layout->setSpacing(8);
+        auto* layout=new QVBoxLayout(group); UiLayout::bindMargins(layout, 12, 18, 12, 12); UiLayout::bindSpacing(layout, 8);
         auto* help=new Label(description,group); help->setWordWrap(true); layout->addWidget(help);
         return layout;
     };
     auto addGauge=[](QVBoxLayout* layout,QWidget* gauge) {
-        UiScaleManager::instance()->bind(gauge,[gauge] {
-            gauge->setMinimumHeight(UiMetrics::dp(gauge,280));
-            gauge->setMaximumHeight(UiMetrics::dp(gauge,340));
-        });
+        UiLayout::bindHeightRange(gauge, 280, 340);
         layout->addWidget(gauge);
     };
     auto addSlider=[](QVBoxLayout* layout,int low,int high,int value) {
@@ -60,14 +58,17 @@ GaugesPage::GaugesPage(QWidget* parent) : StyledWidget(parent)
         auto* t=ThemeTokens::instance();
         temperature->setRanges({{-20,70,t->success(),5,"正常"},{70,90,t->warning(),5,"注意：接近上限"},{90,120,t->danger(),5,"过热"}});
     };
-    applyTemperatureRanges(); connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,temperature,applyTemperatureRanges);
+    ThemeTokens::instance()->bind(temperature, applyTemperatureRanges);
     addGauge(temperatureLayout,temperature); auto* temperatureInput=addSlider(temperatureLayout,-20,120,76);
     connect(temperatureInput,&QSlider::valueChanged,temperature,[temperature](int value) { temperature->setValue(value); });
 
     auto* speedLayout=card("测量 / 指针","速度、压力等读数量使用统一指针模式，不再维护多套速度表。");
     auto* speed=new CircularGauge; speed->setDisplayMode(CircularGauge::DisplayMode::Needle);
     speed->setTitle("电机转速"); speed->setUnit("rpm"); speed->setRange(0,8000); speed->setTickCount(4);
-    speed->setRanges({{0,6000,ThemeTokens::instance()->success(),5,"工作区间"},{6000,7200,ThemeTokens::instance()->warning(),5,"高转速"},{7200,8000,ThemeTokens::instance()->danger(),5,"超限"}});
+    ThemeTokens::instance()->bind(speed, [speed] {
+        auto* t = ThemeTokens::instance();
+        speed->setRanges({{0,6000,t->success(),5,"工作区间"},{6000,7200,t->warning(),5,"高转速"},{7200,8000,t->danger(),5,"超限"}});
+    });
     speed->setTargetValue(6000); speed->setValue(3200); addGauge(speedLayout,speed);
     auto* speedInput=addSlider(speedLayout,0,8000,3200); connect(speedInput,&QSlider::valueChanged,speed,[speed](int value) { speed->setValue(value); });
 

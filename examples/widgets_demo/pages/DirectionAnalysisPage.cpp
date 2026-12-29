@@ -1,5 +1,5 @@
 #include "DirectionAnalysisPage.h"
-#include "DemoMetrics.h"
+#include <basewidgets/Core/UiLayout.h>
 #include <basewidgets/Charts/BeamPlots.h>
 #include <basewidgets/Charts/LofarDemonPlots.h>
 #include <basewidgets/Containers/ScrollArea.h>
@@ -17,7 +17,7 @@
 using namespace basewidgets;
 DirectionAnalysisPage::DirectionAnalysisPage(QWidget* parent) : StyledWidget(parent)
 {
-    auto* outer=new QVBoxLayout(this); outer->setContentsMargins(10,10,10,10);
+    auto* outer=new QVBoxLayout(this); UiLayout::bindMargins(outer, 10);
     auto* hint=new Label("合成示例 · 三束响应 / 方位历程 / LOFAR / DEMON · 滚轮浏览，Ctrl + 滚轮缩放，Shift 拖拽放大，双击恢复，右键扩展",this);
     hint->setWordWrap(true); outer->addWidget(hint);
     auto* row=new QHBoxLayout; m_run=new CheckBox("继续模拟",this); m_run->setObjectName("DirectionDemoRun"); row->addWidget(m_run);
@@ -28,10 +28,7 @@ DirectionAnalysisPage::DirectionAnalysisPage(QWidget* parent) : StyledWidget(par
         result->setRange(-1e12,1e12);
         result->setValue(value);
         result->setDecimals(1);
-        UiScaleManager::instance()->bind(result,[result] {
-            result->setMinimumWidth(UiMetrics::dp(result,70));
-            result->setMaximumWidth(UiMetrics::dp(result,130));
-        });
+        UiLayout::bindWidthRange(result, 70, 130);
         return result;
     };
     auto* lower=spin(-55); auto* upper=spin(-5); auto* threshold=spin(-30); auto* enabled=new CheckBox("显示门限",this);
@@ -47,13 +44,13 @@ DirectionAnalysisPage::DirectionAnalysisPage(QWidget* parent) : StyledWidget(par
     auto* error=new Label(tr("色标上限必须大于下限"),this); error->setObjectName("DirectionRangeError");
     status->addWidget(output); status->addWidget(error); outer->addLayout(status);
     auto* scroll=new ScrollArea(this); scroll->setFrameShape(QFrame::NoFrame); outer->addWidget(scroll,1);
-    auto* content=new StyledWidget; auto* layout=new QVBoxLayout(content); layout->setContentsMargins(0,0,0,0); layout->setSpacing(14);
-    m_beams=new BeamPatternPlot; m_beams->setObjectName("DirectionDemoBeams"); widgets_demo::bindMinimumHeight(m_beams,300); layout->addWidget(m_beams);
-    m_history=new BearingHistoryPlot; m_history->setObjectName("DirectionDemoHistory"); widgets_demo::bindMinimumHeight(m_history,340);
+    auto* content=new StyledWidget; auto* layout=new QVBoxLayout(content); layout->setContentsMargins(0,0,0,0); UiLayout::bindSpacing(layout, 14);
+    m_beams=new BeamPatternPlot; m_beams->setObjectName("DirectionDemoBeams"); UiLayout::bindMinimumHeight(m_beams,300); layout->addWidget(m_beams);
+    m_history=new BearingHistoryPlot; m_history->setObjectName("DirectionDemoHistory"); UiLayout::bindMinimumHeight(m_history,340);
     m_history->configure(0,360,361,64,.125); m_history->setLevelRange(-55,-5); layout->addWidget(m_history);
-    m_lofar=new LofarPlot; m_lofar->setObjectName("DirectionDemoLofar"); widgets_demo::bindMinimumHeight(m_lofar,320); m_lofar->setLevelRange(-100,-20); layout->addWidget(m_lofar);
-    m_demon=new DemonSpectrumPlot; m_demon->setObjectName("DirectionDemoDemonSpectrum"); widgets_demo::bindMinimumHeight(m_demon,300); m_demon->setLevelRange(-100,0); layout->addWidget(m_demon);
-    m_demonHistory=new DemonHistoryPlot; m_demonHistory->setObjectName("DirectionDemoDemonHistory"); widgets_demo::bindMinimumHeight(m_demonHistory,320); m_demonHistory->setLevelRange(-100,-10); layout->addWidget(m_demonHistory);
+    m_lofar=new LofarPlot; m_lofar->setObjectName("DirectionDemoLofar"); UiLayout::bindMinimumHeight(m_lofar,320); m_lofar->setLevelRange(-100,-20); layout->addWidget(m_lofar);
+    m_demon=new DemonSpectrumPlot; m_demon->setObjectName("DirectionDemoDemonSpectrum"); UiLayout::bindMinimumHeight(m_demon,300); m_demon->setLevelRange(-100,0); layout->addWidget(m_demon);
+    m_demonHistory=new DemonHistoryPlot; m_demonHistory->setObjectName("DirectionDemoDemonHistory"); UiLayout::bindMinimumHeight(m_demonHistory,320); m_demonHistory->setLevelRange(-100,-10); layout->addWidget(m_demonHistory);
     auto* explanation=new Label("DEMON 示例：fs=8192 Hz，4096 点，载频 2048 Hz，调制 32/64 Hz；带通 1800–2300 Hz，低通 100 Hz 后抽取 8。有限块处理有边缘效应。",content);
     explanation->setWordWrap(true); layout->addWidget(explanation); scroll->setWidget(content);
     auto showRangeError=[=](bool invalid) {

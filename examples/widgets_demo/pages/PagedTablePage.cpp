@@ -1,5 +1,6 @@
 // 一个 AdvancedTable 覆盖基础/无分页/分页展示；源模型、委托和业务菜单由应用提供。
 // 本页全部为合成记录。数量字段存数值，不把数值写成字符串后再做字典排序。
+#include <basewidgets/Core/UiLayout.h>
 #include "PagedTablePage.h"
 #include <basewidgets/Views/AdvancedTable.h>
 #include <basewidgets/Views/TableView.h>
@@ -15,7 +16,7 @@
 using namespace basewidgets;
 PagedTablePage::PagedTablePage(QWidget* parent) : StyledWidget(parent)
 {
-    auto* outer=new QVBoxLayout(this); outer->setContentsMargins(8,8,8,8); outer->setSpacing(8);
+    auto* outer=new QVBoxLayout(this); UiLayout::bindMargins(outer, 8); UiLayout::bindSpacing(outer, 8);
     auto* introduction=new Label("录音文件管理（模拟） · 左侧勾选可跨页保留，左上角全选当前页；点击列头排序。",this);
     introduction->hide();
     auto* row=new QHBoxLayout;

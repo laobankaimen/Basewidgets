@@ -1,7 +1,8 @@
 #include <basewidgets/Inputs/MultiSelectComboBox.h>
 #include <basewidgets/Inputs/LineEdit.h>
 #include <basewidgets/Views/ListView.h>
-#include <basewidgets/Core/WindowPlacement.h>
+#include <basewidgets/Core/PopupPlacement.h>
+#include <basewidgets/Core/UiLayout.h>
 #include <QStandardItemModel>
 #include <QFrame>
 #include <QLabel>
@@ -10,7 +11,6 @@
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QMouseEvent>
-#include <QScreen>
 #include <QStylePainter>
 #include <QStyleOptionComboBox>
 #include <QCoreApplication>
@@ -26,7 +26,7 @@ MultiSelectComboBox::MultiSelectComboBox(QWidget* parent)
     m_popup = new QFrame(this, Qt::Popup | Qt::FramelessWindowHint);
     m_popup->setFrameShape(QFrame::StyledPanel);
     auto* layout = new QVBoxLayout(m_popup);
-    layout->setContentsMargins(6,6,6,6);
+    UiLayout::bindMargins(layout, 6);
     m_search = new LineEdit(m_popup);
     m_search->setClearButtonEnabled(true);
     m_search->setPlaceholderText(tr("搜索…"));
@@ -258,14 +258,7 @@ void MultiSelectComboBox::showPopup()
     m_search->clear();
     m_search->setVisible(m_searchEnabled);
     filterOptions(QString());
-    const auto* screen=WindowPlacement::screenFor(this);
-    const QRect area=screen?screen->availableGeometry():QRect(mapToGlobal(QPoint()),QSize(480,360));
-    const QSize size(qMin(area.width(),qMax(width(),240)),qMin(area.height(),320));
-    const QPoint below=mapToGlobal(QPoint(0,height()));
-    int y=below.y();
-    if (y+size.height()>area.bottom()+1) y=mapToGlobal(QPoint()).y()-size.height();
-    m_popup->resize(size);
-    m_popup->move(qBound(area.left(),below.x(),area.right()-size.width()+1),qBound(area.top(),y,area.bottom()-size.height()+1));
+    PopupPlacement::attach(m_popup, this, {{240, 320}, Qt::AlignLeft, 0, {}, true});
     m_popup->show();
     (m_searchEnabled?static_cast<QWidget*>(m_search):static_cast<QWidget*>(m_view))->setFocus(Qt::PopupFocusReason);
     update();

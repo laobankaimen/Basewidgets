@@ -1,4 +1,5 @@
 #include <basewidgets/Core/WindowPlacement.h>
+#include <basewidgets/Core/UiScaleManager.h>
 #include <QWidget>
 #include <QWindow>
 #include <QGuiApplication>
@@ -65,6 +66,18 @@ QScreen* WindowPlacement::screenFor(const QWidget* widget)
         if(auto* screen=QGuiApplication::screenAt(widget->mapToGlobal(widget->rect().center())))return screen;
     }
     return QGuiApplication::primaryScreen();
+}
+void WindowPlacement::resizeToDesign(QWidget* window, const QSize& designSize)
+{
+    if (!window || !window->isWindow() || window->isMaximized() || window->isFullScreen() || window->isMinimized() ||
+        designSize.isEmpty() || designSize.width() > QWIDGETSIZE_MAX || designSize.height() > QWIDGETSIZE_MAX)
+        return;
+    auto* screen = UiScaleManager::screenFor(window);
+    if (!screen) return;
+    const auto frame = window->windowHandle() ? window->windowHandle()->frameMargins() : QMargins();
+    const QSize available = screen->availableGeometry().marginsRemoved(frame).size().expandedTo(QSize(1,1));
+    const auto size = UiMetrics::size(window, designSize.width(), designSize.height());
+    window->resize(size.boundedTo(available).expandedTo(window->minimumSize()).boundedTo(window->maximumSize()));
 }
 int WindowPlacement::bestScreen(const QRect& rectangle,const QVector<QRect>& available,int fallback)
 {

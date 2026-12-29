@@ -1,5 +1,8 @@
 // 对话框示例：DialogUtils 管理弹窗生命周期；每次调用均以当前页面作为父窗口。
 // 取消结果通过空值/ok 标志区分；颜色预览通过 QPalette 更新。
+#include <basewidgets/Core/UiLayout.h>
+#include <basewidgets/Core/UiScaleManager.h>
+#include <basewidgets/Core/WindowPlacement.h>
 #include "DialogsPage.h"
 
 #include <QFrame>
@@ -29,8 +32,8 @@ DialogsPage::DialogsPage(QWidget* parent)
 
     auto* content = new StyledWidget(scrollArea);
     auto* layout = new QVBoxLayout(content);
-    layout->setContentsMargins(6, 6, 6, 6);
-    layout->setSpacing(6);
+    UiLayout::bindMargins(layout, 6);
+    UiLayout::bindSpacing(layout, 6);
     layout->setAlignment(Qt::AlignTop);
 
     auto* simpleTitle=new PushButton("模块窗口 · 阻止主窗口",content);
@@ -46,7 +49,7 @@ DialogsPage::DialogsPage(QWidget* parent)
         dialog->setContentWidget(new Label("模块窗口：主窗口暂时不可操作，可拖动本窗口标题移动。",dialog));
         connect(dialog,&FramelessDialog::okButtonClicked,dialog,&QDialog::accept);
         connect(dialog,&FramelessDialog::cancelButtonClicked,dialog,&QDialog::reject);
-        dialog->resize(520,260);
+        WindowPlacement::resizeToDesign(dialog, {520, 260});
         dialog->showWithModality(FramelessDialog::Modality::WindowModal);
     });
     connect(simpleNonModal,&QPushButton::clicked,this,[this] {
@@ -56,15 +59,17 @@ DialogsPage::DialogsPage(QWidget* parent)
         dialog->setContentWidget(new Label("非模态：主窗口仍可操作，拖动本窗口只移动本窗口。",dialog));
         connect(dialog,&FramelessDialog::okButtonClicked,dialog,&QDialog::accept);
         connect(dialog,&FramelessDialog::cancelButtonClicked,dialog,&QDialog::reject);
-        dialog->resize(520,220);
+        WindowPlacement::resizeToDesign(dialog, {520, 220});
         dialog->showWithModality(FramelessDialog::Modality::NonModal);
     });
 
     auto* dialogsGroup = new GroupBox("文件、消息与输入对话框", content);
     auto* dialogsLayout = new QGridLayout(dialogsGroup);
-    dialogsLayout->setHorizontalSpacing(10);
-    dialogsLayout->setVerticalSpacing(20);
-    dialogsLayout->setContentsMargins(6, 6, 6, 6);
+    UiScaleManager::instance()->bind(dialogsLayout, [dialogsLayout] {
+        dialogsLayout->setHorizontalSpacing(UiMetrics::dp(dialogsLayout->parentWidget(), 10));
+        dialogsLayout->setVerticalSpacing(UiMetrics::dp(dialogsLayout->parentWidget(), 20));
+    });
+    UiLayout::bindMargins(dialogsLayout, 6);
     dialogsLayout->setColumnStretch(0, 1);
     dialogsLayout->setColumnStretch(1, 1);
 

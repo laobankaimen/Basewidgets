@@ -1,5 +1,6 @@
 #include "DemoCatalog.h"
 #include "DemoWindow.h"
+#include <basewidgets/Core/PopupPlacement.h>
 #include "pages/CompositePage.h"
 #include <basewidgets/Containers/TabWidget.h>
 #include <basewidgets/Core/CustomTitleBar.h>
@@ -96,7 +97,8 @@ void installCatalogSearch(DemoMainWindow& window) {
             if(matches.size()==1){dialog->hide();navigateTo(window,matches.first().target);return;}
             for(const auto& entry:matches){auto* item=new QListWidgetItem(entry.title+" · "+entry.id,list);item->setData(Qt::UserRole,entry.id);}
             status->setText(matches.isEmpty()?QObject::tr("未找到组件"):QObject::tr("选择组件后按 Enter"));
-            dialog->resize(360,280);dialog->move(window.mapToGlobal(QPoint(qMax(0,(window.width()-360)/2),64)));dialog->show();
+            basewidgets::PopupPlacement::attach(dialog, window.titleBar(), {{360, 280}, Qt::AlignHCenter, 8});
+            dialog->show();
             if(list->count())list->setCurrentRow(0);list->setFocus();
         });
     });

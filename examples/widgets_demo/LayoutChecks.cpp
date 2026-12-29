@@ -1,5 +1,6 @@
 // 用真实的 Qt 控件和事件测试布局。每个 DPR 独立启动进程，避免共享字体缓存和缩放偏好。
 #include "DemoPageIds.h"
+#include "../../tests/support/LayoutChecks.h"
 #include "DemoWindow.h"
 #include "pages/CompositePage.h"
 #include <basewidgets/Containers/TabWidget.h>
@@ -50,8 +51,7 @@ private:
         QCOMPARE(window->size(),available);
         for (auto* area : page->findChildren<QScrollArea*>()) {
             if (!area->isVisible()) continue;
-            QCOMPARE(area->horizontalScrollBar()->maximum(),0);
-            QVERIFY(area->viewport()->height()>0);
+            bwtests::checkReflow(area);
         }
         if (section==DemoPage::Dashboard) {
             auto* area=page->findChild<QScrollArea*>("DashboardScroll");
@@ -88,8 +88,7 @@ private:
             for (auto* meter : meters) {
                 QVERIFY(meter && meter->isVisible());
                 qInfo()<<meter->metaObject()->className()<<meter->size()<<"minimum"<<meter->minimumSizeHint();
-                QVERIFY(meter->height()>=meter->minimumSizeHint().height());
-                QVERIFY(meter->width()>=meter->minimumSizeHint().width());
+                bwtests::checkMinimumSize(meter);
             }
         }
     }
@@ -142,6 +141,30 @@ private slots:
         QCOMPARE(tabs->count(),int(DemoPage::Count));
         QCOMPARE(nav->count(),tabs->count());
     }
+    void sidebarPreference()
+    {
+        auto* toggle = window->findChild<QAction*>("WorkspaceSidebarToggle");
+        QVERIFY(toggle && toggle->isChecked());
+        const auto wide = UiMetrics::size(window.data(), 1100, 760);
+        const auto narrow = UiMetrics::size(window.data(), 840, 760);
+        window->resize(wide);
+        QTRY_VERIFY(nav->isVisible());
+        QCOMPARE(nav->width(), UiMetrics::dp(nav, 152));
+        window->resize(narrow);
+        QTRY_VERIFY(!nav->isVisible());
+        window->resize(wide);
+        QTRY_VERIFY(nav->isVisible());
+        toggle->trigger();
+        QVERIFY(!nav->isVisible());
+        window->resize(narrow);
+        QTest::qWait(20);
+        window->resize(available);
+        QTRY_COMPARE(window->size(), available);
+        QVERIFY(!toggle->isChecked() && !nav->isVisible());
+        toggle->trigger();
+        QTRY_VERIFY(nav->isVisible());
+    }
+
     void workspace()
     {
         const bool stressZoom=nativeSize==QSize(3840,2160) && window->devicePixelRatioF()==2.;

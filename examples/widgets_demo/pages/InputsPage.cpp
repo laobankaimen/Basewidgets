@@ -1,5 +1,6 @@
 // 输入控件示例：只演示公开 API，不注入样式表。
 // 主程序先 initialize()；以下控件自动使用已安装的 NativeStyle 和明暗调色板。
+#include <basewidgets/Core/UiLayout.h>
 #include "InputsPage.h"
 #include <basewidgets/Inputs/MultiSelectComboBox.h>
 #include <QFormLayout>
@@ -38,8 +39,9 @@ InputsPage::InputsPage(QWidget* parent) : StyledWidget(parent)
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidgetResizable(true);
     auto* content = new StyledWidget;
-    // 320 是卡片的期望最小逻辑宽度，空间不足时自动换成单列；无需监听 resizeEvent。
-    auto* cards = new ResponsiveGridLayout(content,320,2);
+    // 320 是卡片在 100% 下的期望列宽，空间不足时自动换成单列；无需监听 resizeEvent。
+    auto* cards = new ResponsiveGridLayout(content, {320, 12}, 2);
+    UiLayout::bindMargins(cards, 12);
     auto makeCard = [&](const QString& title) {
         auto* card = new GroupBox(title,content);
         card->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
@@ -121,7 +123,7 @@ InputsPage::InputsPage(QWidget* parent) : StyledWidget(parent)
     connect(slider,&QSlider::valueChanged,value,&QProgressBar::setValue);
     // range(0,0) 启动 Qt 管理的 busy 动画；BusyIndicator 在页面隐藏时自动暂停计时。
     auto* busy = new ProgressBar(progress); busy->setRange(0,0);
-    auto* spinner = new BusyIndicator(progress); spinner->setFixedSize(28,28);
+    auto* spinner = new BusyIndicator(progress); UiLayout::bindFixedSize(spinner, 28, 28);
     progressLayout->addWidget(new Label("跟随数值 / 滑块",progress)); progressLayout->addWidget(value);
     progressLayout->addWidget(new Label("不确定进度",progress)); progressLayout->addWidget(busy);
     progressLayout->addWidget(spinner);

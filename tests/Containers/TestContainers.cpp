@@ -1,4 +1,8 @@
 #include <basewidgets/Containers/ValidationSummary.h>
+#include <basewidgets/Containers/Frame.h>
+#include <basewidgets/Containers/ScrollArea.h>
+#include <basewidgets/Core/UiScaleManager.h>
+#include "../support/LayoutChecks.h"
 #include <basewidgets/Inputs/TextActionButton.h>
 #include <basewidgets/Containers/ResultState.h>
 #include <QStackedWidget>
@@ -23,6 +27,43 @@ private slots:
         tabs.tabBar()->show();
         QCOMPARE(tabs.minimumSizeHint(),visible);
     }
+    void designGridReflowsWithoutForcingSingleColumnWidth()
+    {
+        auto* scale = UiScaleManager::instance();
+        struct Reset { ~Reset() { UiScaleManager::instance()->resetScale(); } } reset;
+        QVERIFY(scale->setScaleFactor(1.));
+        ScrollArea scroll;
+        auto* content = new Frame;
+        auto* grid = new ResponsiveGridLayout(content, {200, 8}, 2);
+        grid->setContentsMargins(0,0,0,0);
+        for (int i = 0; i < 2; ++i) {
+            auto* item = new Frame(content);
+            item->setMinimumSize(80, 60);
+            grid->addWidget(item);
+        }
+        QCOMPARE(grid->sizeHint().width(), 408);
+        QCOMPARE(grid->heightForWidth(408), 60);
+        QVERIFY(scale->setScaleFactor(1.5));
+        QCOMPARE(grid->spacing(), 12);
+        QCOMPARE(grid->sizeHint().width(), 612);
+        QCOMPARE(grid->heightForWidth(611), 132);
+        QCOMPARE(grid->heightForWidth(612), 60);
+        QCOMPARE(grid->minimumSize().width(), 80);
+        scroll.setWidget(content);
+        scroll.resize(190, 210);
+        scroll.show();
+        QTest::qWait(20);
+        bwtests::checkReflow(&scroll);
+        bwtests::checkMinimumSize(grid->itemAt(0)->widget());
+        grid->setDesignMetrics(140, 10);
+        QCOMPARE(grid->sizeHint().width(), 435);
+        grid->setMinimumColumnWidth(140);
+        QCOMPARE(grid->sizeHint().width(), 295);
+        QCOMPARE(grid->minimumSize().width(), 140);
+        QVERIFY(scale->setScaleFactor(1.));
+        QCOMPARE(grid->sizeHint().width(), 290);
+    }
+
     void stretchRowsPreservesNaturalHeight()
     {
         QWidget host;

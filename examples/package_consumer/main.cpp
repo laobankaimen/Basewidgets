@@ -1,4 +1,10 @@
 #include <basewidgets/Core/UiScaleManager.h>
+#include <basewidgets/Core/UiLayout.h>
+#include <basewidgets/Core/PopupPlacement.h>
+#include <basewidgets/Core/ResponsiveBreakpoint.h>
+#include <basewidgets/Core/WindowPlacement.h>
+#include <basewidgets/Containers/ResponsiveGridLayout.h>
+#include <basewidgets/Containers/Frame.h>
 #include <QApplication>
 #include <basewidgets/Inputs/TextActionButton.h>
 #include <basewidgets/Inputs/FormField.h>
@@ -38,6 +44,16 @@ int main(int argc, char* argv[])
         QWidget host;
         scale->resetScale(&host);
         if (!scale->isAutoScaleEnabled(&host) || basewidgets::UiScaleManager::recommendedScale({3840,2160})!=1.5) return 21;
+        {
+            basewidgets::Frame page;
+            auto* grid = new basewidgets::ResponsiveGridLayout(&page, {180, 8}, 2);
+            basewidgets::UiLayout::bindMargins(grid, 6);
+            basewidgets::WindowPlacement::resizeToDesign(&page, {240, 150});
+            basewidgets::ResponsiveBreakpoint threshold(&page, 320);
+            if (!threshold.isCompact() || grid->spacing() != basewidgets::UiMetrics::dp(&page, 8)) return 23;
+            const QRect area(0, 0, 400, 300);
+            if (!area.contains(basewidgets::PopupPlacement::geometry({360,250,30,30}, area, {180,90}))) return 24;
+        }
         auto* manager = basewidgets::StyleManagerAdapter::instance();
         for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark"), QStringLiteral("sg-blue")})
             if (!manager->setCurrentTheme(theme) || !manager->updateTheme()) return 1;

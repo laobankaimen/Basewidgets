@@ -1,5 +1,6 @@
 #include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Core/MultiScreenWorkspace.h>
+#include <basewidgets/Core/WindowPlacement.h>
 #include <QApplication>
 #include <QEvent>
 #include <QLayout>
@@ -10,18 +11,19 @@
 #include <QWindow>
 
 namespace basewidgets {
-namespace {
-QScreen* screenFor(const QWidget* widget)
+QScreen* UiScaleManager::screenFor(const QWidget* widget)
 {
     if (widget) {
         const auto* top=widget->window();
         if (auto* handle=top->windowHandle())
             if (handle->screen()) return handle->screen();
+        if (top->testAttribute(Qt::WA_Moved)) return WindowPlacement::screenFor(top);
         if (top->parentWidget()) return screenFor(top->parentWidget());
     }
     return QGuiApplication::primaryScreen();
 }
 
+namespace {
 QFont scaledFont(QFont font,qreal factor)
 {
     if (factor==1.) return font;
@@ -62,6 +64,7 @@ void UiScaleManager::watch(QScreen* screen)
     // screenRemoved 在窗口迁移前发出，保留身份直到 QScreen 真正销毁。
     connect(screen,&QObject::destroyed,this,[this,screen] { m_keys.remove(screen); });
     connect(screen,&QScreen::geometryChanged,this,&UiScaleManager::scheduleRefresh);
+    connect(screen,&QScreen::availableGeometryChanged,this,&UiScaleManager::scheduleRefresh);
     connect(screen,&QScreen::logicalDotsPerInchChanged,this,&UiScaleManager::scheduleRefresh);
 }
 

@@ -18,6 +18,8 @@ Windows 多配置生成器加 `--config Debug`，执行文件位于 `build/bin/D
 
 ## 文档
 
+接入高分屏适配时，先了解[自动缩放与尺寸绑定](docs/design.md#应用界面缩放)，再按页面需要配置[响应式网格与断点](docs/widgets.md#响应式网格与断点)、[初始窗口尺寸](docs/desktop.md#普通窗口的位置保存与恢复)和[弹出层定位](docs/desktop.md#弹出层定位)。可通过[高分屏布局回归](docs/integration.md#高分屏布局回归)检查 2K 和 4K 下的表现。
+
 | 手册 | 常用入口 |
 |---|---|
 | [构建、接入与示例](docs/integration.md) | [最小应用](docs/integration.md#最小应用) · [安装与链接](docs/integration.md#安装与外部工程引用) · [组件目录](docs/integration.md#组件目录与启动模式) · [页面源码](docs/integration.md#页面入口) · [测试](docs/integration.md#独立库测试) |

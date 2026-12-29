@@ -1,4 +1,5 @@
 // 常用组件组合示例：通过公开信号连接业务，控件本身不执行导入/筛选/删除。
+#include <basewidgets/Core/UiLayout.h>
 #include "CommonWidgetsPage.h"
 #include "../DemoAbout.h"
 #include <basewidgets/Views/NotificationModel.h>
@@ -43,7 +44,7 @@ void addUtilityExamples(ResponsiveGridLayout* cards,QWidget* content)
 {
     auto card=[&](const QString& title) {
         auto* box=new GroupBox(title,content); auto* layout=new QVBoxLayout(box);
-        layout->setContentsMargins(8,6,8,8); layout->setSpacing(8); cards->addWidget(box); return layout;
+        UiLayout::bindMargins(layout, 8, 6, 8, 8); UiLayout::bindSpacing(layout, 8); cards->addWidget(box); return layout;
     };
     auto* loginLayout=card("登录弹框 · 接线示例");
     auto* loginHint=new Label("登录框以浮层复用，品牌、验证码和校验都由本地资源与本地服务提供。示例账号 admin，密码 123456。",content);
@@ -116,7 +117,7 @@ void addUtilityExamples(ResponsiveGridLayout* cards,QWidget* content)
     QObject::connect(copy,&CopyField::copied,copied,[copied](const QString&) { copied->setText("录音编号已复制到剪贴板。"); });
 
     auto* states=card("状态徽标");
-    auto* host=new QWidget(content); auto* grid=new ResponsiveGridLayout(host,110,2); grid->setContentsMargins(0,0,0,0); grid->setSpacing(6);
+    auto* host=new QWidget(content); auto* grid=new ResponsiveGridLayout(host, {110, 6}, 2); grid->setContentsMargins(0,0,0,0);
     const QStringList labels{"采集在线","已核验","等待连接","校验失败"};
     const QList<FeedbackTone> tones{FeedbackTone::Info,FeedbackTone::Success,FeedbackTone::Warning,FeedbackTone::Danger};
     for(int i=0;i<labels.size();++i) { auto* badge=new StatusBadge(labels[i],host); badge->setTone(tones[i]); grid->addWidget(badge); }
@@ -167,7 +168,7 @@ void addUtilityExamples(ResponsiveGridLayout* cards,QWidget* content)
 }
 void addMessageAndAboutExamples(ResponsiveGridLayout* cards,QWidget* content)
 {
-    auto* messages=new GroupBox("消息铃铛与面板",content); auto* layout=new QVBoxLayout(messages); layout->setContentsMargins(8,6,8,8); layout->setSpacing(8);
+    auto* messages=new GroupBox("消息铃铛与面板",content); auto* layout=new QVBoxLayout(messages); UiLayout::bindMargins(layout, 8, 6, 8, 8); UiLayout::bindSpacing(layout, 8);
     auto* model=new NotificationModel(content); model->setObjectName("CommonDemoNotifications"); model->setMaximumCount(200);
     // 稳定 ID 避免重复推送造成重复条目；时间为明确的模拟快照，不接入真实服务。
     model->addMessage({"import-001","录音导入完成","已导入 12 个录音文件，可到数据目录查看。",QDateTime::fromString("2026-10-28T09:30:00+08:00",Qt::ISODate),FeedbackTone::Success,false,"查看录音"});
@@ -186,7 +187,7 @@ void addMessageAndAboutExamples(ResponsiveGridLayout* cards,QWidget* content)
     auto* hint=new Label("打开铃铛查看详情；标题栏与此处共享未读状态。",messages); hint->setWordWrap(true); layout->addWidget(hint); layout->addStretch();
     QObject::connect(popup->panel(),&NotificationPanel::actionRequested,popup,[popup,hint](const QString& id) { hint->setText("业务动作："+id+"（此处接入页面跳转）"); popup->hide(); }); cards->addWidget(messages);
 
-    auto* about=new GroupBox("可配置关于页面",content); auto* form=new QVBoxLayout(about); form->setContentsMargins(8,6,8,8); form->setSpacing(8);
+    auto* about=new GroupBox("可配置关于页面",content); auto* form=new QVBoxLayout(about); UiLayout::bindMargins(form, 8, 6, 8, 8); UiLayout::bindSpacing(form, 8);
     auto* name=new LineEdit("水声数据管理中心",about); name->setObjectName("CommonDemoProductName"); name->setAccessibleName("产品名称"); form->addWidget(name);
     auto* version=new LineEdit("2.0.0-demo",about); version->setObjectName("CommonDemoProductVersion"); version->setAccessibleName("产品版本"); form->addWidget(version);
     auto* preview=new PushButton("预览关于窗口",about); preview->setObjectName("CommonDemoAboutPreview"); form->addWidget(preview);
@@ -205,11 +206,11 @@ CommonWidgetsPage::CommonWidgetsPage(QWidget* parent) : StyledWidget(parent)
 {
     auto* scroll=new ScrollArea(this); scroll->setWidgetResizable(true); scroll->setFrameShape(QFrame::NoFrame);
     scroll->setObjectName("CommonDemoScroll");
-    auto* content=new StyledWidget; auto* layout=new QVBoxLayout(content); layout->setContentsMargins(10,10,10,10); layout->setSpacing(8);
-    auto* cards=new ResponsiveGridLayout(nullptr,300,3); cards->setContentsMargins(0,0,0,0); cards->setSpacing(8); layout->addLayout(cards);
+    auto* content=new StyledWidget; auto* layout=new QVBoxLayout(content); UiLayout::bindMargins(layout, 10); UiLayout::bindSpacing(layout, 8);
+    auto* cards=new ResponsiveGridLayout(nullptr, {300, 8}, 3); cards->setContentsMargins(0,0,0,0); layout->addLayout(cards);
     addUtilityExamples(cards,content);
     auto* feedback=new GroupBox("消息与反馈",content); auto* feedbackLayout=new QVBoxLayout(feedback);
-    feedbackLayout->setContentsMargins(8,6,8,8); feedbackLayout->setSpacing(8);
+    UiLayout::bindMargins(feedbackLayout, 8, 6, 8, 8); UiLayout::bindSpacing(feedbackLayout, 8);
 
     auto* banner=new MessageBanner(content); banner->setObjectName("CommonDemoBanner");
     banner->setTone(FeedbackTone::Info); banner->setTitle("数据目录已连接");
@@ -219,14 +220,14 @@ CommonWidgetsPage::CommonWidgetsPage(QWidget* parent) : StyledWidget(parent)
         banner->setMessage("分段切换使用 currentChanged；筛选标签使用 toggled 和 removeRequested。所有状态由业务层控制。");
     });
 
-    auto* filters=new GroupBox("视图与筛选",content); auto* left=new QVBoxLayout(filters); left->setContentsMargins(8,6,8,8); left->setSpacing(8);
+    auto* filters=new GroupBox("视图与筛选",content); auto* left=new QVBoxLayout(filters); UiLayout::bindMargins(left, 8, 6, 8, 8); UiLayout::bindSpacing(left, 8);
     auto* segments=new SegmentedControl(filters); segments->setObjectName("CommonDemoSegments"); segments->setAccessibleName("录音视图");
     segments->addTab("全部录音"); segments->setTabData(0,"all");
     segments->addTab("待核验"); segments->setTabData(1,"pending");
     segments->addTab("已归档"); segments->setTabData(2,"archived");
     left->addWidget(segments);
     auto* hint=new Label("Space 切换条件，× / Delete 移除。",filters); hint->setWordWrap(true); left->addWidget(hint);
-    auto* chipHost=new QWidget(filters); auto* chipLayout=new ResponsiveGridLayout(chipHost,120,3); chipLayout->setContentsMargins(0,0,0,0); chipLayout->setSpacing(6);
+    auto* chipHost=new QWidget(filters); auto* chipLayout=new ResponsiveGridLayout(chipHost, {120, 6}, 3); chipLayout->setContentsMargins(0,0,0,0);
     QList<FilterChip*> chips;
     for(const QString& text:{QString("东海站点"),QString("WAV 格式"),QString("已核验")}) {
         auto* chip=new FilterChip(text,chipHost); chip->setRemovable(true); chip->setChecked(true); chip->setToolTip(text);
@@ -239,7 +240,7 @@ CommonWidgetsPage::CommonWidgetsPage(QWidget* parent) : StyledWidget(parent)
             palette.setColor(QPalette::Disabled,QPalette::WindowText,tokens->textDisabled()); label->setPalette(palette);
         }
     };
-    refreshSupportingText(); connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,this,refreshSupportingText);
+    ThemeTokens::instance()->bind(hint, refreshSupportingText);
     chips.last()->setTone(FeedbackTone::Success); left->addWidget(chipHost);
     auto* summary=new Label(filters); summary->setObjectName("CommonDemoSummary"); summary->setWordWrap(true); left->addWidget(summary); left->addStretch();
     auto updateSummary=[segments,chips,summary] {
@@ -260,7 +261,7 @@ CommonWidgetsPage::CommonWidgetsPage(QWidget* parent) : StyledWidget(parent)
     });
     updateSummary(); cards->addWidget(filters); cards->addWidget(feedback);
 
-    auto* emptyCard=new GroupBox("空状态与下一步",content); auto* right=new QVBoxLayout(emptyCard); right->setContentsMargins(4,4,4,4);
+    auto* emptyCard=new GroupBox("空状态与下一步",content); auto* right=new QVBoxLayout(emptyCard); UiLayout::bindMargins(right, 4);
     auto* empty=new EmptyState(emptyCard); empty->setObjectName("CommonDemoEmptyState");
     empty->setTitle("没有符合条件的录音"); empty->setDescription("清除筛选，或选择其他目录。");
     empty->setActionText("清除筛选"); empty->setSecondaryActionText("选择数据目录"); right->addWidget(empty);

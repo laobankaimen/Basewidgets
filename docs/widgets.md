@@ -5,7 +5,7 @@
 | 章节 | 快速定位 |
 |---|---|
 | [控件与布局](#控件与布局) | [按钮](#按钮与选择状态) · [文字按钮](#文字操作按钮) · [日期](#日期范围与输入) · [表单字段](#表单字段-formfield) · [搜索下拉](#可搜索下拉-searchablecombobox) · [范围滑块](#双端范围滑块-rangeslider) · [多选](#多选下拉框) |
-| 界面布局 | [输入与分组](#输入与分组留白) · [视图与响应式网格](#视图与布局) · [大字体与混排](#大字体与混排文字) · [标准对话框](#标准对话框入口) · [自建弹窗](#自建弹窗) |
+| 界面布局 | [输入与分组](#输入与分组留白) · [视图](#视图与布局) · [响应式网格与断点](#响应式网格与断点) · [大字体与混排](#大字体与混排文字) · [标准对话框](#标准对话框入口) · [自建弹窗](#自建弹窗) |
 | [交互与反馈](#交互与反馈) | [状态徽标](#状态徽标-statusbadge) · [延迟搜索](#延迟搜索-searchedit) · [复制](#一键复制-copyfield) · [折叠分组](#折叠分组-collapsiblesection) · [分段切换](#分段切换) · [筛选标签](#筛选标签) |
 | 消息与校验 | [行内消息](#行内消息) · [浮层提示](#浮层提示-toast) · [空状态](#空状态) · [结果状态](#结果状态) · [多字段错误摘要](#多字段错误摘要) · [消息中心](desktop.md#消息中心与关于页) |
 | 登录与状态 | [嵌入式登录](#登录与状态栏) · [登录弹框](#登录弹框-logindialog) · [状态栏](#状态栏-statusbar) |
@@ -142,11 +142,38 @@ NativeStyle 为有边框且未设置文字边距的单行输入框增加水平�
 
 - TableView/ListView/TreeView 保留 Qt model/view 接口；需要表格筛选、分页和勾选时使用 [AdvancedTable](data.md#高级表格)。树形聚合使用 TreeTable。
 - NavigationList 的 `buttonActivated(id, title, row)` 在单击或 Enter/Space 激活可用项时发送一次。方向键移动当前项以及 `setCurrentButton` 只定位，程序调整不发送激活信号。业务 ID 与行号分别使用，重复显式 ID/空标题被忽略。
-- ResponsiveGridLayout 根据逻辑宽度减少列数，支持 height-for-width、隐藏项和 RTL。推荐宽度按可见项计算，只计一次外边距。最小高度取可见项最小高度的最大值并加上下边距，给定宽度的实际排布高度由 `heightForWidth()` 返回，避免宽屏滚动区保留单列高度。极窄窗口可外包 ScrollArea，避免业务最小尺寸强撑主窗口。
-- `ResponsiveGridLayout::setStretchRows(true)` 将多出的高度平均分配给可见行。默认关闭，`stretchRows()` 可查询。开启后 `heightForWidth()` 仍返回自然高度。外层 QVBoxLayout 可用 `addWidget(panel, 3)` 和 `addWidget(other, 2)` 分配空间。嵌套网格需分别开启拉伸。`setMinimumColumnWidth(int)` 调整换列阈值，最小为 1 个逻辑像素，可配合[应用界面缩放](design.md#应用界面缩放)更新。
 - ElidedLabel 在绘制时省略长文本，text() 保留全文；tooltip 由调用方配置。
 - TabWidget 的标签和页面内容框默认都不画鼠标 hover 强调。`setHoverEffectEnabled(true)` 只启用标签；`setContentHoverEffectEnabled(true)` 单独启用页面外框。选中和键盘焦点保持，内容里的输入框仍有正常反馈。
 - GroupBox、Frame 等容器边框默认静态；需要鼠标强调时显式设置 `bwFrameHoverEnabled=true`，不把容器视为输入控件。
+
+### 响应式网格与断点
+
+`ResponsiveGridLayout` 依据容器可用宽度和可见子项的最小宽度自动换列，支持隐藏项、从右向左布局和 `heightForWidth()`。需要跟随[应用缩放](design.md#应用界面缩放)时，用设计尺寸构造网格。
+
+```cpp
+#include <basewidgets/Containers/ResponsiveGridLayout.h>
+#include <basewidgets/Core/UiLayout.h>
+#include <basewidgets/Core/ResponsiveBreakpoint.h>
+using namespace basewidgets;
+
+// content 是尚未安装布局的内容容器，最多三列。
+auto* grid = new ResponsiveGridLayout(content, {300, 8}, 3);
+UiLayout::bindMargins(grid, 12);
+grid->setStretchRows(true);
+grid->addWidget(firstPanel);
+grid->addWidget(secondPanel);
+
+// 观察外层容器的内容区。首次主动应用状态，后续只在切换时收到通知。
+auto* breakpoint = new ResponsiveBreakpoint(page, 900, 16);
+auto adapt = [details](bool compact) { details->setVisible(!compact); };
+adapt(breakpoint->isCompact());
+QObject::connect(breakpoint, &ResponsiveBreakpoint::compactChanged, details, adapt);
+```
+
+- `{300, 8}` 表示设计列宽和间距。扣除外边距后，若子项没有更大的最小宽度，两列在 100% 时需要 608，150% 时需要 912 个逻辑像素。单列允许缩至子项实际最小宽度。仍放不下时可外包 `ScrollArea`。
+- `setDesignMetrics(width, spacing)` 可更新设计值。原有整数构造方式 `ResponsiveGridLayout(content, 300, 3)` 继续使用逻辑像素，300 同时是最小列宽。`setMinimumColumnWidth(300)` 切回逻辑列宽，已有的间距绑定保持独立。若还要固定间距，先 `UiLayout::unbind(grid)` 再 `setSpacing()`，注意该操作同时解除边距绑定。
+- `setStretchRows(true)` 将额外高度均分给可见行，默认关闭。`stretchRows()` 查询当前状态。`heightForWidth()` 保留自然排布高度，外层可通过 `addWidget(panel, 3)`、`addWidget(other, 2)` 分配空间。嵌套网格分别选择哪些行可以拉伸。
+- `ResponsiveBreakpoint` 由容器持有。上例在内容区小于设计宽度 900 时进入紧凑状态，达到 916 时退出，两者之间保留原状态以减少反复切换。第三个参数默认 0。容器显示、调整大小、改变内容边距或应用缩放时重新判断。折叠什么内容、怎样保留用户选择由页面决定。
 
 ### 大字体与混排文字
 

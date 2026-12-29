@@ -1,5 +1,5 @@
 #include "DataManagementPage.h"
-#include "DemoMetrics.h"
+#include <basewidgets/Core/UiLayout.h>
 #include <basewidgets/Gauges/StorageCapacityMeter.h>
 #include <basewidgets/Gauges/DataManagementDashboards.h>
 #include <basewidgets/Gauges/TransferRateMeter.h>
@@ -18,7 +18,7 @@
 using namespace basewidgets;
 DataManagementPage::DataManagementPage(QWidget* parent) : StyledWidget(parent)
 {
-    auto* outer=new QVBoxLayout(this); outer->setContentsMargins(10,10,10,10);
+    auto* outer=new QVBoxLayout(this); UiLayout::bindMargins(outer, 10);
     auto* heading=new Label("模拟数据管理监控 · 容量使用 IEC 字节单位，网速 Mbps 与 MiB/s 明确区分",this); heading->setWordWrap(true); outer->addWidget(heading);
     auto* row=new QHBoxLayout; m_run=new CheckBox("继续模拟",this); m_run->setObjectName("DataManagementRun"); row->addWidget(m_run);
     auto* resetCounter=new PushButton("模拟计数器重置",this); row->addWidget(resetCounter);
@@ -29,14 +29,14 @@ DataManagementPage::DataManagementPage(QWidget* parent) : StyledWidget(parent)
     auto* output=new Label("色块可点击以筛选目录；速率曲线可右键扩展、框选和双击恢复。",this); output->setWordWrap(true); outer->addWidget(output);
     auto* scroll=new ScrollArea(this); scroll->setFrameShape(QFrame::NoFrame); outer->addWidget(scroll,1);
     auto* content=new StyledWidget; auto* layout=new QVBoxLayout(content); layout->setContentsMargins(0,0,0,0);
-    auto* panels=new QWidget; auto* grid=new ResponsiveGridLayout(panels,280,2); grid->setContentsMargins(0,0,0,0);
+    auto* panels=new QWidget; auto* grid=new ResponsiveGridLayout(panels, {280, 12}, 2); grid->setContentsMargins(0,0,0,0);
     m_capacity=new StorageCapacityMeter; m_capacity->setObjectName("DataManagementCapacity");
     const quint64 gib=quint64(1024)*1024*1024;
     m_capacity->setCapacity(1024*gib,{{"原始录音",520*gib,{}},{"处理结果",120*gib,{}},{"索引/缓存",96*gib,{}}}); grid->addWidget(m_capacity);
     m_rate=new TransferRateMeter; m_rate->setObjectName("DataManagementRate"); m_rate->setLinkCapacity(1e9); grid->addWidget(m_rate); layout->addWidget(panels);
     // 队列统计互不相加；同一文件在导入、索引和归档阶段可以对应不同业务任务。
     auto* businessPanels=new QWidget;
-    auto* businessGrid=new ResponsiveGridLayout(businessPanels,280,2); businessGrid->setContentsMargins(0,0,0,0);
+    auto* businessGrid=new ResponsiveGridLayout(businessPanels, {280, 12}, 2); businessGrid->setContentsMargins(0,0,0,0);
     m_tasks=new TaskQueueDashboard; m_tasks->setObjectName("DataManagementTasks");
     m_quality=new DataQualityDashboard; m_quality->setObjectName("DataManagementQuality");
     businessGrid->addWidget(m_tasks); businessGrid->addWidget(m_quality); layout->addWidget(businessPanels);
@@ -57,7 +57,7 @@ DataManagementPage::DataManagementPage(QWidget* parent) : StyledWidget(parent)
         connect(action,&QAction::triggered,output,[output,category] { output->setText(QString("核验结果类别 %1：此处连接业务记录列表。").arg(int(category))); });
     });
     auto makePlot=[&](const QString& title,const QString& name,const QString& unit) {
-        auto* plot=new RateHistoryPlot; plot->setObjectName(name); plot->setPlotTitle(title); plot->configure(120,60,unit,5); widgets_demo::bindMinimumHeight(plot,280); layout->addWidget(plot); return plot;
+        auto* plot=new RateHistoryPlot; plot->setObjectName(name); plot->setPlotTitle(title); plot->configure(120,60,unit,5); UiLayout::bindMinimumHeight(plot,280); layout->addWidget(plot); return plot;
     };
     m_network=makePlot("网络吞吐历程（区间平均）","DataManagementNetwork","吞吐 (MiB/s)"); m_network->addSeries("接收"); m_network->addSeries("发送");
     m_disk=makePlot("存储 I/O 历程","DataManagementDisk","I/O (MiB/s)"); m_disk->addSeries("写入"); m_disk->addSeries("读取");

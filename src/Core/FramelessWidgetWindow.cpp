@@ -50,7 +50,7 @@ FramelessWidgetWindow::FramelessWidgetWindow(QWidget* parent)
     setResizableEdgesEnabled(m_bResizeable);
 
     // Persistence belongs to the application, which can choose a unique settings key.
-    resize(1100, 760);
+    WindowPlacement::resizeToDesign(this, QSize(1100, 760));
     WindowPlacement::watch(this);
 }
 

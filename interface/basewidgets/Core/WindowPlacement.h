@@ -27,6 +27,9 @@ public:
     static int bestScreen(const QRect& rectangle,const QVector<QRect>& available,int fallback=-1);
     /** 缩小并限制矩形到一个屏幕的可用区域；无有效屏时返回原矩形。 */
     static QRect fitToScreens(const QRect& rectangle,const QVector<QRect>& available,int fallback=-1);
+    /** 一次性将 100% 初始尺寸换算至目标屏可用区域。已恢复窗口无需再调用。
+     * 保留窗口最小/最大约束，不跟踪用户后续调整。无效尺寸或非普通窗口忽略。 */
+    static void resizeToDesign(QWidget* window, const QSize& designSize);
     /** 立即恢复普通窗口可见性；最小尺寸大于屏幕时保留其最小尺寸并保证标题栏可达。 */
     static void ensureVisible(QWidget* window);
     static MoveResult moveToScreen(QWidget* window,QScreen* screen);

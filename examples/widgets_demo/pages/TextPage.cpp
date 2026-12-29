@@ -1,7 +1,7 @@
 // 文本与容器示例：QTextEdit 保留富文本能力，QPlainTextEdit 用于纯文本。
 // 卡片采用 ResponsiveGridLayout，长单行文字采用 ElidedLabel；二者均不需要 QSS。
 #include "TextPage.h"
-#include "DemoMetrics.h"
+#include <basewidgets/Core/UiLayout.h>
 #include <QVBoxLayout>
 #include <basewidgets/Containers/Frame.h>
 #include <basewidgets/Containers/GroupBox.h>
@@ -17,14 +17,9 @@ TextPage::TextPage(QWidget* parent) : StyledWidget(parent)
     auto* scroll = new ScrollArea(this); scroll->setFrameShape(QFrame::NoFrame);
     auto* content = new StyledWidget;
     auto* bodyLayout = new QVBoxLayout(content);
-    auto* editors = new ResponsiveGridLayout(nullptr,300,2);
-    auto* examples = new ResponsiveGridLayout(nullptr,300,2);
-    for (auto* grid : {editors,examples}) {
-        grid->setContentsMargins(0,0,0,0);
-        UiScaleManager::instance()->bind(grid,[grid,content] {
-            grid->setMinimumColumnWidth(UiMetrics::dp(content,300));
-        });
-    }
+    auto* editors = new ResponsiveGridLayout(nullptr, {300, 12}, 2);
+    auto* examples = new ResponsiveGridLayout(nullptr, {300, 12}, 2);
+    for (auto* grid : {editors,examples}) grid->setContentsMargins(0,0,0,0);
     editors->setStretchRows(true);
     bodyLayout->addLayout(editors,1);
     bodyLayout->addLayout(examples);
@@ -33,10 +28,10 @@ TextPage::TextPage(QWidget* parent) : StyledWidget(parent)
     };
     auto* richLayout = makeCard(editors,"富文本编辑");
     auto* rich = new TextEdit; rich->setHtml("<b>富文本编辑器</b><p>保留选择、复制、输入法和文档排版。</p>");
-    widgets_demo::bindMinimumHeight(rich,200); richLayout->addWidget(rich);
+    UiLayout::bindMinimumHeight(rich,200); richLayout->addWidget(rich);
     auto* plainLayout = makeCard(editors,"纯文本编辑");
     auto* plain = new PlainTextEdit; plain->setPlainText("纯文本编辑器\n适合日志和代码编辑");
-    widgets_demo::bindMinimumHeight(plain,200); plainLayout->addWidget(plain);
+    UiLayout::bindMinimumHeight(plain,200); plainLayout->addWidget(plain);
     auto* frameLayout = makeCard(examples,"Frame 容器");
     auto* frame = new Frame; auto* body = new QVBoxLayout(frame);
     body->addWidget(new Label("容器边框由 NativeStyle 绘制"));

@@ -17,6 +17,10 @@ struct StyleMetrics {
     }
     constexpr int gap() const { return 8 + adjustment(); }
     constexpr int inset() const { return 12 + adjustment(); }
+    /** 显式行高同时尊重设计下限和当前字体，字体高度已经是逻辑像素。 */
+    static int rowHeight(const QWidget* widget, const QFontMetrics& font, int minimum, int padding) {
+        return qMax(UiMetrics::dp(widget, minimum), font.height() + UiMetrics::dp(widget, padding));
+    }
     int controlHeight(const QFontMetrics& font,const QWidget* widget=nullptr) const {
         return font.height() + UiMetrics::dp(widget,12 + 2 * adjustment());
     }

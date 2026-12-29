@@ -1,6 +1,10 @@
 #include <QSettings>
 #include <basewidgets/Core/MultiScreenWorkspace.h>
 #include <basewidgets/Core/UiScaleManager.h>
+#include <basewidgets/Core/UiLayout.h>
+#include <basewidgets/Core/ResponsiveBreakpoint.h>
+#include <basewidgets/Core/PopupPlacement.h>
+#include <basewidgets/Containers/Frame.h>
 #include "../support/TestSupport.h"
 
 class CoreTests : public QObject {
@@ -28,6 +32,7 @@ private slots:
         QCOMPARE(UiScaleManager::recommendedScale({5120,1440}),1.);
         QCOMPARE(UiScaleManager::recommendedScale({7680,4320}),2.);
         auto* manager=UiScaleManager::instance();
+        QCOMPARE(manager->scaleFactorForScreen(nullptr), 1.);
         QWidget window;
         const QString file=output.filePath("zoom.ini");
         const QString path="UiScale/screens/"+MultiScreenWorkspace::screenKey(qApp->primaryScreen());
@@ -40,6 +45,7 @@ private slots:
             manager->setAutoScaleEnabled(false,&window);
             QVERIFY(!manager->isAutoScaleEnabled(&window));
             QVERIFY(manager->setScaleFactor(1.25,&window));
+            QCOMPARE(manager->scaleFactorForScreen(UiScaleManager::screenFor(&window)), 1.25);
             QCOMPARE(UiMetrics::dp(&window,16),20);
         }
         manager->setSettings(nullptr);
@@ -79,6 +85,146 @@ private slots:
         QVERIFY(scale->isAutoScaleEnabled());
         QCOMPARE(qApp->font(),startup);
     }
+    void layoutBindingsFollowDesignValues()
+    {
+        auto* scale = UiScaleManager::instance();
+        struct Reset { ~Reset() { UiScaleManager::instance()->resetScale(); } } reset;
+        QVERIFY(scale->setScaleFactor(1.0));
+        Frame host;
+        auto* layout = new QVBoxLayout(&host);
+        auto* child = new Frame(&host);
+        layout->addWidget(child);
+        child->setMaximumWidth(750);
+        UiLayout::bindWidthRange(child, 40, 100);
+        UiLayout::bindMinimumHeight(child, 70);
+        UiLayout::bindMinimumHeight(child, 81);
+        UiLayout::bindSpacing(layout, 10);
+        UiLayout::bindSpacing(layout, 9);
+        UiLayout::bindMargins(layout, 3, 5, 7, 9);
+        for (qreal factor : {1.25, 2., 1.5, 1.}) {
+            QVERIFY(scale->setScaleFactor(factor, &host));
+            QCOMPARE(child->minimumSize(), QSize(qRound(40*factor), qRound(81*factor)));
+            QCOMPARE(child->maximumWidth(), qRound(100*factor));
+            QCOMPARE(layout->spacing(), qRound(9*factor));
+            QCOMPARE(layout->contentsMargins(), UiMetrics::margins(&host, {3,5,7,9}));
+            QCOMPARE(StyleMetrics::rowHeight(child, child->fontMetrics(), 0, 8),
+                     child->fontMetrics().height() + qRound(8*factor));
+        }
+        UiLayout::bindFixedSize(child, 100, 50);
+        QVERIFY(scale->setScaleFactor(1.5));
+        QCOMPARE(child->minimumSize(), QSize(150,75));
+        QCOMPARE(child->maximumSize(), child->minimumSize());
+        UiLayout::bindMinimumSize(child, 45, 80);
+        QCOMPARE(child->maximumWidth(), 750);
+        QCOMPARE(child->maximumHeight(), QWIDGETSIZE_MAX);
+        UiLayout::bindWidthRange(child, 200, 30);
+        QCOMPARE(child->minimumSize(), QSize(68,120));
+        UiLayout::unbind(child);
+        UiLayout::unbind(layout);
+        QVERIFY(scale->setScaleFactor(1.0));
+        QCOMPARE(child->minimumSize(), QSize(68,120));
+        QCOMPARE(layout->spacing(), 14);
+        UiLayout::bindHeightRange(child, 30, 90);
+        delete child;
+        QVERIFY(scale->setScaleFactor(1.25));
+    }
+
+    void breakpointUsesContentWidthAndZoom()
+    {
+        auto* scale = UiScaleManager::instance();
+        struct Reset { ~Reset() { UiScaleManager::instance()->resetScale(); } } reset;
+        QVERIFY(scale->setScaleFactor(1.0));
+        Frame host;
+        host.setFrameShape(QFrame::NoFrame);
+        host.resize(300, 180);
+        host.show();
+        ResponsiveBreakpoint threshold(&host, 300, 10);
+        QVERIFY(!threshold.isCompact());
+        QSignalSpy changes(&threshold, &ResponsiveBreakpoint::compactChanged);
+        host.setContentsMargins(1,0,1,0);
+        QVERIFY(threshold.isCompact());
+        host.resize(311, 180);
+        QVERIFY(threshold.isCompact());
+        host.resize(312, 180);
+        QVERIFY(!threshold.isCompact());
+        QVERIFY(scale->setScaleFactor(1.5));
+        QVERIFY(threshold.isCompact());
+        QVERIFY(scale->setScaleFactor(1.0));
+        QVERIFY(!threshold.isCompact());
+        QCOMPARE(changes.count(), 4);
+    }
+
+    void designWindowSizeIsAppliedOnce()
+    {
+        auto* scale = UiScaleManager::instance();
+        struct Reset { ~Reset() { UiScaleManager::instance()->resetScale(); } } reset;
+        QVERIFY(scale->setScaleFactor(1.5));
+        FramelessWidgetWindow window;
+        const auto available = UiScaleManager::screenFor(&window)->availableGeometry().size();
+        QCOMPARE(window.size(), QSize(1650,1140).boundedTo(available));
+        WindowPlacement::resizeToDesign(&window, {360, 240});
+        QCOMPARE(window.size(), QSize(540,360).boundedTo(available));
+        const auto saved = window.size();
+        QVERIFY(scale->setScaleFactor(1.));
+        WindowPlacement::resizeToDesign(&window, {});
+        QCOMPARE(window.size(), saved);
+        WindowPlacement::resizeToDesign(&window, {12000,12000});
+        QCOMPARE(window.size(), available);
+    }
+
+    void popupGeometryAndTracking()
+    {
+        const QRect screen(-1000, -50, 1000, 600);
+        QCOMPARE(PopupPlacement::geometry({-250,500,40,30}, screen, {240,170}, Qt::AlignRight, 4),
+                 QRect(-450,326,240,170));
+        QCOMPARE(PopupPlacement::geometry({-60,5,20,20}, screen, {200,90}, Qt::AlignLeft, 5),
+                 QRect(-200,30,200,90));
+        const auto side = PopupPlacement::geometry({-810,220,40,50}, screen, {400,520},
+                                                   Qt::AlignRight, 6, {300,360});
+        QVERIFY(screen.contains(side));
+        QCOMPARE(side.left(), -764);
+        QCOMPARE(PopupPlacement::geometry({-200,400,40,30}, screen, {2000,2000}), screen);
+        QVERIFY(PopupPlacement::geometry({}, screen, {20,20}).isEmpty());
+
+        auto* scale = UiScaleManager::instance();
+        struct Reset { ~Reset() { UiScaleManager::instance()->resetScale(); } } reset;
+        QVERIFY(scale->setScaleFactor(1.0));
+        Frame host;
+        host.resize(330, 100);
+        NotificationBell first(&host), second(&host);
+        second.move(90, 0);
+        Frame popup(&host);
+        popup.setWindowFlags(Qt::Popup | Qt::FramelessWindowHint);
+        host.show();
+        PopupPlacement::attach(&popup, &first, {{120,80}});
+        popup.show();
+        QCOMPARE(popup.size(), QSize(120,80));
+        PopupPlacement::attach(&popup, &second, {{160,90}});
+        first.hide();
+        QVERIFY(popup.isVisible());
+        QVERIFY(scale->setScaleFactor(1.5));
+        QCOMPARE(popup.size(), QSize(240,135));
+        second.hide();
+        QVERIFY(!popup.isVisible());
+        QVERIFY(scale->setScaleFactor(1.0));
+        QCOMPARE(popup.size(), QSize(240,135));
+    }
+
+    void themeCallbackLifetime()
+    {
+        auto* tokens = ThemeTokens::instance();
+        int calls = 0;
+        {
+            Frame context;
+            tokens->bind(&context, [&calls] { ++calls; });
+            QCOMPARE(calls, 1);
+            tokens->reload(StyleManagerAdapter::instance());
+            QCOMPARE(calls, 2);
+        }
+        tokens->reload(StyleManagerAdapter::instance());
+        QCOMPARE(calls, 2);
+    }
+
     void themesWithoutStylesheets()
     {
         auto* mgr = StyleManagerAdapter::instance();

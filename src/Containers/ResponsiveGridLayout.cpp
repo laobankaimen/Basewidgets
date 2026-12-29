@@ -1,4 +1,6 @@
 #include <basewidgets/Containers/ResponsiveGridLayout.h>
+#include <basewidgets/Core/UiLayout.h>
+#include <basewidgets/Core/UiScaleManager.h>
 #include <QWidget>
 
 namespace basewidgets {
@@ -7,6 +9,24 @@ ResponsiveGridLayout::ResponsiveGridLayout(QWidget* parent, int minimumColumnWid
 {
     setContentsMargins(12,12,12,12);
     setSpacing(12);
+}
+ResponsiveGridLayout::ResponsiveGridLayout(QWidget* parent, DesignMetrics design, int maximumColumns)
+    : ResponsiveGridLayout(parent, design.minimumColumnWidth, maximumColumns)
+{
+    setDesignMetrics(design.minimumColumnWidth, design.spacing);
+}
+void ResponsiveGridLayout::setDesignMetrics(int minimumColumnWidth, int spacing)
+{
+    if (minimumColumnWidth < 1 || minimumColumnWidth > QWIDGETSIZE_MAX ||
+        spacing < 0 || spacing > QWIDGETSIZE_MAX) return;
+    m_designWidth = true;
+    m_columnWidth = minimumColumnWidth;
+    UiLayout::bindSpacing(this, spacing);
+    invalidate();
+}
+int ResponsiveGridLayout::columnWidth() const
+{
+    return m_designWidth ? UiMetrics::dp(parentWidget(), m_columnWidth) : m_columnWidth;
 }
 ResponsiveGridLayout::~ResponsiveGridLayout()
 {
@@ -21,7 +41,8 @@ void ResponsiveGridLayout::setStretchRows(bool enabled)
 void ResponsiveGridLayout::setMinimumColumnWidth(int width)
 {
     width = qMax(1, width);
-    if (m_columnWidth == width) return;
+    if (!m_designWidth && m_columnWidth == width) return;
+    m_designWidth = false;
     m_columnWidth = width;
     invalidate();
 }
@@ -36,7 +57,7 @@ QLayoutItem* ResponsiveGridLayout::takeAt(int index)
 QSize ResponsiveGridLayout::minimumSize() const
 {
     const QMargins m = contentsMargins();
-    int width = m_columnWidth;
+    int width = m_designWidth ? 0 : m_columnWidth;
     int height = 0;
     int visible = 0;
     for (auto* item : m_items) {
@@ -57,7 +78,7 @@ QSize ResponsiveGridLayout::sizeHint() const
     for (auto* item : m_items) if (!item->isEmpty()) ++visible;
     const int columns = qMin(m_maxColumns, visible);
     const int margins = m.left() + m.right();
-    const int width = margins + (minimumSize().width() - margins) * columns
+    const int width = margins + qMax(columnWidth(), minimumSize().width() - margins) * columns
                       + qMax(0, spacing()) * qMax(0, columns - 1);
     return QSize(width, heightForWidth(width));
 }
@@ -73,7 +94,7 @@ int ResponsiveGridLayout::arrange(const QRect& rect, bool apply) const
     const int gap = qMax(0, spacing());
     const int available = qMax(0, rect.width()-m.left()-m.right());
     QList<QLayoutItem*> visible;
-    int required = m_columnWidth;
+    int required = columnWidth();
     for (auto* item : m_items) {
         if (item->isEmpty()) continue;
         visible.append(item);

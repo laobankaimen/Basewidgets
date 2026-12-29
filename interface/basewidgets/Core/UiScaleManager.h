@@ -2,6 +2,7 @@
 #include <basewidgets/QtAdvancedUIExport.h>
 #include <QFont>
 #include <QHash>
+#include <QMargins>
 #include <QObject>
 #include <QPointer>
 #include <QSize>
@@ -18,9 +19,13 @@ class ACSS_UI_EXPORT UiScaleManager final : public QObject
     Q_OBJECT
 public:
     static UiScaleManager* instance();
+    /** 缩放与初始窗口尺寸共用的目标屏幕。 */
+    static QScreen* screenFor(const QWidget* widget);
     static qreal recommendedScale(const QSize& logicalScreenSize);
     qreal scaleFactor() const { return m_factor; }
     qreal scaleFactor(const QWidget* widget) const;
+    /** 按指定屏幕查询，适用于锚点和所属窗口跨屏的弹出层。空屏幕返回 1。 */
+    qreal scaleFactorForScreen(QScreen* screen) const { return factorFor(screen); }
     bool isAutoScaleEnabled(const QWidget* widget=nullptr) const;
     /** 手动覆盖当前屏幕，范围 [0.9, 2.0]，非法值返回 false。 */
     bool setScaleFactor(qreal factor);
@@ -69,5 +74,10 @@ struct UiMetrics {
     }
     static int sp(const QWidget* widget,int pixels) { return qMax(1,dp(widget,pixels)); }
     static QSize size(const QWidget* widget,int w,int h) { return QSize(dp(widget,w),dp(widget,h)); }
+    static QMargins margins(const QWidget* widget, const QMargins& design) {
+        const qreal factor = UiScaleManager::instance()->scaleFactor(widget);
+        return QMargins(qRound(design.left()*factor), qRound(design.top()*factor),
+                        qRound(design.right()*factor), qRound(design.bottom()*factor));
+    }
 };
 }

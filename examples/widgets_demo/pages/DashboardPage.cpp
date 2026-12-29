@@ -1,3 +1,4 @@
+#include <basewidgets/Core/UiLayout.h>
 #include <basewidgets/Core/UiScaleManager.h>
 #include "DashboardPage.h"
 #include "../DemoPageIds.h"
@@ -22,7 +23,7 @@ namespace {
 // 直接把矢量图标画到逻辑坐标，避免 QIcon::pixmap 在高 DPI 下重复放大并裁切。
 class MetricIcon : public QWidget {
 public:
-    MetricIcon() { UiScaleManager::instance()->bind(this,[this] { setFixedSize(UiMetrics::size(this,36,36)); }); }
+    MetricIcon() { UiLayout::bindFixedSize(this, 36, 36); }
     void setIcon(const QIcon& icon) { m_icon=icon; update(); }
 protected:
     void paintEvent(QPaintEvent*) override { QPainter painter(this); m_icon.paint(&painter,rect().adjusted(2,2,-2,-2)); }
@@ -39,7 +40,7 @@ DashboardPanel* makeMetric(const QString& name,const QString& value,const QStrin
         const auto svg=StyleManagerAdapter::instance()->loadThemeAwareSvgIcon(":/styles/themes/common/icons/commands/"+iconName+".svg");
         icon->setIcon(svg);
     };
-    updateIcon(); QObject::connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,icon,updateIcon);
+    ThemeTokens::instance()->bind(icon, updateIcon);
     auto* title=new Label(name); title->setTextFormat(Qt::PlainText); title->setWordWrap(true); row->addWidget(title,1); panel->contentLayout()->addLayout(row);
     auto* number=new Label(value); number->setTextFormat(Qt::PlainText); number->setWordWrap(true);
     UiScaleManager::instance()->bind(number,[number] {
@@ -48,7 +49,7 @@ DashboardPanel* makeMetric(const QString& name,const QString& value,const QStrin
     panel->contentLayout()->addWidget(number);
     auto* caption=new Label(detail); caption->setTextFormat(Qt::PlainText); caption->setWordWrap(true); panel->contentLayout()->addWidget(caption);
     auto updateColor=[caption] { auto colors=caption->palette(); colors.setColor(QPalette::WindowText,ThemeTokens::instance()->primary()); caption->setPalette(colors); };
-    updateColor(); QObject::connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,caption,updateColor);
+    ThemeTokens::instance()->bind(caption, updateColor);
     panel->setAccessibleName(name+"，"+value+"，"+detail); return panel;
 }
 }
@@ -61,12 +62,8 @@ DashboardPage::DashboardPage(QWidget* parent) : StyledWidget(parent)
     auto* content=new StyledWidget; auto* layout=new QVBoxLayout(content);
     auto* note=new Label("数据管理总览 · 演示快照 / 非设备实测"); note->setWordWrap(true); layout->addWidget(note);
     const auto makeGrid=[](QWidget* host,int width,int columns,int spacing=14) {
-        auto* grid=new ResponsiveGridLayout(host,width,columns);
+        auto* grid = new ResponsiveGridLayout(host, {width, spacing}, columns);
         grid->setContentsMargins(0,0,0,0);
-        UiScaleManager::instance()->bind(grid,[grid,width,spacing] {
-            grid->setMinimumColumnWidth(UiMetrics::dp(grid->parentWidget(),width));
-            grid->setSpacing(UiMetrics::dp(grid->parentWidget(),spacing));
-        });
         return grid;
     };
     auto* cards=new QWidget; auto* metrics=makeGrid(cards,200,4,12);
@@ -85,7 +82,7 @@ DashboardPage::DashboardPage(QWidget* parent) : StyledWidget(parent)
     for(int i=0;i<losses.size();++i)plot->appendValues(i*3600.,{losses[i]});
     plot->setResetRanges(QCPRange(0,86400),QCPRange(0,5)); plot->resetView();
     auto updatePlot=[plot] { QColor fill=ThemeTokens::instance()->seriesColor(1); fill.setAlpha(36); plot->graph(0)->setBrush(fill); plot->replot(); };
-    updatePlot(); connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,plot,updatePlot);
+    ThemeTokens::instance()->bind(plot, updatePlot);
     history->contentLayout()->addWidget(plot); middleGrid->addWidget(history);
     auto* storage=new DashboardPanel("存储资源概况"); auto* clusters=new QWidget; auto* clusterGrid=makeGrid(clusters,190,2,12);
     for(const auto& name:{QString("实时存储集群"),QString("离线存储集群")}) {
@@ -103,7 +100,7 @@ DashboardPage::DashboardPage(QWidget* parent) : StyledWidget(parent)
     for(const auto& item:QList<QPair<QString,int>>{{"原始录音 · 240 TB",60},{"处理结果 · 100 TB",25},{"索引 · 60 TB",15}}) {
         auto* label=new Label(item.first+QString(" · %1%").arg(item.second)); label->setWordWrap(true); types->contentLayout()->addWidget(label);
         auto* share=new ProgressBar; share->setRange(0,100); share->setValue(item.second); share->setTextVisible(false);
-        UiScaleManager::instance()->bind(share,[share] { share->setFixedHeight(UiMetrics::dp(share,8)); });
+        UiLayout::bindFixedHeight(share, 8);
         share->setAccessibleName(item.first); types->contentLayout()->addWidget(share);
     }
     auto* browse=new PushButton("查看分类记录"); types->contentLayout()->addWidget(browse); types->contentLayout()->addStretch(); bottomGrid->addWidget(types);
@@ -118,12 +115,9 @@ DashboardPage::DashboardPage(QWidget* parent) : StyledWidget(parent)
     });
     layout->addWidget(bottom,2);
     for (auto* grid : {middleGrid,clusterGrid,bottomGrid}) grid->setStretchRows(true);
-    UiScaleManager::instance()->bind(content,[root,layout,plot] {
-        const int margin=UiMetrics::dp(plot,10);
-        root->setContentsMargins(margin,margin,margin,margin);
-        layout->setContentsMargins(0,0,UiMetrics::dp(plot,4),0);
-        layout->setSpacing(UiMetrics::dp(plot,8));
-        plot->setMinimumSize(UiMetrics::size(plot,240,290));
-    });
+    UiLayout::bindMargins(root, 10);
+    UiLayout::bindMargins(layout, 0, 0, 4, 0);
+    UiLayout::bindSpacing(layout, 8);
+    UiLayout::bindMinimumSize(plot, 240, 290);
     scroll->setWidget(content);
 }

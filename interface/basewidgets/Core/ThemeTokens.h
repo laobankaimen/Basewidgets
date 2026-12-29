@@ -79,6 +79,14 @@ public:
      */
     QPalette palette() const;
 
+    /** 先应用一次主题，之后随色板刷新；context 销毁时断开。 */
+    template<class Callback>
+    void bind(QObject* context, Callback apply)
+    {
+        connect(this, &ThemeTokens::tokensChanged, context, apply);
+        apply();
+    }
+
 signals:
     /** reload 完成后发出；纯 QPainter 控件可连接 update()。 */
     void tokensChanged();

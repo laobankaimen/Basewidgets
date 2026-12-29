@@ -4,7 +4,7 @@
 
 | 章节 | 快速定位 |
 |---|---|
-| [窗口与标题栏](#窗口与标题栏) | [标题、图标与对齐分别配置](#标题图标与对齐分别配置) · [品牌标题居中与左侧按钮](#品牌标题居中与左侧按钮) · [可选科技装饰](#可选科技装饰) · [搜索、用户与设置](#搜索用户与设置) · [消息铃铛](#消息铃铛) · [自定义动作与窄窗口](#自定义动作与窄窗口) · [弹窗接入](#弹窗接入) · [窗口与标题栏示例](#窗口与标题栏示例) · [图标与点击区域](#图标与点击区域) |
+| [窗口与标题栏](#窗口与标题栏) | [标题、图标与对齐分别配置](#标题图标与对齐分别配置) · [品牌标题居中与左侧按钮](#品牌标题居中与左侧按钮) · [可选科技装饰](#可选科技装饰) · [搜索、用户与设置](#搜索用户与设置) · [消息铃铛](#消息铃铛) · [自定义动作与窄窗口](#自定义动作与窄窗口) · [弹窗接入](#弹窗接入) · [弹出层定位](#弹出层定位) · [窗口与标题栏示例](#窗口与标题栏示例) · [图标与点击区域](#图标与点击区域) |
 | [多屏工作区](#多屏工作区) | [创建两屏或三屏界面](#创建两屏或三屏界面) · [自动分配与断屏行为](#自动分配与断屏行为) · [普通窗口的位置保存与恢复](#普通窗口的位置保存与恢复) · [多屏工作区示例](#多屏工作区示例) |
 | [消息中心与关于页](#消息中心与关于页) | [铃铛与共享模型](#铃铛与共享模型) · [消息面板与业务动作](#消息面板与业务动作) · [主窗口标题栏接入](#主窗口标题栏接入) · [配置关于页](#配置关于页) · [消息与关于页示例](#消息与关于页示例) |
 
@@ -189,6 +189,28 @@ dialog->titleBar()->setBackgroundVisible(false);
 
 叠加模式可在 `setContentWidget()` 前后启用，内容区会铺满标题栏下方的窗口表面。
 
+### 弹出层定位
+
+消息铃铛、标题栏搜索、多选下拉框和示例目录搜索共用 `PopupPlacement`。自定义浮层在每次 `show()` 前指定一个可见锚点。定位器计算位置并跟随锚点及其祖先移动，弹层本身负责显示、焦点和键盘交互。
+
+```cpp
+#include <basewidgets/Core/PopupPlacement.h>
+
+// popup 为独立弹出窗口，anchor 为触发按钮。
+basewidgets::PopupPlacement::Options options;
+options.size = QSize(400, 520);
+options.alignment = Qt::AlignRight;
+options.gap = 6;
+options.sideMinimum = QSize(300, 360);
+basewidgets::PopupPlacement::attach(popup, anchor, options);
+popup->show();
+```
+
+- `size`、`gap`、`sideMinimum` 均为 100% 设计值。尺寸某一维为 0 时使用该方向的 `sizeHint()`。`matchAnchorWidth = true` 使目标宽度至少与锚点相同，最终受窗口约束和屏幕工作区限制。
+- 默认左对齐，也可选右对齐或水平居中。优先向下，空间不足时尝试上方。设置正的 `sideMinimum` 后，上下均达不到指定高度且侧边足够宽时改为侧向展开。最后将矩形限制到锚点中心所在屏幕的可用区域。浮层内容应允许压缩或滚动。
+- 重复调用 `attach` 替换上一次的锚点。弹层隐藏即停止跟随，锚点隐藏、更换父对象或销毁时关闭弹层。跨屏时按锚点中心所在屏幕取位置和缩放比例，可用 `UiScaleManager::scaleFactorForScreen(screen)` 查询。应用缩放或屏幕工作区变化时重新计算位置。
+- 仅需计算矩形时用 `PopupPlacement::geometry(anchorRect, availableRect, preferredSize, alignment, gap, sideMinimum)`。此接口全部使用 Qt 逻辑像素，矩形采用同一全局坐标系，允许副屏负坐标。无效的锚点矩形、可用区域或期望尺寸返回空矩形。
+
 ### 窗口与标题栏示例
 
 `examples/widgets_demo/DemoWindow.cpp` 演示左侧业务按钮、图标随标题整体居中、标题对齐、独立标题、图标/搜索显隐、主题切换、账户菜单和任务中心；搜索提交后切换到录音表格并筛选。“对话框”页提供简洁居中标题示例。
@@ -294,6 +316,8 @@ workspace->activatePrimary();
 
 ### 普通窗口的位置保存与恢复
 
+`FramelessWidgetWindow` 和派生的 `ScreenWindow` 默认按 1100 × 760 的设计尺寸启动。在 4K、系统 100%、应用自动 150% 时对应 1650 × 1140 个逻辑像素。`WindowPlacement::resizeToDesign` 根据目标屏可用区域和已知窗口边框限幅，保留窗口最小和最大约束。仅在调用时调整一次，后续缩放不会覆盖用户调整的窗口大小。需要记忆缩放时，在创建窗口前按[接入说明](design.md#应用接入)加载偏好。
+
 普通独立窗口使用 WindowPlacement 恢复到可见区域；工作区管理的子屏由 MultiScreenWorkspace 在断屏时隐藏，两套策略不要同时启用。管理器已经自动关闭子屏的通用位置恢复保护。
 
 `Core/WindowPlacement.h` 不假定屏幕数和主屏原点，使用各 `QScreen::availableGeometry()` 的逻辑坐标。选择实际可用屏，不把整个虚拟桌面包围盒（可能包含屏幕间空隙）视为有效区域。
@@ -304,8 +328,9 @@ workspace->activatePrimary();
 using basewidgets::WindowPlacement;
 QSettings settings;
 
-// 推荐在 show 前恢复。每个窗口独立 key，不由库写入全局 QSettings。
-WindowPlacement::restore(window, settings.value("analysisWindow/placement").toByteArray());
+// 有记录时优先恢复，没有记录时使用应用指定的初始设计尺寸。
+if (!WindowPlacement::restore(window, settings.value("analysisWindow/placement").toByteArray()))
+    WindowPlacement::resizeToDesign(window, QSize(1200, 800));
 window->show();
 // 退出时：
 settings.setValue("analysisWindow/placement", WindowPlacement::save(window));

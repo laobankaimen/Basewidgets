@@ -14,7 +14,8 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QFrame>
-#include <QSignalBlocker>
+#include <basewidgets/Core/UiLayout.h>
+#include <basewidgets/Core/ResponsiveBreakpoint.h>
 
 #include <basewidgets/Core/StyleManagerAdapter.h>
 #include <basewidgets/Core/ThemeTokens.h>
@@ -102,40 +103,6 @@ using namespace widgets_demo;
 
 #include "DemoWindow.h"
 #include "DemoCatalog.h"
-namespace {
-// 窄窗口自动收起目录；宽窗口恢复，避免侧栏把内容挤出最小可用宽度。
-class SidebarController : public QObject {
-public:
-    SidebarController(QWidget* window, QWidget* sidebar, QAction* toggle)
-        : QObject(window), m_window(window), m_sidebar(sidebar), m_toggle(toggle)
-    {
-        UiScaleManager::instance()->bind(this,[this] { updateSidebar(); });
-        window->installEventFilter(this);
-    }
-protected:
-    bool eventFilter(QObject* watched, QEvent* event) override
-    {
-        if (watched == m_window && event->type() == QEvent::Resize) updateSidebar();
-        return QObject::eventFilter(watched, event);
-    }
-private:
-    void updateSidebar()
-    {
-        if (!m_sidebar || !m_toggle) return;
-        const bool compact = m_window->width() < UiMetrics::dp(m_window,900);
-        if (compact == m_compact) return;
-        m_compact = compact;
-        const QSignalBlocker blocker(m_toggle);
-        m_toggle->setChecked(!compact);
-        m_sidebar->setVisible(!compact);
-    }
-    QWidget* m_window = nullptr;
-    QPointer<QWidget> m_sidebar;
-    QPointer<QAction> m_toggle;
-    bool m_compact = false;
-};
-}
-
 namespace widgets_demo {
 void DemoMainWindow::closeEvent(QCloseEvent* event) {
     if (!DialogUtils::askQuestion(this,"请确认","是否关闭软件？")) { event->ignore(); return; }
@@ -223,12 +190,13 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     UiScaleManager::instance()->bind(toolBar,[toolBar] { toolBar->setIconSize(UiMetrics::size(toolBar,18,18)); });
     toolBar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     auto* workspaceLabel=new Label("工作区",toolBar);
-    workspaceLabel->setContentsMargins(10,0,6,0);
+    UiScaleManager::instance()->bind(workspaceLabel, [workspaceLabel] {
+        workspaceLabel->setContentsMargins(UiMetrics::margins(workspaceLabel, {10,0,6,0}));
+    });
     auto updateWorkspaceLabel=[workspaceLabel] {
         auto pal=workspaceLabel->palette(); pal.setColor(QPalette::WindowText,ThemeTokens::instance()->textSecondary()); workspaceLabel->setPalette(pal);
     };
-    updateWorkspaceLabel();
-    QObject::connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,workspaceLabel,updateWorkspaceLabel);
+    ThemeTokens::instance()->bind(workspaceLabel, updateWorkspaceLabel);
     toolBar->addWidget(workspaceLabel);
     toolBar->addAction(openAction); toolBar->addAction(exportAction); toolBar->addSeparator();
     auto* sidebarToggle=toolBar->addAction(icon("layout"),"目录");
@@ -355,19 +323,19 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     sidebar->setObjectName("DemoSidebar");
     sidebar->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     auto* sidebarLayout = new QVBoxLayout(sidebar);
-    sidebarLayout->setContentsMargins(6, 6, 6, 6);
-    sidebarLayout->setSpacing(6);
+    UiLayout::bindMargins(sidebarLayout, 6);
+    UiLayout::bindSpacing(sidebarLayout, 6);
     auto* sidebarTitle = new Label("组件目录", sidebar);
-    sidebarTitle->setContentsMargins(6, 2, 6, 2);
+    UiScaleManager::instance()->bind(sidebarTitle, [sidebarTitle] {
+        sidebarTitle->setContentsMargins(UiMetrics::margins(sidebarTitle, {6,2,6,2}));
+    });
     sidebarLayout->addWidget(sidebarTitle);
     auto* navigation = new NavigationList(sidebar);
     navigation->setObjectName("DemoSidebarNavigation");
     navigation->setFrameShape(QFrame::NoFrame);
     navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    UiScaleManager::instance()->bind(navigation,[navigation] {
-        navigation->setFixedWidth(UiMetrics::dp(navigation,152));
-        navigation->doItemsLayout();
-    });
+    UiLayout::bindFixedWidth(navigation, 152);
+    UiScaleManager::instance()->bind(navigation, [navigation] { navigation->doItemsLayout(); });
     navigation->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     navigation->addButton("总览", DemoPage::Dashboard);
     navigation->addButton("基础控件", DemoPage::Basic);
@@ -381,7 +349,14 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     contentRow->addWidget(mainTabWidget, 1);
     centralLayout->addLayout(contentRow);
     QObject::connect(sidebarToggle, &QAction::toggled, sidebar, [sidebar](bool visible) { sidebar->setVisible(visible); });
-    new SidebarController(window, sidebar, sidebarToggle);
+    // 收窄只暂时隐藏目录，回到宽窗口时保留用户之前的选择。
+    auto* breakpoint = new ResponsiveBreakpoint(window, 900);
+    auto adaptSidebar = [sidebarToggle, wideVisible = true](bool compact) mutable {
+        if (compact) wideVisible = sidebarToggle->isChecked();
+        sidebarToggle->setChecked(!compact && wideVisible);
+    };
+    adaptSidebar(breakpoint->isCompact());
+    QObject::connect(breakpoint, &ResponsiveBreakpoint::compactChanged, sidebarToggle, adaptSidebar);
 
     auto selectPage = [mainTabWidget](int topIndex, int subIndex = -1) {
         mainTabWidget->setCurrentIndex(topIndex);
@@ -592,16 +567,12 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     QSettings settings;
     if (!smoke && options.mode==DemoMode::Workspace) {
         // 新格式保存稳定屏幕身份；旧 Qt 几何格式仅用于首次迁移。
-        if (!WindowPlacement::restore(window,settings.value("mainWindow/placement").toByteArray()) &&
-            !window->restoreGeometry(settings.value("mainWindow/geometry").toByteArray())) {
-            const QSize available = app.primaryScreen()->availableGeometry().size();
-            window->resize(QSize(1100,760).boundedTo(available));
-        }
+        // 没有历史记录时沿用框架按目标屏缩放并限幅的初始尺寸。
+        if (!WindowPlacement::restore(window,settings.value("mainWindow/placement").toByteArray()))
+            window->restoreGeometry(settings.value("mainWindow/geometry").toByteArray());
         QObject::connect(&app, &QCoreApplication::aboutToQuit, window, [window] {
             QSettings settings; settings.setValue("mainWindow/placement",WindowPlacement::save(window));
         });
-    } else {
-        window->resize(1100,760);
     }
     window->setProperty("catalogMode",options.mode==DemoMode::Catalog);
     if(options.mode==DemoMode::Catalog) {

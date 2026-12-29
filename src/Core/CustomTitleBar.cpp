@@ -1,5 +1,6 @@
 #include <basewidgets/Core/UiScaleManager.h>
-#include <basewidgets/Core/WindowPlacement.h>
+#include <basewidgets/Core/PopupPlacement.h>
+#include <basewidgets/Core/UiLayout.h>
 #include <basewidgets/Core/CustomTitleBar.h>
 #include <basewidgets/Core/StyleManagerAdapter.h>
 #include <basewidgets/Core/ThemeTokens.h>
@@ -12,7 +13,6 @@
 #include <QMouseEvent>
 #include <QKeyEvent>
 #include <QApplication>
-#include <QScreen>
 #include <QStyle>
 #include <QPainter>
 #include <QPainterPath>
@@ -238,7 +238,7 @@ void CustomTitleBar::initUI()
     m_searchEdit=new LineEdit(this); m_searchEdit->setObjectName("TitleBarSearchEdit"); m_searchEdit->setClearButtonEnabled(true);
     m_searchEdit->setAccessibleName(tr("全局搜索"));
     m_searchPopup=new QFrame(this,Qt::Popup); m_searchPopup->setObjectName("TitleBarSearchPopup"); m_searchPopup->setFrameShape(QFrame::StyledPanel);
-    auto* layout=new QVBoxLayout(m_searchPopup); layout->setContentsMargins(10,10,10,10);
+    auto* layout=new QVBoxLayout(m_searchPopup); UiLayout::bindMargins(layout, 10);
     m_popupSearchEdit=new LineEdit(m_searchPopup); m_popupSearchEdit->setObjectName("TitleBarPopupSearchEdit"); m_popupSearchEdit->setClearButtonEnabled(true);
     m_popupSearchEdit->setAccessibleName(tr("全局搜索")); layout->addWidget(m_popupSearchEdit);
     m_popupSearchEdit->installEventFilter(this);
@@ -429,14 +429,9 @@ void CustomTitleBar::focusSearch()
 {
     if(!m_searchVisible || m_profile!=Profile::MainWindow || !isVisible() || !isEnabled() || !m_searchButton->isEnabled())return;
     if(!m_searchEdit->isHidden()) { m_searchEdit->setFocus(Qt::ShortcutFocusReason); m_searchEdit->selectAll(); return; }
-    QScreen* target=m_window?WindowPlacement::screenFor(m_window):WindowPlacement::screenFor(this);
-    const QRect available=target?target->availableGeometry():QRect(mapToGlobal(QPoint()),QSize(360,100));
-    m_searchPopup->resize(qMin(360,available.width()),m_popupSearchEdit->sizeHint().height()+20);
     QWidget* anchor=m_searchButton->isHidden()?static_cast<QWidget*>(m_more):static_cast<QWidget*>(m_searchButton);
-    QPoint pos=anchor->mapToGlobal(QPoint(anchor->width()-m_searchPopup->width(),anchor->height()+4));
-    pos.setX(qBound(available.left(),pos.x(),qMax(available.left(),available.right()-m_searchPopup->width()+1)));
-    pos.setY(qBound(available.top(),pos.y(),qMax(available.top(),available.bottom()-m_searchPopup->height()+1)));
-    m_searchPopup->move(pos); m_searchPopup->show(); m_popupSearchEdit->setFocus(Qt::ShortcutFocusReason); m_popupSearchEdit->selectAll();
+    PopupPlacement::attach(m_searchPopup, anchor, {{360, 0}, Qt::AlignRight, 4});
+    m_searchPopup->show(); m_popupSearchEdit->setFocus(Qt::ShortcutFocusReason); m_popupSearchEdit->selectAll();
 }
 bool CustomTitleBar::isDraggableAt(const QPoint& position) const
 {
