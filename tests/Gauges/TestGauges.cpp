@@ -203,7 +203,7 @@ private slots:
         tasks.show(); quality.show();
         QTest::mouseClick(&tasks,Qt::LeftButton,Qt::NoModifier,QPoint(540,158));
         QTest::mouseClick(&quality,Qt::LeftButton,Qt::NoModifier,QPoint(75,263));
-        UiScaleManager::instance()->setScaleFactor(1.0);
+        UiScaleManager::instance()->resetScale();
         QCOMPARE(states.count(),1);
         QCOMPARE(categories.count(),1);
         QCOMPARE(qvariant_cast<TaskQueueDashboard::State>(states.first().at(1)),TaskQueueDashboard::State::Failed);

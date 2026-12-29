@@ -1,3 +1,5 @@
+#include <QSettings>
+#include <basewidgets/Core/MultiScreenWorkspace.h>
 #include <basewidgets/Core/UiScaleManager.h>
 #include "../support/TestSupport.h"
 
@@ -15,6 +17,42 @@ private slots:
         QVERIFY(qobject_cast<NativeStyle*>(qApp->style()));
         QVERIFY(qApp->styleSheet().isEmpty());
         StyleManagerAdapter::instance()->setOutputDirPath(output.path());
+    }
+    void automaticScaleAndPreferences()
+    {
+        QCOMPARE(UiScaleManager::recommendedScale({1920,1080}),1.);
+        QCOMPARE(UiScaleManager::recommendedScale({2560,1440}),1.);
+        QCOMPARE(UiScaleManager::recommendedScale({3840,2160}),1.5);
+        QCOMPARE(UiScaleManager::recommendedScale({2160,3840}),1.5);
+        QCOMPARE(UiScaleManager::recommendedScale({3072,1728}),1.2);
+        QCOMPARE(UiScaleManager::recommendedScale({5120,1440}),1.);
+        QCOMPARE(UiScaleManager::recommendedScale({7680,4320}),2.);
+        auto* manager=UiScaleManager::instance();
+        QWidget window;
+        const QString file=output.filePath("zoom.ini");
+        const QString path="UiScale/screens/"+MultiScreenWorkspace::screenKey(qApp->primaryScreen());
+        {
+            QSettings settings(file,QSettings::IniFormat);
+            settings.setValue("UiScale/screens/other",1.75);
+            settings.setValue(path,5.);
+            manager->setSettings(&settings);
+            QVERIFY(manager->isAutoScaleEnabled(&window));
+            manager->setAutoScaleEnabled(false,&window);
+            QVERIFY(!manager->isAutoScaleEnabled(&window));
+            QVERIFY(manager->setScaleFactor(1.25,&window));
+            QCOMPARE(UiMetrics::dp(&window,16),20);
+        }
+        manager->setSettings(nullptr);
+        QVERIFY(manager->isAutoScaleEnabled());
+        QSettings restored(file,QSettings::IniFormat);
+        manager->setSettings(&restored);
+        QCOMPARE(manager->scaleFactor(&window),1.25);
+        QVERIFY(!manager->isAutoScaleEnabled());
+        manager->setAutoScaleEnabled(true);
+        QVERIFY(manager->isAutoScaleEnabled());
+        QVERIFY(!restored.contains(path));
+        QCOMPARE(restored.value("UiScale/screens/other").toDouble(),1.75);
+        manager->setSettings(nullptr);
     }
     void applicationScaleRoundTrip()
     {
@@ -34,6 +72,7 @@ private slots:
         QVERIFY(scale->setScaleFactor(1.0));
         QCOMPARE(qApp->font(),original);
         QCOMPARE(changes.count(),3);
+        scale->resetScale();
     }
     void themesWithoutStylesheets()
     {

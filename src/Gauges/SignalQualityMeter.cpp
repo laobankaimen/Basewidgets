@@ -40,7 +40,7 @@ bool SignalQualityMeter::setDisplayRange(double lower,double upper)
 void SignalQualityMeter::paintEvent(QPaintEvent*)
 {
     QPainter p(this);
-    const QSize canvas=designCanvas(p,size());
+    const QSize canvas=designCanvas(p,this);
     p.setRenderHint(QPainter::Antialiasing); auto* t=ThemeTokens::instance();
     const QColor textColor=isEnabled()?t->textPrimary():t->textDisabled();
     const QFont label=sizedFont(font(),12),large=sizedFont(font(),25,true);

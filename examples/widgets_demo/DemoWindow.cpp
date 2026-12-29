@@ -177,16 +177,34 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     zoomMenu->setObjectName("WorkspaceZoomMenu");
     auto* zoomGroup=new QActionGroup(zoomMenu);
     auto* scale=UiScaleManager::instance();
+    auto* automaticZoom=zoomMenu->addAction(QObject::tr("自动适配"));
+    automaticZoom->setObjectName("AutomaticZoom");
+    automaticZoom->setCheckable(true);
+    zoomGroup->addAction(automaticZoom);
+    scale->bind(automaticZoom,[automaticZoom,scale,window] {
+        const bool automatic=scale->isAutoScaleEnabled(window);
+        automaticZoom->setChecked(automatic);
+        automaticZoom->setText(automatic
+            ? QObject::tr("自动适配（%1%）").arg(qRound(scale->scaleFactor(window)*100))
+            : QObject::tr("自动适配"));
+    });
+    QObject::connect(automaticZoom,&QAction::triggered,window,[scale,window] { scale->resetScale(window); });
+    zoomMenu->addSeparator();
     for (int percent : {90,100,110,125,150,175,200}) {
         auto* action=zoomMenu->addAction(QString::number(percent)+"%");
         zoomGroup->addAction(action);
         action->setCheckable(true);
         const qreal factor=percent/100.;
-        scale->bind(action,[action,scale,factor] {
-            action->setChecked(qFuzzyCompare(scale->scaleFactor(),factor));
+        action->setData(percent);
+        scale->bind(action,[action,scale,factor,window] {
+            action->setChecked(!scale->isAutoScaleEnabled(window) && qFuzzyCompare(scale->scaleFactor(window),factor));
         });
-        QObject::connect(action,&QAction::triggered,scale,[scale,factor] { scale->setScaleFactor(factor); });
+        QObject::connect(action,&QAction::triggered,window,[scale,factor,window] { scale->setScaleFactor(factor,window); });
     }
+    zoomMenu->addSeparator();
+    zoomMenu->addAction(QObject::tr("恢复当前屏幕默认设置"),window,[scale,window] {
+        scale->resetScale(window);
+    })->setObjectName("ResetZoom");
     auto* helpMenu=menuBar->addMenu("帮助(&H)");
     helpMenu->addAction("关于组件示例",window,[window] {
         auto* dialog=new AboutDialog(window); dialog->setObjectName("DemoAboutDialog"); dialog->setAttribute(Qt::WA_DeleteOnClose); dialog->setInfo(demoAboutInfo());
@@ -200,7 +218,7 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     auto* toolBar=new ToolBar(window);
     toolBar->setWindowTitle("工作区命令"); toolBar->setObjectName("DemoToolBar");
     toolBar->setMovable(false); toolBar->setFloatable(false);
-    UiScaleManager::instance()->bind(toolBar,[toolBar] { toolBar->setIconSize(UiMetrics::size(18,18)); });
+    UiScaleManager::instance()->bind(toolBar,[toolBar] { toolBar->setIconSize(UiMetrics::size(toolBar,18,18)); });
     toolBar->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
     auto* workspaceLabel=new Label("工作区",toolBar);
     workspaceLabel->setContentsMargins(10,0,6,0);
@@ -345,7 +363,7 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     navigation->setFrameShape(QFrame::NoFrame);
     navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     UiScaleManager::instance()->bind(navigation,[navigation] {
-        navigation->setFixedWidth(UiMetrics::dp(152));
+        navigation->setFixedWidth(UiMetrics::dp(navigation,152));
         navigation->doItemsLayout();
     });
     navigation->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
@@ -593,9 +611,10 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
         titleBar->setNotificationsVisible(false); analysisAction->setVisible(false); taskAction->setVisible(false);
         titleBar->setSearchPlaceholderText("搜索组件 · Ctrl+K");
         titleBar->addTitleAction(sidebarToggle,CustomTitleBar::ActionPosition::Left);
+        titleBar->addTitleAction(zoomMenu->menuAction());
         titleBar->addTitleAction(themeAction);
         for(auto* button:titleBar->findChildren<QToolButton*>())
-            if(button->defaultAction()==themeAction)button->setPopupMode(QToolButton::InstantPopup);
+            if(button->defaultAction()==themeAction || button->defaultAction()==zoomMenu->menuAction())button->setPopupMode(QToolButton::InstantPopup);
         installCatalogSearch(*window);
     }
     window->show();

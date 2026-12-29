@@ -13,10 +13,10 @@ DashboardPanel::DashboardPanel(const QString& title,QWidget* parent) : StyledWid
     QFont font=m_title->font(); font.setBold(true); m_title->setFont(font); outer->addWidget(m_title);
     m_content=new QVBoxLayout; outer->addLayout(m_content,1); setTitle(title);
     UiScaleManager::instance()->bind(this,[this,outer] {
-        const int inset=UiMetrics::dp(16);
-        outer->setContentsMargins(inset,UiMetrics::dp(12),inset,inset);
+        const int inset=UiMetrics::dp(this,16);
+        outer->setContentsMargins(inset,UiMetrics::dp(this,12),inset,inset);
         outer->setSpacing(inset);
-        m_content->setSpacing(UiMetrics::dp(10));
+        m_content->setSpacing(UiMetrics::dp(this,10));
     });
     connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,this,[this] { update(); });
 }
@@ -27,7 +27,7 @@ void DashboardPanel::paintEvent(QPaintEvent*)
     auto* t=ThemeTokens::instance(); QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
     QLinearGradient fill(0,0,0,height()); fill.setColorAt(0,t->bg1()); fill.setColorAt(1,t->bg0());
     p.setBrush(fill); p.setPen(QPen(t->borderLight(),1)); p.drawRoundedRect(QRectF(rect()).adjusted(.5,.5,-.5,-.5),5,5);
-    if(!m_title->isHidden()) { const int y=m_title->geometry().bottom()+UiMetrics::dp(8); p.drawLine(1,y,width()-2,y); }
+    if(!m_title->isHidden()) { const int y=m_title->geometry().bottom()+UiMetrics::dp(this,8); p.drawLine(1,y,width()-2,y); }
     QColor accent=t->primary(); accent.setAlpha(120); p.setPen(QPen(accent,2)); p.drawLine(16,1,48,1);
 }
 }

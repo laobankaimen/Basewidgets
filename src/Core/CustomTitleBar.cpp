@@ -105,7 +105,7 @@ CustomTitleBar::CustomTitleBar(QWidget* parent) : QWidget(parent)
     setProperty("title",true); setAttribute(Qt::WA_StyledBackground,true); setAutoFillBackground(true); setMouseTracking(true);
     initUI();
     UiScaleManager::instance()->bind(this,[this] {
-        setMinimumWidth(UiMetrics::dp(220));
+        setMinimumWidth(UiMetrics::dp(this,220));
         updateHeight();
         layoutChildren();
     });
@@ -165,7 +165,7 @@ void CustomTitleBar::setProfile(Profile profile)
     if(profile!=Profile::MainWindow) { m_searchPopup->hide(); m_moreMenu->hide(); }
     updateHeight(); syncIdentity(); updateForWindowState();
 }
-void CustomTitleBar::updateHeight() { setFixedHeight(qMax(UiMetrics::dp(m_profile==Profile::MainWindow?48:40),fontMetrics().height()+UiMetrics::dp(20))); }
+void CustomTitleBar::updateHeight() { setFixedHeight(qMax(UiMetrics::dp(this,m_profile==Profile::MainWindow?48:40),fontMetrics().height()+UiMetrics::dp(this,20))); }
 void CustomTitleBar::setSearchVisible(bool visible) { m_searchVisible=visible; if(!visible)m_searchPopup->hide(); layoutChildren(); }
 void CustomTitleBar::setSettingsVisible(bool visible) { m_settingsVisible=visible; layoutChildren(); }
 void CustomTitleBar::setUserVisible(bool visible) { m_userVisible=visible; layoutChildren(); }
@@ -220,7 +220,7 @@ void CustomTitleBar::initUI()
     auto button=[this](const QString& name,const QString& tooltip) {
         auto* result=new TitleToolButton(this); result->setObjectName(name); result->setToolTip(tooltip); result->setAccessibleName(tooltip);
         result->setAutoRaise(true); result->setAppearance(ButtonAppearance::Subtle);
-        UiScaleManager::instance()->bind(result,[result] { result->setIconSize(UiMetrics::size(20,20)); });
+        UiScaleManager::instance()->bind(result,[result] { result->setIconSize(UiMetrics::size(result,20,20)); });
         result->setToolButtonStyle(Qt::ToolButtonIconOnly); result->setFocusPolicy(Qt::StrongFocus); return result;
     };
     m_btnMin=button("TitleBarMinButton",tr("最小化")); m_btnMin->setProperty("bwWindowControl","minimize");
@@ -277,7 +277,7 @@ void CustomTitleBar::addTitleAction(QAction* action,ActionPosition position)
     }
     auto* button=new TitleToolButton(this); button->setAutoRaise(true); button->setAppearance(ButtonAppearance::Subtle);
     button->setFocusPolicy(Qt::StrongFocus); button->setDefaultAction(action);
-    UiScaleManager::instance()->bind(button,[button] { button->setIconSize(UiMetrics::size(20,20)); });
+    UiScaleManager::instance()->bind(button,[button] { button->setIconSize(UiMetrics::size(button,20,20)); });
     button->setObjectName("TitleBarCustomAction"); m_actions.append({action,button,position});
     connect(action,&QAction::changed,this,[this] { layoutChildren(); });
     connect(action,&QObject::destroyed,this,[this] {
@@ -309,7 +309,7 @@ void CustomTitleBar::layoutChildren()
         else to->setCursorPosition(cursor);
     };
     const bool extended=m_profile==Profile::MainWindow;
-    const auto dp = UiMetrics::dp;
+    const auto dp=[this](int value) { return UiMetrics::dp(this,value); };
     const int h=height(),buttonWidth=dp(44),spacing=dp(4),top=dp(6),actionHeight=qMax(dp(24),h-dp(12));
     int right=width();
     auto placeRight=[&](QWidget* widget,int w,bool visible,bool caption=false) {

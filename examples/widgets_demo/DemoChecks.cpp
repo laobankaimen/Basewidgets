@@ -37,16 +37,24 @@ private slots:
         auto* plot=scroll->findChild<RateHistoryPlot*>("DashboardPacketLoss"); QVERIFY(plot);
         page.resize(2340,1300);
         page.show();
-        struct RestoreScale { ~RestoreScale() { UiScaleManager::instance()->setScaleFactor(1.0); } } restore;
+        struct RestoreScale { ~RestoreScale() { UiScaleManager::instance()->resetScale(); } } restore;
         const auto initial=plot->xAxis->tickLabelFont();
         QFont custom=initial; custom.setPixelSize(23);
         plot->yAxis->setLabelFont(custom);
-        QCOMPARE(zoom->actions().size(),7);
+        auto* automatic=zoom->findChild<QAction*>("AutomaticZoom"); QVERIFY(automatic);
+        auto* reset=zoom->findChild<QAction*>("ResetZoom"); QVERIFY(reset);
+        automatic->trigger();
+        QVERIFY(automatic->isChecked());
+        int tested=0;
         for (auto* action : zoom->actions()) {
+            if (!action->data().isValid()) continue;
+            ++tested;
             action->trigger();
+            QVERIFY(action->isChecked());
+            QVERIFY(!automatic->isChecked());
             QTest::qWait(30);
             const int percent=action->text().chopped(1).toInt();
-            QCOMPARE(UiScaleManager::instance()->scaleFactor(),percent/100.);
+            QCOMPARE(UiScaleManager::instance()->scaleFactor(window.data()),percent/100.);
             QCOMPARE(plot->storedPointCount(),25);
             QCOMPARE(plot->xAxis->tickLabelFont(),plot->font());
             QCOMPARE(plot->yAxis->labelFont(),custom);
@@ -58,7 +66,10 @@ private slots:
                 QCOMPARE(bottom,scroll->viewport()->height());
             }
         }
-        UiScaleManager::instance()->setScaleFactor(1.);
+        QCOMPARE(tested,7);
+        reset->trigger();
+        QVERIFY(automatic->isChecked());
+        QVERIFY(UiScaleManager::instance()->isAutoScaleEnabled(window.data()));
         QCOMPARE(plot->xAxis->tickLabelFont(),initial);
         for (const QSize size : {QSize(1920,1080),QSize(2560,1440),QSize(3840,2160)}) {
             page.resize(size);

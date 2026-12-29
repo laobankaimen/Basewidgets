@@ -19,8 +19,8 @@ public:
     void setTitle(const QString& title);
     void setValueAvailable(bool available);
     bool valueAvailable() const { return m_available; }
-    QSize sizeHint() const override { return UiMetrics::size(300,300); }
-    QSize minimumSizeHint() const override { return UiMetrics::size(180,210); }
+    QSize sizeHint() const override { return UiMetrics::size(this,300,300); }
+    QSize minimumSizeHint() const override { return UiMetrics::size(this,180,210); }
 signals:
     void attitudeChanged(double pitch,double roll);
 protected:

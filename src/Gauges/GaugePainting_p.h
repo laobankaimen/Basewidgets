@@ -3,16 +3,17 @@
 #define BASEWIDGETS_GAUGEPAINTING_P_H
 #include <basewidgets/Core/UiScaleManager.h>
 #include <QPainter>
+#include <QWidget>
 #include <QFontMetricsF>
 #include <QtMath>
 #include <cmath>
 namespace basewidgets { namespace gaugePainting {
 // 使用设计坐标绘制固定字号的仪表，Qt 仍负责系统 DPR。
-inline QSize designCanvas(QPainter& painter, const QSize& logicalSize)
+inline QSize designCanvas(QPainter& painter, const QWidget* widget)
 {
-    const qreal factor=UiScaleManager::instance()->scaleFactor();
+    const qreal factor=UiScaleManager::instance()->scaleFactor(widget);
     painter.scale(factor,factor);
-    return logicalSize/factor;
+    return widget->size()/factor;
 }
 inline QPointF polar(const QPointF& center,qreal radius,qreal degrees)
 {

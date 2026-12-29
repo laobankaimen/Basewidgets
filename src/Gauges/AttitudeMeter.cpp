@@ -29,7 +29,7 @@ void AttitudeMeter::refreshDescription()
 void AttitudeMeter::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    const QSize canvas=designCanvas(painter,size());
+    const QSize canvas=designCanvas(painter,this);
     painter.setRenderHint(QPainter::Antialiasing);
     const auto* tokens=ThemeTokens::instance();
     const QColor foreground=isEnabled() ? tokens->textPrimary() : tokens->textDisabled();

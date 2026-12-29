@@ -37,8 +37,8 @@ GaugesPage::GaugesPage(QWidget* parent) : StyledWidget(parent)
     };
     auto addGauge=[](QVBoxLayout* layout,QWidget* gauge) {
         UiScaleManager::instance()->bind(gauge,[gauge] {
-            gauge->setMinimumHeight(UiMetrics::dp(280));
-            gauge->setMaximumHeight(UiMetrics::dp(340));
+            gauge->setMinimumHeight(UiMetrics::dp(gauge,280));
+            gauge->setMaximumHeight(UiMetrics::dp(gauge,340));
         });
         layout->addWidget(gauge);
     };

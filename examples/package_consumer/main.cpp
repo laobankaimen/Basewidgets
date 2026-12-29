@@ -34,6 +34,9 @@ int main(int argc, char* argv[])
     if (app.arguments().contains(QStringLiteral("--verify"))) {
         auto* scale = basewidgets::UiScaleManager::instance();
         if (!scale->setScaleFactor(1.25) || basewidgets::UiMetrics::dp(16)!=20 || !scale->setScaleFactor(1.0)) return 20;
+        QWidget host;
+        scale->resetScale(&host);
+        if (!scale->isAutoScaleEnabled(&host) || basewidgets::UiScaleManager::recommendedScale({3840,2160})!=1.5) return 21;
         auto* manager = basewidgets::StyleManagerAdapter::instance();
         for (const QString& theme : {QStringLiteral("light"), QStringLiteral("dark"), QStringLiteral("sg-blue")})
             if (!manager->setCurrentTheme(theme) || !manager->updateTheme()) return 1;
@@ -58,7 +61,7 @@ int main(int argc, char* argv[])
         QObject::connect(&login, &basewidgets::LoginDialog::captchaRefreshRequested, &login, [&] { ++refreshes; });
         login.setCaptchaVisible(true); login.refreshCaptcha();
         if (refreshes != 2) return 4;
-        QWidget host; host.resize(400, 240); host.show();
+        host.resize(400, 240); host.show();
         auto* toast = basewidgets::Toast::show(&host, QStringLiteral("Installed API"));
         if (!toast || !toast->isVisible()) return 5;
         toast->dismiss();

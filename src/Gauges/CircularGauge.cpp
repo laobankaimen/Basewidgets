@@ -118,7 +118,7 @@ void CircularGauge::setValueArcColor(const QColor& color) { m_valueArcColor=colo
 void CircularGauge::paintEvent(QPaintEvent*)
 {
     QPainter painter(this);
-    const QSize canvas=designCanvas(painter,size());
+    const QSize canvas=designCanvas(painter,this);
     painter.setRenderHint(QPainter::Antialiasing);
     const auto* tokens=ThemeTokens::instance();
     const QColor foreground=isEnabled() ? tokens->textPrimary() : tokens->textDisabled();
@@ -133,7 +133,7 @@ void CircularGauge::paintEvent(QPaintEvent*)
     const bool compact=diameter<180;
     const bool needleMode=m_mode==DisplayMode::Needle && !compact;
     const QPointF center(canvas.width()/2.,36+outer);
-    const QFont caption=sizedFont(font(),qBound(10.,QFontMetricsF(font()).height()*.9/UiScaleManager::instance()->scaleFactor(),16.));
+    const QFont caption=sizedFont(font(),qBound(10.,QFontMetricsF(font()).height()*.9/UiScaleManager::instance()->scaleFactor(this),16.));
     text(painter,QRectF(12,8,canvas.width()-24,22),m_title,caption,secondary);
     if (m_dialColor.isValid()) { painter.setBrush(m_dialColor); painter.setPen(Qt::NoPen); painter.drawEllipse(center,outer,outer); }
     const qreal radius=qMax(1.,outer-9);

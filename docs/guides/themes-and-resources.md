@@ -26,22 +26,48 @@ QObject::connect(basewidgets::ThemeTokens::instance(),
 
 ## 应用界面缩放
 
-在创建 QApplication 前调用 `StyleManagerAdapter::EnableHighDpi()`。Qt 处理各屏幕的系统缩放。应用可在 GUI 线程设置额外比例，默认 1.0，无需按屏幕分辨率或 DPR 再放大。工作区示例的「界面缩放」菜单提供 90%、100%、110%、125%、150%、175%、200%，选择只在本次运行中有效。
+工作区和组件目录示例默认开启**自动适配**。将窗口拖到另一台显示器时，界面跟随目标屏幕。工作区可从菜单栏打开「界面缩放」，组件目录可从标题栏打开。自动项显示当前额外缩放比例。
+
+- 选择 90%、100%、110%、125%、150%、175% 或 200% 后，当前屏幕上的窗口共用这个手动比例。示例会记住选择，下次启动时恢复。选择 100% 会锁定原始逻辑尺寸。
+- 选择「自动适配」或「恢复当前屏幕默认设置」会清除当前屏幕的手动记录，其他屏幕不受影响。
+- `--verify` 和 `--smoke-test` 不读写示例的缩放偏好。
+
+### 自动比例
+
+创建 QApplication 前调用 `StyleManagerAdapter::EnableHighDpi()`。Qt 已将系统缩放计入 `QScreen::size()`。框架用逻辑屏幕的长边除以 2560、短边除以 1440，取较小值并限制在 1.0 到 2.0 之间。竖屏使用相同规则，单纯增加宽度不会放大正文。窗口大小不参与计算。
+
+| 屏幕像素 | 系统缩放 | Qt 逻辑尺寸示例 | 自动额外比例 |
+|---|---:|---|---:|
+| 1920 × 1080 | 100% | 1920 × 1080 | 100% |
+| 2560 × 1440 | 100% | 2560 × 1440 | 100% |
+| 3840 × 2160 | 100% | 3840 × 2160 | 150% |
+| 3840 × 2160 | 125% | 3072 × 1728 | 120% |
+| 3840 × 2160 | 150% | 2560 × 1440 | 100% |
+| 3840 × 2160 | 200% | 1920 × 1080 | 100% |
+
+例如 4K 屏幕的系统缩放已是 150% 时，自动模式保留系统提供的尺寸。如果正文仍偏小，可在这台屏幕上选择 125%。实际比例以 Qt 返回的逻辑尺寸为准。
+
+### 应用接入
+
+在 GUI 线程设置好组织名、应用名和基准字体，再初始化主题。库默认只在内存中保存覆盖值。需要跨启动记忆时，应用可提供独立的 QSettings 对象。
 
 ```cpp
 #include <basewidgets/Core/UiScaleManager.h>
+#include <QSettings>
 
-// QApplication 已创建，应用字体和主题已初始化
+// app 为 QApplication 实例，sidebar 为当前窗口内的控件
 auto* scale = basewidgets::UiScaleManager::instance();
-scale->setScaleFactor(1.25);
+scale->setSettings(new QSettings(&app));  // 应用启动时调用一次
 scale->bind(sidebar, [sidebar] {
-    sidebar->setFixedWidth(basewidgets::UiMetrics::dp(152));
+    sidebar->setFixedWidth(basewidgets::UiMetrics::dp(sidebar, 152));
 });
 ```
 
-- QApplication 持有管理器。`setScaleFactor()` 接受 0.9 到 2.0 的有限值，越界返回 false 并保持原状。相同比例返回 true，实际变化时更新应用字体，再发出 `scaleFactorChanged(qreal)`。从 100% 离开时记录基准字体，恢复 100% 时还原。需要更换全局基准字体时先恢复 100%。
-- `bind(context, callback)` 立即执行无参回调，并在比例变化时重新执行。context 销毁后自动断开。回调应始终使用原始设计值，避免累计误差。`UiMetrics::dp()` 换算间距等整数尺寸，`size(w,h)` 换算 QSize，`sp()` 用于显式像素字号，最小为 1。
-- 继承应用字体的控件直接使用当前字体。NativeStyle 按比例调整常用控件度量。业务自定义的固定尺寸、显式字号和 QSS 像素值由调用方更新，框架不改写样式表。应用负责保存偏好。
+- `scaleFactor(widget)` 和 `isAutoScaleEnabled(widget)` 查询所在屏幕。省略控件时使用操作系统主屏。窗口句柄尚未创建时优先跟随父窗口，否则回退到主屏。显示和跨屏后在事件循环中刷新。
+- `setScaleFactor(1.25, widget)` 设置手动比例，接受 0.9 到 2.0 的有限值，非法值返回 false 并保持原状。`setAutoScaleEnabled(false, widget)` 锁定当前比例。`resetScale(widget)` 和 `setAutoScaleEnabled(true, widget)` 恢复自动。
+- 管理器由 QApplication 持有，借用设置对象。`setSettings()` 会替换内存偏好并加载 `UiScale/screens/<屏幕键>`，传入 nullptr 切回空的内存偏好。设置对象销毁后保留内存值。屏幕键规则见[多屏工作区](../components/multi-screen.md)。
+- `scaleFactorChanged(qreal)` 仅在系统主屏比例变化后发出。`metricsChanged()` 通知界面重新查询所在屏幕，也可能在比例相同时发出。`bind(context, callback)` 立即执行无参回调并订阅后者，context 销毁时断开。回调应使用原始设计值，避免累计误差。
+- `UiMetrics::dp(widget, value)` 换算间距，`size(widget, w, h)` 换算尺寸，`sp(widget, pixels)` 换算像素字号，最小为 1。无需再乘 DPR。继承字体和 NativeStyle 度量会自动更新，业务固定尺寸、显式字号及 QSS 像素值需由应用更新。
 
 ## 控件密度与字体
 

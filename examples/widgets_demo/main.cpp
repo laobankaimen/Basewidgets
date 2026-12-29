@@ -1,3 +1,5 @@
+#include <basewidgets/Core/UiScaleManager.h>
+#include <QSettings>
 #include <QApplication>
 #include <QTimer>
 #include <QDebug>
@@ -38,6 +40,7 @@ int main(int argc, char* argv[])
         || (!options.theme.isEmpty() && manager->currentTheme()!=options.theme)) {
         qCritical()<<"Cannot load requested theme:"<<options.theme<<manager->errorString(); return 2;
     }
+    if (!options.smokeTest) UiScaleManager::instance()->setSettings(new QSettings(&app));
     auto* window=createDemoWindow(app,options);
     if(options.smokeTest) QTimer::singleShot(150,&app,[&app,window,options] {
         app.exit(runDemoSmokeChecks(*window,options));

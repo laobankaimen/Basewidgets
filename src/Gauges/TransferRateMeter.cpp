@@ -42,7 +42,7 @@ bool TransferRateMeter::addCounters(double time,quint64 received,quint64 sent)
 void TransferRateMeter::paintEvent(QPaintEvent*)
 {
     QPainter p(this);
-    const QSize canvas=designCanvas(p,size());
+    const QSize canvas=designCanvas(p,this);
     p.setRenderHint(QPainter::Antialiasing); auto* t=ThemeTokens::instance();
     const QColor foreground=isEnabled()?t->textPrimary():t->textDisabled();
     const bool valid=hasRates(); const double scale=m_unit==DisplayUnit::NetworkMbps?8./1e6:1./1048576;

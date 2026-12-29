@@ -24,8 +24,8 @@ public:
     bool setLinkCapacity(double bitsPerSecond); ///< 每个方向的配置容量；0=未知，不合并全双工两方向。
     void setDisplayUnit(DisplayUnit unit);
     DisplayUnit displayUnit() const { return m_unit; }
-    QSize sizeHint() const override { return UiMetrics::size(380,230); }
-    QSize minimumSizeHint() const override { return UiMetrics::size(260,210); }
+    QSize sizeHint() const override { return UiMetrics::size(this,380,230); }
+    QSize minimumSizeHint() const override { return UiMetrics::size(this,260,210); }
 signals:
     void ratesUpdated(double timeSeconds,double receiveBytesPerSecond,double sendBytesPerSecond);
     void baselineReset(const QString& reason);

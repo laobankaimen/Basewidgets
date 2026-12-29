@@ -6,6 +6,7 @@
 #include <basewidgets/Core/ThemeTokens.h>
 #include <basewidgets/Core/NativeStyle.h>
 #include <QApplication>
+#include <basewidgets/Core/UiScaleManager.h>
 #include <QWidget>
 #include <QDir>
 #include <QResource>
@@ -105,6 +106,7 @@ void StyleManagerAdapter::initialize(const QString& stylesDir,
     if (!qobject_cast<NativeStyle*>(qApp->style())) {
         qApp->setStyle(new NativeStyle());
     }
+    UiScaleManager::instance();
     qApp->setStyleSheet(QString());
 
     if (s_stylesheetConnection) QObject::disconnect(s_stylesheetConnection);

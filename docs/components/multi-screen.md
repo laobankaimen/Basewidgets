@@ -2,6 +2,10 @@
 
 [文档首页](../README.md)
 
+窗口的[界面缩放](../guides/themes-and-resources.md#应用界面缩放)跟随窗口所在的显示器。应用主控角色和操作系统主屏可以不同，设置缩放时应将目标窗口传给 `UiScaleManager`。同屏窗口共享偏好，不同屏幕可独立调整。
+
+`MultiScreenWorkspace::screenKey()` 使用厂商、型号、序列号和屏幕名称生成屏幕键，不依赖枚举顺序。更换接口或驱动导致屏幕名称变化时可能需要重新设置。如果平台提供的所有标识都相同，两台显示器会共用偏好。
+
 工作区使用两个公开类：
 
 - `ScreenWindow`：继承 FramelessWidgetWindow，分为 Primary/Secondary 角色。

@@ -26,7 +26,7 @@ ToggleSwitch::~ToggleSwitch() = default;
 
 QSize ToggleSwitch::sizeHint() const
 {
-    return UiMetrics::size(m_w, m_h);
+    return UiMetrics::size(this,m_w, m_h);
 }
 
 void ToggleSwitch::updateColors() {
@@ -54,7 +54,7 @@ void ToggleSwitch::paintEvent(QPaintEvent* e)
     p.setRenderHint(QPainter::Antialiasing, true);
 
     // Keep the glyph inside and centered in an explicitly enlarged/shrunken widget.
-    const qreal scale=qMin(UiScaleManager::instance()->scaleFactor(),qMin(width()/qreal(m_w),height()/qreal(m_h)));
+    const qreal scale=qMin(UiScaleManager::instance()->scaleFactor(this),qMin(width()/qreal(m_w),height()/qreal(m_h)));
     p.translate((width()-m_w*scale)/2.,(height()-m_h*scale)/2.);
     p.scale(scale,scale);
     QRectF track(0, 0, m_w, m_h);

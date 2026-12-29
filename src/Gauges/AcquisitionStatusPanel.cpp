@@ -35,7 +35,7 @@ double AcquisitionStatusPanel::remainingSeconds() const
 void AcquisitionStatusPanel::paintEvent(QPaintEvent*)
 {
     QPainter p(this);
-    const QSize canvas=designCanvas(p,size());
+    const QSize canvas=designCanvas(p,this);
     p.setRenderHint(QPainter::Antialiasing); auto* t=ThemeTokens::instance(); const QFont label=sizedFont(font(),12);
     const QColor foreground=isEnabled()?t->textPrimary():t->textDisabled();
     const QString state=!m_valid ? tr("状态未提供") : m_status.state==AcquisitionState::Recording ? tr("录制中") : m_status.state==AcquisitionState::Paused ? tr("已暂停") : m_status.state==AcquisitionState::Disconnected ? tr("已断开") : tr("待机");

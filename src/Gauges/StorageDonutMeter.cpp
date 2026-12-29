@@ -31,12 +31,12 @@ void StorageDonutMeter::refreshDescription()
     const QString text=m_total?tr("已用 %1，总容量 %2，占用 %3%").arg(usedText(),totalText(),locale().toString(percent(),'f',1)):tr("容量未知");
     setAccessibleName(text); setToolTip(text);
 }
-QSize StorageDonutMeter::minimumSizeHint() const { return QSize(qMax(UiMetrics::dp(180),fontMetrics().horizontalAdvance(tr("总容量 18.45 EB"))+16),UiMetrics::dp(180)+fontMetrics().height()*2); }
-QSize StorageDonutMeter::sizeHint() const { return minimumSizeHint().expandedTo(UiMetrics::size(240,250)); }
+QSize StorageDonutMeter::minimumSizeHint() const { return QSize(qMax(UiMetrics::dp(this,180),fontMetrics().horizontalAdvance(tr("总容量 18.45 EB"))+16),UiMetrics::dp(this,180)+fontMetrics().height()*2); }
+QSize StorageDonutMeter::sizeHint() const { return minimumSizeHint().expandedTo(UiMetrics::size(this,240,250)); }
 void StorageDonutMeter::paintEvent(QPaintEvent*)
 {
     auto* t=ThemeTokens::instance(); QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
-    const auto dp=UiMetrics::dp;
+    const auto dp=[this](int value) { return UiMetrics::dp(this,value); };
     const int line=fontMetrics().height()+5; const int diameter=qMax(0,qMin(width()-20,height()-line*2-20));
     if(diameter<40)return;
     const QRectF ring((width()-diameter)/2.,8,diameter,diameter); const double stroke=qBound(double(dp(8)),diameter*.10,double(dp(18)));

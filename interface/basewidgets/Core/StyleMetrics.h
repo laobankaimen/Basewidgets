@@ -17,8 +17,8 @@ struct StyleMetrics {
     }
     constexpr int gap() const { return 8 + adjustment(); }
     constexpr int inset() const { return 12 + adjustment(); }
-    int controlHeight(const QFontMetrics& font) const {
-        return font.height() + UiMetrics::dp(12 + 2 * adjustment());
+    int controlHeight(const QFontMetrics& font,const QWidget* widget=nullptr) const {
+        return font.height() + UiMetrics::dp(widget,12 + 2 * adjustment());
     }
     static QFont font(QFont base, TextRole role) {
         if (role == TextRole::Body) return base;

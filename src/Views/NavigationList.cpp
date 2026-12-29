@@ -20,7 +20,7 @@ namespace basewidgets {
         using QStyledItemDelegate::QStyledItemDelegate;
         QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
             QSize size = QStyledItemDelegate::sizeHint(option,index);
-            size.setHeight(qMax(UiMetrics::dp(32),option.fontMetrics.height()+UiMetrics::dp(12)));
+            size.setHeight(qMax(UiMetrics::dp(option.widget,32),option.fontMetrics.height()+UiMetrics::dp(option.widget,12)));
             return size;
         }
     };

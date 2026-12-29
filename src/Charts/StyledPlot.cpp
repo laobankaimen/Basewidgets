@@ -64,9 +64,10 @@ StyledPlot::StyledPlot(QWidget* parent) : QCustomPlot(parent)
     plotLayout()->insertRow(0);
     m_title=new QCPTextElement(this,QString(),font()); plotLayout()->addElement(0,0,m_title);
     // QCustomPlot 在构造时复制字体，后续只同步仍使用默认字体的元素。
-    connect(UiScaleManager::instance(),&UiScaleManager::scaleFactorChanged,this,
-            [this,previous=font()] (qreal) mutable {
+    connect(UiScaleManager::instance(),&UiScaleManager::metricsChanged,this,
+            [this,previous=font()] () mutable {
         const QFont current=font();
+        if (previous==current) return;
         for (auto* rect : axisRects()) {
             for (auto* axis : rect->axes()) {
                 if (axis->tickLabelFont()==previous) axis->setTickLabelFont(current);

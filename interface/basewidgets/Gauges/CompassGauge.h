@@ -18,8 +18,8 @@ public:
     QString directionText() const;
     bool valueAvailable() const { return m_available; }
     void setValueAvailable(bool available);
-    QSize sizeHint() const override { return UiMetrics::size(300,300); }
-    QSize minimumSizeHint() const override { return UiMetrics::size(180,210); }
+    QSize sizeHint() const override { return UiMetrics::size(this,300,300); }
+    QSize minimumSizeHint() const override { return UiMetrics::size(this,180,210); }
 signals:
     void headingChanged(double degrees);
 protected:

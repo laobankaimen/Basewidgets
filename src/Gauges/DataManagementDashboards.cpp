@@ -42,8 +42,8 @@ TaskQueueDashboard::TaskQueueDashboard(QWidget* parent) : StyledWidget(parent)
     });
     connect(ThemeTokens::instance(),&ThemeTokens::tokensChanged,this,[this] { update(); });
 }
-QSize TaskQueueDashboard::sizeHint() const { return UiMetrics::size(420,qMax(150,50+m_queues.size()*QueueHeight)); }
-QSize TaskQueueDashboard::minimumSizeHint() const { return QSize(UiMetrics::dp(280),sizeHint().height()); }
+QSize TaskQueueDashboard::sizeHint() const { return UiMetrics::size(this,420,qMax(150,50+m_queues.size()*QueueHeight)); }
+QSize TaskQueueDashboard::minimumSizeHint() const { return QSize(UiMetrics::dp(this,280),sizeHint().height()); }
 bool TaskQueueDashboard::setQueues(const QVector<TaskQueueSnapshot>& queues)
 {
     if(queues.size()>12)return false;
@@ -75,11 +75,11 @@ bool TaskQueueDashboard::setQueues(const QVector<TaskQueueSnapshot>& queues)
 }
 QRectF TaskQueueDashboard::stateRect(int queue,int state) const
 {
-    const int inset=UiMetrics::dp(12);
+    const int inset=UiMetrics::dp(this,12);
     const qreal column=(width()-2*inset)/4.;
     const int extra=qMax(0,height()-sizeHint().height())/qMax(1,m_queues.size());
-    const int y=UiMetrics::dp(44+queue*QueueHeight)+queue*extra;
-    return QRectF(inset+state*column,y+UiMetrics::dp(44),column,UiMetrics::dp(44));
+    const int y=UiMetrics::dp(this,44+queue*QueueHeight)+queue*extra;
+    return QRectF(inset+state*column,y+UiMetrics::dp(this,44),column,UiMetrics::dp(this,44));
 }
 int TaskQueueDashboard::hit(const QPoint& point) const
 {
@@ -91,7 +91,7 @@ void TaskQueueDashboard::paintEvent(QPaintEvent*)
 {
     QPainter p(this); p.setRenderHint(QPainter::Antialiasing); surface(p,rect()); auto* t=ThemeTokens::instance();
     const QColor foreground=isEnabled()?t->textPrimary():t->textDisabled();
-    const auto dp=UiMetrics::dp;
+    const auto dp=[this](int value) { return UiMetrics::dp(this,value); };
     text(p,QRectF(dp(14),dp(10),width()-dp(28),dp(24)),tr("任务队列 / 处理进度"),sizedFont(font(),dp(14),true),foreground,Qt::AlignLeft|Qt::AlignVCenter);
     if(m_queues.isEmpty()) { text(p,QRectF(dp(14),dp(62),width()-dp(28),dp(32)),tr("暂无任务队列快照"),font(),t->textSecondary()); return; }
     const auto labels=taskLabels(); const auto colors=taskColors();
@@ -224,7 +224,7 @@ void DataQualityDashboard::clear()
 }
 QRectF DataQualityDashboard::categoryRect(int category) const
 {
-    const auto dp=UiMetrics::dp;
+    const auto dp=[this](int value) { return UiMetrics::dp(this,value); };
     return QRectF(dp(12),dp(169+category*34),width()-dp(24),dp(32));
 }
 int DataQualityDashboard::hit(const QPoint& point) const
@@ -237,7 +237,7 @@ void DataQualityDashboard::paintEvent(QPaintEvent*)
 {
     QPainter p(this); p.setRenderHint(QPainter::Antialiasing); surface(p,rect()); auto* t=ThemeTokens::instance();
     const QColor foreground=isEnabled()?t->textPrimary():t->textDisabled();
-    const auto dp=UiMetrics::dp;
+    const auto dp=[this](int value) { return UiMetrics::dp(this,value); };
     text(p,QRectF(dp(14),dp(10),width()-dp(28),dp(24)),tr("数据质量 / 核验概览"),sizedFont(font(),dp(14),true),foreground,Qt::AlignLeft|Qt::AlignVCenter);
     const qreal half=(width()-dp(28))/2.;
     for(int i=0;i<2;++i) {
