@@ -91,10 +91,6 @@ protected:
         p.drawEllipse(pt, 6, 6);
         p.setPen(QPen(Qt::white, 2));
         p.drawEllipse(pt, 8, 8);
-        if (hasFocus() && isEnabled()) {
-            p.setPen(QPen(ThemeTokens::instance()->primary(),2));
-            p.drawRect(rect().adjusted(1,1,-2,-2));
-        }
     }
 
     void resizeEvent(QResizeEvent*) override
@@ -134,8 +130,6 @@ protected:
         e->accept();
         applySV(qBound(0,s,255),qBound(0,v,255));
     }
-    void focusInEvent(QFocusEvent* e) override { QWidget::focusInEvent(e); update(); }
-    void focusOutEvent(QFocusEvent* e) override { QWidget::focusOutEvent(e); update(); }
 
 private:
     void updateAccess()
@@ -258,11 +252,6 @@ protected:
         p.setBrush(hueColor);
         p.setPen(Qt::NoPen);
         p.drawEllipse(ellipseCenter, hSize/4, hSize/4);
-        if (hasFocus() && isEnabled()) {
-            p.setBrush(Qt::NoBrush);
-            p.setPen(QPen(ThemeTokens::instance()->primary(),2,Qt::DashLine));
-            p.drawRect(rect().adjusted(1,1,-2,-2));
-        }
     }
 };
 

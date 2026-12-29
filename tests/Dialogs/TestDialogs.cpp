@@ -1,4 +1,5 @@
 #include <QFontDialog>
+#include <QSlider>
 #include "../support/TestSupport.h"
 #include <QTextDocument>
 
@@ -883,6 +884,18 @@ private slots:
         QApplication::processEvents();
         QCOMPARE(host.width(),370);
         auto* area=body->findChild<QWidget*>("ColorPickerArea"); QVERIFY(area);
+        auto* hue=body->findChild<QSlider*>(); QVERIFY(hue);
+        area->setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(area->hasFocus());
+        const QImage focusedArea=render(*area);
+        const QImage idleHue=render(*hue);
+        QTest::keyClick(area,Qt::Key_Tab);
+        QTRY_VERIFY(hue->hasFocus());
+        QCOMPARE(render(*area),focusedArea);
+        QCOMPARE(render(*hue),idleHue);
+        QTest::keyClick(hue,Qt::Key_Up); QCOMPARE(current.hue(),1);
+        QTest::keyClick(hue,Qt::Key_Down); QCOMPARE(current.hue(),0);
+
         QTest::mouseClick(area,Qt::RightButton,Qt::NoModifier,area->rect().center());
         QCOMPARE(current.rgba(),QColor(Qt::red).rgba());
         QTest::mouseClick(area,Qt::LeftButton,Qt::NoModifier,area->rect().topRight());
