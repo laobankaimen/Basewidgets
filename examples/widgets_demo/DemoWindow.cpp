@@ -109,24 +109,26 @@ public:
     SidebarController(QWidget* window, QWidget* sidebar, QAction* toggle)
         : QObject(window), m_window(window), m_sidebar(sidebar), m_toggle(toggle)
     {
-        m_compact = m_window->width() < 900;
+        UiScaleManager::instance()->bind(this,[this] { updateSidebar(); });
         window->installEventFilter(this);
     }
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override
     {
-        if (watched == m_window && event->type() == QEvent::Resize && m_sidebar && m_toggle) {
-            const bool compact = m_window->width() < 900;
-            if (compact != m_compact) {
-                m_compact = compact;
-                const QSignalBlocker blocker(m_toggle);
-                m_toggle->setChecked(!compact);
-                m_sidebar->setVisible(!compact);
-            }
-        }
+        if (watched == m_window && event->type() == QEvent::Resize) updateSidebar();
         return QObject::eventFilter(watched, event);
     }
 private:
+    void updateSidebar()
+    {
+        if (!m_sidebar || !m_toggle) return;
+        const bool compact = m_window->width() < UiMetrics::dp(m_window,900);
+        if (compact == m_compact) return;
+        m_compact = compact;
+        const QSignalBlocker blocker(m_toggle);
+        m_toggle->setChecked(!compact);
+        m_sidebar->setVisible(!compact);
+    }
     QWidget* m_window = nullptr;
     QPointer<QWidget> m_sidebar;
     QPointer<QAction> m_toggle;

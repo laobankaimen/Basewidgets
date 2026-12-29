@@ -105,7 +105,7 @@ cmake --build build --parallel 4
 | `UI_BUILD_EXAMPLES` | ON | 构建 widgets_demo |
 | `UI_INSTALL_DEMO` | OFF | 安装 demo；Linux 同时安装桌面入口和图标 |
 | `UI_BUILD_TESTS` | OFF | 构建独立库测试，需要 Qt Test |
-| `UI_DEMO_CHECKS` | OFF | demo 加入 `--verify`，需要 Qt Test |
+| `UI_DEMO_CHECKS` | OFF | demo 加入 `--verify` 和 `--check-layout`，需要 Qt Test |
 | `UI_ENABLE_CPACK` | ON | 生成 CPack 发布目标 |
 | `BASEWIDGETS_HOST_RESOURCE_BUILDER` | 空 | 交叉编译时指定宿主资源生成器 |
 | `BASEWIDGETS_INSTALL_TO_SYSTEM_PREFIX` | OFF | 允许配置默认系统安装前缀；默认改用构建目录安装树 |
@@ -175,6 +175,26 @@ QT_QPA_PLATFORM=offscreen ./build/bin/widgets_demo --smoke-test
 ```
 
 `--verify` 检查控件行为，`--smoke-test` 遍历主题和页面；设置 `BW_NATIVE_CAPTURE_DIR=/path/to/captures` 可导出截图。CTest 还会安装 Runtime + Development，再补装 Assets，分别编译、链接并运行安装消费示例，检查公开 API 和内嵌主题（非交叉编译、非 legacy 发布模式）。Windows 多配置路径使用 `bin/<Config>/`，CTest 加 `-C <Config>`。offscreen 不证明系统拖动、任务栏、真实多屏和显示驱动行为已通过目标平台验收。
+
+#### 高分屏布局回归
+
+按上面的方式打开 `UI_DEMO_CHECKS` 并构建后，可单独运行布局测试。第一条命令执行全部八组，第二条在 Linux 上单独复查 4K、系统缩放 125% 的场景。
+
+```bash
+(cd build && ctest -L ui-layout --output-on-failure)
+QT_QPA_PLATFORM=offscreen QT_FONT_DPI=96 QT_SCALE_FACTOR=1.25 ./build/bin/widgets_demo --check-layout 3840 2160
+```
+
+| 物理分辨率 | 模拟系统缩放 | 应用额外缩放（依次对应） |
+|---|---|---|
+| 2560 × 1440 | 100%、125%、150% | 100%、100%、100% |
+| 3840 × 2160 | 100%、125%、150%、175%、200% | 150%、120%、100%、100%、100% |
+
+每组独立启动进程，以 Qt 实测 DPR 换算逻辑尺寸，用 [自动比例](design.md#自动比例) 计算应用缩放并在测试进程中显式应用。工作区预留屏幕高度的 1/36 模拟任务栏。日志输出窗口、各页、仪表和总览滚动范围。在 CTest 中使用 `-V -L ui-layout` 可查看通过用例的日志。
+
+检查覆盖 6 个目录入口和 11 个页面，包括鼠标与键盘导航、总览跳转、横向溢出、文本编辑区和数据视图高度、列宽和仪表最小尺寸。4K、系统 200% 场景还会在打开表格前后分别切换到应用 200%，核对窗口是否超出可用尺寸。纵向内容较长的页面允许滚动。
+
+离屏测试不会改变系统分辨率。真实双屏仍需检查跨屏拖动、任务栏边界、字体清晰度及弹窗位置。已安装匹配 Qt 版本的 GammaRay 时，Linux 上可运行 `gammaray --no-listen ./build/bin/widgets_demo --workspace`，在 Widgets 中查看控件树和尺寸，在 Problems 中扫描连接、元对象和快捷键。扫描提示应结合实际信号触发次数和交互结果判断。GammaRay 仅用于本地诊断，构建和运行自检均无需安装。
 
 ### 独立库测试
 

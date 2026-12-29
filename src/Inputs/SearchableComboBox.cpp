@@ -78,6 +78,8 @@ void SearchableComboBox::ensureCompleter()
     if (!m_completer) {
         m_completer = new SearchCompletion(this);
         m_selectableModel = new SelectableOptions(this);
+        // Qt 5.15 在安装弹层后首次设置模型会重复连接 activated 到弹层的 hide。
+        m_completer->setModel(m_selectableModel);
         m_completer->setWidget(m_edit);
         m_edit->setCompleter(m_completer);
         m_completer->setCompletionMode(QCompleter::PopupCompletion);
@@ -86,7 +88,6 @@ void SearchableComboBox::ensureCompleter()
         popup->setObjectName("SearchableComboBoxPopup");
         popup->setEditTriggers(QAbstractItemView::NoEditTriggers);
         popup->setUniformItemSizes(true);
-        popup->installEventFilter(this);
         m_completer->setPopup(popup);
         popup->installEventFilter(this);
         // 候选索引属于补全代理，必须映射到 combo 的模型，不能按文字查找重名项。

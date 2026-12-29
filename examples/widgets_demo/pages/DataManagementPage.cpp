@@ -1,4 +1,5 @@
 #include "DataManagementPage.h"
+#include "DemoMetrics.h"
 #include <basewidgets/Gauges/StorageCapacityMeter.h>
 #include <basewidgets/Gauges/DataManagementDashboards.h>
 #include <basewidgets/Gauges/TransferRateMeter.h>
@@ -56,7 +57,7 @@ DataManagementPage::DataManagementPage(QWidget* parent) : StyledWidget(parent)
         connect(action,&QAction::triggered,output,[output,category] { output->setText(QString("核验结果类别 %1：此处连接业务记录列表。").arg(int(category))); });
     });
     auto makePlot=[&](const QString& title,const QString& name,const QString& unit) {
-        auto* plot=new RateHistoryPlot; plot->setObjectName(name); plot->setPlotTitle(title); plot->configure(120,60,unit,5); plot->setMinimumHeight(280); layout->addWidget(plot); return plot;
+        auto* plot=new RateHistoryPlot; plot->setObjectName(name); plot->setPlotTitle(title); plot->configure(120,60,unit,5); widgets_demo::bindMinimumHeight(plot,280); layout->addWidget(plot); return plot;
     };
     m_network=makePlot("网络吞吐历程（区间平均）","DataManagementNetwork","吞吐 (MiB/s)"); m_network->addSeries("接收"); m_network->addSeries("发送");
     m_disk=makePlot("存储 I/O 历程","DataManagementDisk","I/O (MiB/s)"); m_disk->addSeries("写入"); m_disk->addSeries("读取");

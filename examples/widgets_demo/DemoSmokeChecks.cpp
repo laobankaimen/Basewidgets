@@ -1,6 +1,7 @@
 // 完整接入示例：高 DPI 设置→QApplication→初始化主题→组合主窗口。
 // --smoke-test 遍历所有页面并退出；普通启动展示交互，--verify 开启可选回归验证。
 #include <QApplication>
+#include <basewidgets/Core/UiScaleManager.h>
 #include <QCommandLineParser>
 #include <QCloseEvent>
 #include <QSettings>
@@ -122,20 +123,22 @@ int runDemoSmokeChecks(DemoMainWindow& host, const DemoOptions& options) {
             require(mainTabWidget->tabBar()->isHidden(),"top-level tab bar is replaced by sidebar");
             require(mainTabWidget->tabText(DemoPage::Common)=="常用组件","views live in the common components tab");
             require(mainTabWidget->tabText(DemoPage::Dashboard)=="总览","dashboard is the overview entry");
-            for (int width : {1100,640}) {
-                window->resize(width,760);
+            for (int designWidth : {1100,640}) {
+                const QSize target=UiMetrics::size(window,designWidth,760);
+                const int width=target.width();
+                window->resize(target);
                 QApplication::processEvents();
                 // 收窄时侧栏先按最小宽度收起，随后窗口才能继续缩到目标宽度。
                 if(window->width()!=width) {
                     // 侧栏收起需要一次布局事件；重试期间不视为失败。
                     qInfo()<<"Demo smoke: resize after sidebar collapse"<<width<<"current"<<window->width();
-                    for(int pass=0;pass<3;++pass) { QApplication::processEvents(); window->resize(width,760); QApplication::processEvents(); }
+                    for(int pass=0;pass<3;++pass) { QApplication::processEvents(); window->resize(target); QApplication::processEvents(); }
                 }
                 if(window->width()!=width)
                     qWarning()<<"Demo smoke: requested width"<<width<<"got"<<window->width()
                              <<"minimum"<<window->minimumWidth()<<window->minimumSizeHint();
                 ok = window->width()==width && ok;
-                require(sidebar && sidebar->isVisible()==(width>=900),"sidebar follows responsive breakpoint");
+                require(sidebar && sidebar->isVisible()==(designWidth>=900),"sidebar follows responsive breakpoint");
                 for (const QString theme : StyleManagerAdapter::instance()->themes()) {
                     auto* manager = StyleManagerAdapter::instance();
                     ok = manager->setCurrentTheme(theme) && manager->updateTheme() && ok;
@@ -156,7 +159,7 @@ int runDemoSmokeChecks(DemoMainWindow& host, const DemoOptions& options) {
                             if (!captureDir.isEmpty())
                                 ok = image.save(QDir(captureDir).filePath(QString("demo-%1-%2-%3-%4.png").arg(width).arg(theme).arg(i).arg(s))) && ok;
                             // 输入页下半部含表单字段与范围控件，额外抓一张滚动到底的截图。
-                            if (!captureDir.isEmpty() && width==1100 && theme==QStringLiteral("dark")
+                            if (!captureDir.isEmpty() && designWidth==1100 && theme==QStringLiteral("dark")
                                 && i==DemoPage::Basic && s==DemoPage::InputsSub) {
                                 for (auto* scroll : mainTabWidget->widget(i)->findChildren<QScrollArea*>()) {
                                     if (!scroll->isVisible()) continue; // 只抓当前二级页签的滚动区。

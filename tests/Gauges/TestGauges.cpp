@@ -217,7 +217,7 @@ private slots:
         QCOMPARE(tasks.queues().size(),2); QCOMPARE(tasks.queues().first().id,QString("import"));
         QSignalSpy activated(&tasks,&TaskQueueDashboard::stateActivated);
         tasks.show(); tasks.activateWindow(); tasks.setFocus(); QTest::qWait(10);
-        QTest::mouseClick(&tasks,Qt::LeftButton,Qt::NoModifier,QPoint(360,105));
+        QTest::mouseClick(&tasks,Qt::LeftButton,Qt::NoModifier,QPoint(tasks.width()*7/8,UiMetrics::dp(&tasks,110)));
         QCOMPARE(activated.count(),1); QCOMPARE(activated.last().at(0).toString(),QString("import"));
         QCOMPARE(qvariant_cast<TaskQueueDashboard::State>(activated.last().at(1)),TaskQueueDashboard::State::Failed);
         // Reordering a snapshot preserves keyboard focus on the stable business ID.
@@ -231,7 +231,7 @@ private slots:
         });
         QContextMenuEvent event(QContextMenuEvent::Keyboard,QPoint(),QPoint()); QApplication::sendEvent(&tasks,&event);
         QVERIFY(opened); opened->close();
-        QVERIFY(tasks.setQueues({})); QVERIFY(tasks.sizeHint().height()<200);
+        QVERIFY(tasks.setQueues({})); QCOMPARE(tasks.sizeHint().height(),UiMetrics::dp(&tasks,150));
     }
     void qualityDashboardValidationAndInteraction()
     {
@@ -243,7 +243,7 @@ private slots:
         auto invalid=snapshot; invalid.valid=1000; QVERIFY(!quality.setSnapshot(invalid)); QCOMPARE(quality.snapshot().valid,quint64(700));
         QSignalSpy activated(&quality,&DataQualityDashboard::categoryActivated);
         quality.show(); quality.activateWindow(); quality.setFocus(); QTest::qWait(10);
-        QTest::mouseClick(&quality,Qt::LeftButton,Qt::NoModifier,QPoint(100,252));
+        QTest::mouseClick(&quality,Qt::LeftButton,Qt::NoModifier,QPoint(quality.width()/2,UiMetrics::dp(&quality,253)));
         QCOMPARE(activated.count(),1); QCOMPARE(qvariant_cast<DataQualityDashboard::Category>(activated.last().first()),DataQualityDashboard::Category::Corrupt);
         QTest::keyClick(&quality,Qt::Key_Down); QTest::keyClick(&quality,Qt::Key_Space);
         QCOMPARE(qvariant_cast<DataQualityDashboard::Category>(activated.last().first()),DataQualityDashboard::Category::Duplicate);
@@ -272,7 +272,7 @@ private slots:
         TaskQueueDashboard tasks; tasks.resize(420,380);
         QVERIFY(tasks.setQueues({{"a","First",1,2,3,4},{"b","Second",5,6,7,8}})); tasks.show();
         QSignalSpy states(&tasks,&TaskQueueDashboard::stateActivated);
-        const QPoint first(50,105);
+        const QPoint first(tasks.width()/8,UiMetrics::dp(&tasks,110));
         QTest::mousePress(&tasks,Qt::LeftButton,Qt::NoModifier,first); QCOMPARE(states.count(),0);
         QVERIFY(tasks.setQueues({{"b","Second",5,6,7,8},{"a","First",1,2,3,4}}));
         QTest::mouseRelease(&tasks,Qt::LeftButton,Qt::NoModifier,first); QCOMPARE(states.count(),0);
@@ -283,14 +283,15 @@ private slots:
         QCOMPARE(states.first().first().toString(),QString("b"));
         DataQualityDashboard quality; quality.resize(420,380); QVERIFY(quality.setSnapshot({100,1,2,3,4})); quality.show();
         QSignalSpy categories(&quality,&DataQualityDashboard::categoryActivated);
-        QTest::mousePress(&quality,Qt::LeftButton,Qt::NoModifier,QPoint(50,175)); QCOMPARE(categories.count(),0);
+        const QPoint valid(quality.width()/2,UiMetrics::dp(&quality,185));
+        QTest::mousePress(&quality,Qt::LeftButton,Qt::NoModifier,valid); QCOMPARE(categories.count(),0);
         quality.clear();
-        QTest::mouseRelease(&quality,Qt::LeftButton,Qt::NoModifier,QPoint(50,175)); QCOMPARE(categories.count(),0);
+        QTest::mouseRelease(&quality,Qt::LeftButton,Qt::NoModifier,valid); QCOMPARE(categories.count(),0);
         QVERIFY(quality.setSnapshot({100,1,2,3,4}));
-        QTest::mousePress(&quality,Qt::LeftButton,Qt::NoModifier,QPoint(50,175));
+        QTest::mousePress(&quality,Qt::LeftButton,Qt::NoModifier,valid);
         quality.setEnabled(false); quality.setEnabled(true);
-        QTest::mouseRelease(&quality,Qt::LeftButton,Qt::NoModifier,QPoint(50,175)); QCOMPARE(categories.count(),0);
-        QTest::mouseClick(&quality,Qt::LeftButton,Qt::NoModifier,QPoint(50,175)); QCOMPARE(categories.count(),1);
+        QTest::mouseRelease(&quality,Qt::LeftButton,Qt::NoModifier,valid); QCOMPARE(categories.count(),0);
+        QTest::mouseClick(&quality,Qt::LeftButton,Qt::NoModifier,valid); QCOMPARE(categories.count(),1);
     }
     void storageLegendKeepsSmallSegmentsReachable()
     {

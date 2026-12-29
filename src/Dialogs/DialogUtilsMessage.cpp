@@ -6,26 +6,26 @@
 #include <basewidgets/Dialogs/DialogUtils.h>
 #include <basewidgets/Core/FramelessDialog.h>
 #include <basewidgets/Core/StyleManagerAdapter.h>
+#include <basewidgets/Core/UiScaleManager.h>
 
 #include <QColor>
 #include <QPointer>
 #include <QHBoxLayout>
-#include <QVBoxLayout>
 #include <QIcon>
 #include <QLabel>
 #include <QPixmap>
 #include <QVariant>
 #include <QWidget>
 #include <QScrollArea>
+#include <QScrollBar>
 #include "DialogTextLabel_p.h"
 
 namespace basewidgets {
 
 namespace {
 
-QPixmap makeBadgeIcon(const QString& shape)
+QPixmap makeBadgeIcon(const QString& shape, int size)
 {
-    constexpr int size = 32;
     if (shape == "check") {
         return StyleManagerAdapter::instance()->loadThemeAwareSvgIcon(":/styles/themes/common/icons/circle_check.svg").pixmap(size, size);
     }
@@ -50,16 +50,12 @@ QWidget* createMessageBody(QWidget* parent, const QString& text, const QString& 
     body->setProperty("bwMsgContent", QVariant(true));
     body->setProperty("msgContent", QVariant(true));
 
-    auto* centerLayout = new QVBoxLayout(body);
-    centerLayout->setContentsMargins(0, 0, 0, 0);
-    centerLayout->setSpacing(0);
-    centerLayout->addStretch();
-    auto* layout = new QHBoxLayout;
+    // 滚动条出现后按实际可用宽度重新折行，避免嵌套布局保留较宽时的文字高度。
+    auto* layout = new QHBoxLayout(body);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(10);
 
     auto* iconLabel = new QLabel(body);
-    iconLabel->setPixmap(makeBadgeIcon(shape));
 
     auto* textLabel = new DialogTextLabel(text, body);
     textLabel->setTextFormat(Qt::PlainText); // User messages are text, not implicit HTML.
@@ -68,10 +64,8 @@ QWidget* createMessageBody(QWidget* parent, const QString& text, const QString& 
     textLabel->setAlignment(Qt::AlignLeading | Qt::AlignVCenter);
     iconLabel->setObjectName("DialogMessageIcon");
 
-    layout->addWidget(iconLabel,0,Qt::AlignTop);
+    layout->addWidget(iconLabel,0,Qt::AlignVCenter);
     layout->addWidget(textLabel, 1);
-    centerLayout->addLayout(layout);
-    centerLayout->addStretch();
 
     auto* scroll = new DialogPromptScrollArea(parent);
     scroll->setProperty("bwMsgContent", QVariant(true));
@@ -82,9 +76,17 @@ QWidget* createMessageBody(QWidget* parent, const QString& text, const QString& 
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setWidgetResizable(true);
+    QObject::connect(scroll->verticalScrollBar(),&QScrollBar::rangeChanged,iconLabel,
+                     [layout,iconLabel](int minimum,int maximum) {
+        layout->setAlignment(iconLabel,maximum>minimum ? Qt::AlignTop : Qt::AlignVCenter);
+    });
     scroll->setWidget(body);
-    scroll->setMinimumHeight(32);
-    scroll->setMaximumHeight(320);
+    UiScaleManager::instance()->bind(scroll,[scroll,iconLabel,shape] {
+        const int size=UiMetrics::dp(scroll,32);
+        iconLabel->setPixmap(makeBadgeIcon(shape,size));
+        scroll->setMinimumHeight(size);
+        scroll->setMaximumHeight(UiMetrics::dp(scroll,320));
+    });
     return scroll;
 }
 

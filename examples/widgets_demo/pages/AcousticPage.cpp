@@ -1,6 +1,7 @@
 // 所有信号、文件名和存储数字均为演示数据，不接入本机采集卡或真实录音。
 // 展示约定：ADC 数据按满幅 1 归一化，频谱使用周期 Hann 的单边 PSD，不伪称校准 SPL。
 #include "AcousticPage.h"
+#include "DemoMetrics.h"
 #include <basewidgets/Acoustics/AcousticAnalysis.h>
 #include <basewidgets/Charts/AcousticWaveformPlot.h>
 #include <basewidgets/Charts/AcousticSpectrumPlot.h>
@@ -49,20 +50,20 @@ AcousticPage::AcousticPage(QWidget* parent) : StyledWidget(parent)
     auto* scroll=new ScrollArea(this); scroll->setFrameShape(QFrame::NoFrame); outer->addWidget(scroll,1);
     auto* content=new StyledWidget; auto* layout=new QVBoxLayout(content); layout->setContentsMargins(0,0,0,0); layout->setSpacing(14);
     auto* metrics=new QWidget; auto* metricLayout=new ResponsiveGridLayout(metrics,280,2); metricLayout->setContentsMargins(0,0,0,0);
-    m_quality=new SignalQualityMeter; m_quality->setChannelName("CH1 · ADC 信号质量"); m_quality->setFixedHeight(220);
-    m_status=new AcquisitionStatusPanel; m_status->setFixedHeight(220); metricLayout->addWidget(m_quality); metricLayout->addWidget(m_status); layout->addWidget(metrics);
-    m_wave=new AcousticWaveformPlot; m_wave->setObjectName("AcousticDemoWaveform"); m_wave->setMinimumHeight(290);
+    m_quality=new SignalQualityMeter; m_quality->setChannelName("CH1 · ADC 信号质量");
+    m_status=new AcquisitionStatusPanel; metricLayout->addWidget(m_quality); metricLayout->addWidget(m_status); layout->addWidget(metrics);
+    m_wave=new AcousticWaveformPlot; m_wave->setObjectName("AcousticDemoWaveform"); widgets_demo::bindMinimumHeight(m_wave,290);
     m_wave->configure(rate,32768); m_wave->addChannel("CH1 · 线谱+扫频"); m_wave->addChannel("CH2 · 含削波示例");
     // 展示与采集解耦：公共曲线默认按像素保峰值抽样、30 FPS 合并刷新。
     // 仍按完整采样块写入，不能先每 N 点取一个，否则会漏掉短暂冲击峰。
     m_wave->setMaximumFrameRate(30); m_wave->setVisibleDuration(.02); layout->addWidget(m_wave);
-    m_spectrum=new AcousticSpectrumPlot; m_spectrum->setObjectName("AcousticDemoSpectrum"); m_spectrum->setMinimumHeight(290); m_spectrum->setLevelRange(-120,0); layout->addWidget(m_spectrum);
+    m_spectrum=new AcousticSpectrumPlot; m_spectrum->setObjectName("AcousticDemoSpectrum"); widgets_demo::bindMinimumHeight(m_spectrum,290); m_spectrum->setLevelRange(-120,0); layout->addWidget(m_spectrum);
     auto* spectrumHint=new Label("PSD 与每频点功率不是同一量纲。频带功率需在线性域积分；未提供水听器标定时不显示 dB re 1 μPa。",content);
     spectrumHint->setWordWrap(true); layout->addWidget(spectrumHint);
-    m_spectrogram=new AcousticSpectrogramPlot; m_spectrogram->setObjectName("AcousticDemoSpectrogram"); m_spectrogram->setMinimumHeight(360); m_spectrogram->setLevelRange(-110,-20); layout->addWidget(m_spectrogram);
+    m_spectrogram=new AcousticSpectrogramPlot; m_spectrogram->setObjectName("AcousticDemoSpectrogram"); widgets_demo::bindMinimumHeight(m_spectrogram,360); m_spectrogram->setLevelRange(-110,-20); layout->addWidget(m_spectrogram);
     auto* gapHint=new Label("每 23 帧跳过一个分析帧来演示空行（原始采集样点仍完整）。横轴 Hz，纵轴帧中心秒，色标固定。",content);
     gapHint->setWordWrap(true); layout->addWidget(gapHint);
-    m_timeline=new RecordingTimelinePlot; m_timeline->setObjectName("AcousticDemoTimeline"); m_timeline->setMinimumHeight(270); layout->addWidget(m_timeline);
+    m_timeline=new RecordingTimelinePlot; m_timeline->setObjectName("AcousticDemoTimeline"); widgets_demo::bindMinimumHeight(m_timeline,270); layout->addWidget(m_timeline);
     m_timeline->setRecords({{"rec-01","CH1","CH1_001.wav",0,18,RecordingState::Ready},
         {"rec-02","CH1","CH1_002.wav",22,43,RecordingState::Ready},{"rec-03","CH1","CH1_003.wav",45,60,RecordingState::Processing},
         {"rec-04","CH2","CH2_001.wav",0,18,RecordingState::Ready},{"rec-05","CH2","CH2_002.wav",24,40,RecordingState::Flagged},

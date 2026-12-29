@@ -122,7 +122,7 @@ DashboardPage::DashboardPage(QWidget* parent) : StyledWidget(parent)
         const int margin=UiMetrics::dp(plot,10);
         root->setContentsMargins(margin,margin,margin,margin);
         layout->setContentsMargins(0,0,UiMetrics::dp(plot,4),0);
-        layout->setSpacing(UiMetrics::dp(plot,14));
+        layout->setSpacing(UiMetrics::dp(plot,8));
         plot->setMinimumSize(UiMetrics::size(plot,240,290));
     });
     scroll->setWidget(content);

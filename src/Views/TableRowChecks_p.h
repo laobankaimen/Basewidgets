@@ -93,6 +93,9 @@ public:
         allCheck->setFocusPolicy(Qt::StrongFocus);
         setCornerButtonEnabled(false);
     }
+    bool setStretchColumn(int column);
+    int stretchColumn() const { return m_stretchColumn; }
+    void fitColumns(bool measure=true);
     CheckedRowsHeader* rowChecks=nullptr;
     CheckBox* allCheck=nullptr;
     void setChecksVisible(bool visible) {
@@ -101,6 +104,10 @@ public:
     }
     void refreshChecks() { rowChecks->viewport()->update(); updateGeometries(); }
 protected:
+    void resizeEvent(QResizeEvent* event) override {
+        TableView::resizeEvent(event);
+        fitColumns(false);
+    }
     void updateGeometries() override {
         TableView::updateGeometries();
         if(!allCheck || !rowChecks)return;
@@ -120,5 +127,11 @@ protected:
         }
         TableView::keyPressEvent(event);
     }
+private:
+    struct ColumnWidth { int measured=0, applied=0; };
+    QVector<ColumnWidth> m_widths;
+    int m_stretchColumn=-1;
+    QHeaderView::ResizeMode m_previousMode=QHeaderView::Interactive;
+    bool m_fitting=false;
 };
 }

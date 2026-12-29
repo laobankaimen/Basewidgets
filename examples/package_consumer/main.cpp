@@ -16,6 +16,7 @@
 #include <basewidgets/Inputs/SearchableComboBox.h>
 #include <basewidgets/Inputs/MultiSelectComboBox.h>
 #include <basewidgets/Views/TreeTable.h>
+#include <basewidgets/Views/AdvancedTable.h>
 #include <QStandardItemModel>
 #include <QAbstractProxyModel>
 #include <basewidgets/Dialogs/LoginDialog.h>
@@ -51,6 +52,10 @@ int main(int argc, char* argv[])
         multiple.setSelectedOptions({QStringLiteral("Station B")});
         if (multiple.selectedOptions()!=QStringList{QStringLiteral("Station B")}) return 7;
         QStandardItemModel records;
+        basewidgets::AdvancedTable table;
+        records.setColumnCount(1);
+        table.setSourceModel(&records);
+        if (!table.setStretchColumn(0) || table.stretchColumn()!=0) return 22;
         auto* group=new QStandardItem(QStringLiteral("Group"));
         records.appendRow(group); group->appendRow(new QStandardItem(QStringLiteral("5")));
         basewidgets::TreeTable tree; tree.setModel(&records); tree.setColumnAggregation(0,basewidgets::TreeTable::Sum);

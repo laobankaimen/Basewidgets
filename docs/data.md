@@ -21,6 +21,7 @@ auto* table = new AdvancedTable(parent);
 table->setSourceModel(recordingModel);
 table->setPresentationMode(AdvancedTable::PresentationMode::Paged);
 table->setPageSize(50);
+table->setStretchColumn(1); // 示例中第 1 列是录音文件名，优先使用宽屏余量
 table->setSelectionMode(QAbstractItemView::ExtendedSelection);
 table->setSelectionBehavior(QAbstractItemView::SelectRows);
 table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -70,6 +71,10 @@ table->clearCheckedRows();
 行复选框点击切换，聚焦单元格后 `Ctrl+Space` 切换该记录；表头全选框可 Tab 聚焦并用 Space 操作。批量全选/清空只发送一次 `checkedRowsChanged`。Demo 显示跨页勾选数量并提供“清空勾选”。现有高亮选择、固定选中与 CSV Selection 的语义不变。
 
 ### 显示列与恢复
+
+默认沿用 Qt 的末列拉伸。需要突出文件名等长文本时，在设置模型和分页大小后调用 `setStretchColumn(逻辑列号)`。表格按表头和当前视图的数据样本估宽，使用 Qt 的 32 行测量精度。余量充足时，指定列分两份，其他自动调整的列各分一份。宽度不足时指定列可以收缩，建议模型用 `Qt::ToolTipRole` 提供完整文本。
+
+`stretchColumn()` 返回当前逻辑列号。传入越界列号返回 `false` 并保持原状，`setStretchColumn(-1)` 恢复默认末列拉伸。调整窗口或改变字体后，其他列中已手动调整的宽度保留。翻页和筛选不会逐行重新估宽。更换模型、重置模型或改变列结构后，按新的字段顺序重新指定拉伸列。
 
 工具栏列菜单和右键“显示列”共用动作。只剩一列可见时，两个入口及“隐藏此列”都禁止隐藏最后一列。“恢复显示已隐藏的列”只处理通过菜单隐藏的列。应用预先用 `view()->hideColumn()` 隐藏的列在菜单中禁用。列显隐不提供数据访问控制，敏感列应由源模型或业务代理排除。
 
@@ -155,7 +160,7 @@ connect(pager, &basewidgets::Pagination::pageSizeChanged, receiver, [](int size)
 
 - `setCurrentPage` 越界时夹取到 `[0, pageCount-1]`；`setPageCount(0)` 收敛到第 0 页并禁用跳转。只有一页时自动隐藏页码和跳页，避免一排禁用按钮。
 - `setPageSize` 拒绝非正数；`setPageSizeOptions` 忽略非法和重复值，全部非法时返回 `false` 并保留旧选项。每页条数、跳转框和页码按钮按当前字体及最大数值动态留白，页码区的槽位数取实际可用宽度。大字体或长数字无法排成一行时，摘要、每页条数、跳转和翻页自动分行。
-- `setSummaryVisible`、`setPageSizeVisible`、`setJumpVisible`、`setFirstLastVisible` 分别控制入口；窄宽度下页码窗口收缩为当前页，布局折行，均不影响已经配置的显隐。
+- `setSummaryVisible`、`setPageSizeVisible`、`setJumpVisible`、`setFirstLastVisible` 分别控制入口。窄窗口先分行、减少相邻页码。仍放不下时暂时收起首页和尾页，保留上一页、当前页和下一页。窗口变宽后按原配置恢复。未打开的标签页在首次分配宽度前按单行估高。
 - `setSummaryText` 接受单行纯文本。摘要过长时只在绘制时省略，`summaryText()` 与辅助名称保留原文。悬停默认显示完整摘要，`setSummaryToolTip` 可单独指定说明，传空字符串恢复默认提示。
 - 运行时切换语言会刷新分页自带的标签、按钮提示与辅助名称，业务摘要由调用方翻译。切换语言、字号或更新摘要时，跳页框保留正在输入的页码，按 Enter 或移开焦点后才跳页。
 - 摘要与字段标签使用主题次要文字色；主题切换时自动更新调色板，页码和当前页保持主对比度。

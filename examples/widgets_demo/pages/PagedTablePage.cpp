@@ -38,6 +38,7 @@ PagedTablePage::PagedTablePage(QWidget* parent) : StyledWidget(parent)
     for(int i=0;i<source->rowCount();++i) {
         source->setData(source->index(i,0),1000+i);
         source->setData(source->index(i,1),QString("station_%1_%2.wav").arg(i%4+1).arg(i,4,10,QChar('0')));
+        source->setData(source->index(i,1),source->index(i,1).data(),Qt::ToolTipRole);
         source->setData(source->index(i,2),QString("测站 %1").arg(i%4+1));
         source->setData(source->index(i,3),64+i%50*8);
         source->setData(source->index(i,4),30+i%12*10);
@@ -45,6 +46,7 @@ PagedTablePage::PagedTablePage(QWidget* parent) : StyledWidget(parent)
     }
     auto* table=new AdvancedTable(this); table->setObjectName("RecordingAdvancedTable");
     table->setSourceModel(source); table->setPageSize(20);
+    table->setStretchColumn(1);
     table->setSelectionMode(QAbstractItemView::ExtendedSelection);
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);

@@ -1,5 +1,6 @@
 #include <basewidgets/Views/Pagination.h>
 #include <basewidgets/Core/ThemeTokens.h>
+#include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Inputs/ComboBox.h>
 #include <basewidgets/Inputs/ElidedLabel.h>
 #include <basewidgets/Inputs/Label.h>
@@ -77,7 +78,6 @@ void Pagination::init()
     m_next->setToolTip(tr("下一页"));
     m_last->setToolTip(tr("尾页"));
     for (auto* button : {m_first, m_prev, m_next, m_last}) {
-        button->setFixedWidth(32);
         button->setAccessibleName(button->toolTip());
         button->setAppearance(ButtonAppearance::Subtle);
         button->setProperty("page", true);
@@ -142,7 +142,14 @@ void Pagination::reflow()
 {
     updatePageMetrics();
     const int spacing=m_rows.first()->spacing();
-    const int available=qMax(1,width()-m_root->contentsMargins().left()-m_root->contentsMargins().right());
+    const int arrowWidth=UiMetrics::dp(this,32);
+    for (auto* button : {m_first,m_prev,m_next,m_last}) button->setFixedWidth(arrowWidth);
+    const auto margins=m_root->contentsMargins();
+    const int available=m_hasLayoutWidth ? qMax(1,width()-margins.left()-margins.right()) : QWIDGETSIZE_MAX;
+    // 大字号长页码放不下时优先保留上一页、当前页和下一页。窗口变宽后恢复首尾按钮。
+    const bool showBounds=m_firstLastVisible && m_pageCount>1 && available>=4*(arrowWidth+spacing)+m_pageButtonWidth;
+    m_first->setVisible(showBounds);
+    m_last->setVisible(showBounds);
     auto groupWidth=[spacing](const QList<QWidget*>& widgets) {
         int result=0;
         for (auto* widget:widgets) {
@@ -162,7 +169,8 @@ void Pagination::reflow()
     const int preferredNav=m_pageNumbers->isHidden()?0:navFixed+preferredSlots*m_pageButtonWidth+(preferredSlots-1)*m_pageLayout->spacing();
     const int singleWidth=summaryWidth+sizeWidth+jumpWidth+preferredNav+3*spacing;
     const bool oneRow=singleWidth<=available;
-    const int navAvailable=oneRow?available-summaryWidth-sizeWidth-jumpWidth-3*spacing:available;
+    const int navAvailable=oneRow?preferredNav:available;
+    if (!m_pageNumbers->isHidden()) m_pageButtonWidth=qMin(m_pageButtonWidth,qMax(1,navAvailable-navFixed));
     m_pageSlotCount=visiblePageSlots(navAvailable-navFixed);
     m_pageNumbers->setFixedWidth(m_pageSlotCount*m_pageButtonWidth+(m_pageSlotCount-1)*m_pageLayout->spacing());
     for (auto* row:m_rows) while(auto* item=row->takeAt(0)) delete item;
@@ -364,6 +372,7 @@ QSize Pagination::minimumSizeHint() const
 void Pagination::resizeEvent(QResizeEvent* event)
 {
     StyledWidget::resizeEvent(event);
+    m_hasLayoutWidth=true;
     updateSummary();
     rebuild();
 }
@@ -400,8 +409,6 @@ void Pagination::updateState()
     const bool showNavigation = m_pageCount > 1;
     m_jumpLabel->setVisible(m_jumpVisible && showNavigation);
     m_jump->setVisible(m_jumpVisible && showNavigation);
-    m_first->setVisible(m_firstLastVisible && showNavigation);
-    m_last->setVisible(m_firstLastVisible && showNavigation);
     m_pageNumbers->setVisible(showNavigation);
 
     const int maximum = qMax(1, m_pageCount);

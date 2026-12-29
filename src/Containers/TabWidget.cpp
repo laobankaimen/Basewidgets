@@ -5,6 +5,7 @@
 #include <basewidgets/Containers/TabWidget.h>
 #include <basewidgets/Core/StyleManagerAdapter.h>
 #include <QTabBar>
+#include <QStackedWidget>
 
 using namespace acss;
 
@@ -23,6 +24,16 @@ TabWidget::TabWidget(acss::QtAdvancedStylesheet* manager, QWidget* parent)
 }
 
 TabWidget::~TabWidget() = default;
+
+QSize TabWidget::minimumSizeHint() const
+{
+    // 文档模式下显式隐藏的标签栏不占空间，Qt 5 仍将其计入最小尺寸。
+    if (documentMode() && tabBar()->isHidden() && !cornerWidget(Qt::TopLeftCorner) && !cornerWidget()) {
+        if (auto* stack=findChild<QStackedWidget*>(QString(),Qt::FindDirectChildrenOnly))
+            return stack->minimumSizeHint().expandedTo(stack->minimumSize());
+    }
+    return QTabWidget::minimumSizeHint();
+}
 
 void TabWidget::setHoverEffectEnabled(bool enabled)
 {

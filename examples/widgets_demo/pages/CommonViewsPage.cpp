@@ -1,6 +1,7 @@
 // 数据视图示例：各模型以视图为 QObject 父对象，页面销毁时自动释放；
 // 选择、排序和筛选沿用 Qt model/view API，控件不访问真实业务数据。
 #include "CommonViewsPage.h"
+#include "DemoMetrics.h"
 #include <basewidgets/Containers/GroupBox.h>
 #include <basewidgets/Containers/ResultState.h>
 #include <basewidgets/Containers/ResponsiveGridLayout.h>
@@ -30,7 +31,11 @@ CommonViewsPage::CommonViewsPage(QWidget* parent) : StyledWidget(parent)
     auto* layout = new QVBoxLayout(content);
     layout->setContentsMargins(10, 10, 10, 10);
     layout->setSpacing(8);
-    auto* cards = new ResponsiveGridLayout(nullptr, 300, 3);
+    auto* cards = new ResponsiveGridLayout(nullptr, 300, 2);
+    cards->setStretchRows(true);
+    UiScaleManager::instance()->bind(cards,[cards,content] {
+        cards->setMinimumColumnWidth(UiMetrics::dp(content,300));
+    });
     cards->setContentsMargins(0, 0, 0, 0);
     cards->setSpacing(8);
     layout->addLayout(cards);
@@ -125,9 +130,10 @@ CommonViewsPage::CommonViewsPage(QWidget* parent) : StyledWidget(parent)
     tableModel->appendRow({new QStandardItem("C"), new QStandardItem("华南"), new QStandardItem("150")});
     table->setModel(tableModel);
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    table->verticalHeader()->setDefaultSectionSize(qMax(26, table->fontMetrics().height() + 8));
-    tableLayout->addWidget(table, 0, Qt::AlignTop);
-    tableLayout->addStretch();
+    UiScaleManager::instance()->bind(table,[table] {
+        table->verticalHeader()->setDefaultSectionSize(qMax(UiMetrics::dp(table,26),table->fontMetrics().height()+8));
+    });
+    tableLayout->addWidget(table,1);
     cards->addWidget(tableCard);
 
     auto* treeCard = new GroupBox("树形表格 · 分组汇总", content);
@@ -154,19 +160,15 @@ CommonViewsPage::CommonViewsPage(QWidget* parent) : StyledWidget(parent)
     tree->setColumnAggregation(2, TreeTable::Sum);
     tree->expandAll();
     tree->header()->setSectionResizeMode(QHeaderView::Stretch);
-    treeLayout->addWidget(tree, 0, Qt::AlignTop);
-    treeLayout->addStretch();
+    treeLayout->addWidget(tree,1);
     cards->addWidget(treeCard);
 
-    // 保留可读字号，限制示例视口的初始高度；更多项目在视图内部滚动。
+    // 宽屏把剩余高度分给数据视图，窄屏换行后保留可用的列表高度。
     for (auto* view : QList<QAbstractItemView*>{nav, list, table, tree}) {
-        view->setMinimumHeight(140);
-        view->setMaximumHeight(qMax(156, view->fontMetrics().height() * 7 + 12));
+        widgets_demo::bindMinimumHeight(view,140);
         view->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     }
-    for (auto* card : {navigation, tableCard, treeCard}) card->setMinimumHeight(220);
-
-    layout->addStretch();
+    for (auto* card : {navigation, tableCard, treeCard}) widgets_demo::bindMinimumHeight(card,220);
     scroll->setWidget(content);
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);

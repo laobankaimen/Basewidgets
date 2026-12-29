@@ -79,6 +79,11 @@ public:
     PagedProxyModel* pager() const { return m_paged; }
     QSortFilterProxyModel* sortFilterProxy() const { return m_sortFilter; }
     QHeaderView* header() const;
+    /** 指定优先拉伸的逻辑列，可拖动列按表头和当前页样本估宽，宽屏共享余量。
+     * 先设置模型。-1 恢复默认末列拉伸，越界返回 false。替换模型或变更列结构后重新设置。
+     * 字体变化保留手动列宽，分页和筛选不重排列宽。 */
+    bool setStretchColumn(int column);
+    int stretchColumn() const;
 
     /** 模式只是 UI/分页预设，不改变源模型、排序、筛选或固定记录。默认 Paged。 */
     void setPresentationMode(PresentationMode mode);

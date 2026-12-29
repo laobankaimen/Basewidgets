@@ -1,4 +1,5 @@
 #include "DirectionAnalysisPage.h"
+#include "DemoMetrics.h"
 #include <basewidgets/Charts/BeamPlots.h>
 #include <basewidgets/Charts/LofarDemonPlots.h>
 #include <basewidgets/Containers/ScrollArea.h>
@@ -22,14 +23,24 @@ DirectionAnalysisPage::DirectionAnalysisPage(QWidget* parent) : StyledWidget(par
     auto* row=new QHBoxLayout; m_run=new CheckBox("继续模拟",this); m_run->setObjectName("DirectionDemoRun"); row->addWidget(m_run);
     auto* reset=new PushButton("恢复所有视图",this); row->addWidget(reset); row->addStretch(); outer->addLayout(row);
     auto* colors=new QHBoxLayout;
-    auto spin=[&](double value) { auto* result=new QDoubleSpinBox(this); result->setRange(-1e12,1e12); result->setValue(value); result->setDecimals(1); result->setMinimumWidth(70); result->setMaximumWidth(130); return result; };
+    auto spin=[this](double value) {
+        auto* result=new QDoubleSpinBox(this);
+        result->setRange(-1e12,1e12);
+        result->setValue(value);
+        result->setDecimals(1);
+        UiScaleManager::instance()->bind(result,[result] {
+            result->setMinimumWidth(UiMetrics::dp(result,70));
+            result->setMaximumWidth(UiMetrics::dp(result,130));
+        });
+        return result;
+    };
     auto* lower=spin(-55); auto* upper=spin(-5); auto* threshold=spin(-30); auto* enabled=new CheckBox("显示门限",this);
     lower->setObjectName("DirectionLower"); upper->setObjectName("DirectionUpper");
     lower->setAccessibleName(tr("测向色标下限")); upper->setAccessibleName(tr("测向色标上限"));
     threshold->setAccessibleName(tr("显示门限值"));
     auto* rangeLabel=new Label(tr("测向色标"),this); rangeLabel->setBuddy(lower);
     colors->addWidget(rangeLabel); colors->addWidget(lower); colors->addWidget(new Label(tr("至"),this)); colors->addWidget(upper);
-    colors->addWidget(enabled); colors->addWidget(threshold); outer->addLayout(colors);
+    colors->addWidget(enabled); colors->addWidget(threshold); colors->addStretch(); outer->addLayout(colors);
     auto* status=new QStackedLayout;
     auto* output=new Label(tr("显示门限只隐藏低值，不修改原始响应。框选会发出可供业务处理的范围。"),this);
     output->setObjectName("DirectionOutput"); output->setWordWrap(true);
@@ -37,12 +48,12 @@ DirectionAnalysisPage::DirectionAnalysisPage(QWidget* parent) : StyledWidget(par
     status->addWidget(output); status->addWidget(error); outer->addLayout(status);
     auto* scroll=new ScrollArea(this); scroll->setFrameShape(QFrame::NoFrame); outer->addWidget(scroll,1);
     auto* content=new StyledWidget; auto* layout=new QVBoxLayout(content); layout->setContentsMargins(0,0,0,0); layout->setSpacing(14);
-    m_beams=new BeamPatternPlot; m_beams->setObjectName("DirectionDemoBeams"); m_beams->setMinimumHeight(300); layout->addWidget(m_beams);
-    m_history=new BearingHistoryPlot; m_history->setObjectName("DirectionDemoHistory"); m_history->setMinimumHeight(340);
+    m_beams=new BeamPatternPlot; m_beams->setObjectName("DirectionDemoBeams"); widgets_demo::bindMinimumHeight(m_beams,300); layout->addWidget(m_beams);
+    m_history=new BearingHistoryPlot; m_history->setObjectName("DirectionDemoHistory"); widgets_demo::bindMinimumHeight(m_history,340);
     m_history->configure(0,360,361,64,.125); m_history->setLevelRange(-55,-5); layout->addWidget(m_history);
-    m_lofar=new LofarPlot; m_lofar->setObjectName("DirectionDemoLofar"); m_lofar->setMinimumHeight(320); m_lofar->setLevelRange(-100,-20); layout->addWidget(m_lofar);
-    m_demon=new DemonSpectrumPlot; m_demon->setObjectName("DirectionDemoDemonSpectrum"); m_demon->setMinimumHeight(300); m_demon->setLevelRange(-100,0); layout->addWidget(m_demon);
-    m_demonHistory=new DemonHistoryPlot; m_demonHistory->setObjectName("DirectionDemoDemonHistory"); m_demonHistory->setMinimumHeight(320); m_demonHistory->setLevelRange(-100,-10); layout->addWidget(m_demonHistory);
+    m_lofar=new LofarPlot; m_lofar->setObjectName("DirectionDemoLofar"); widgets_demo::bindMinimumHeight(m_lofar,320); m_lofar->setLevelRange(-100,-20); layout->addWidget(m_lofar);
+    m_demon=new DemonSpectrumPlot; m_demon->setObjectName("DirectionDemoDemonSpectrum"); widgets_demo::bindMinimumHeight(m_demon,300); m_demon->setLevelRange(-100,0); layout->addWidget(m_demon);
+    m_demonHistory=new DemonHistoryPlot; m_demonHistory->setObjectName("DirectionDemoDemonHistory"); widgets_demo::bindMinimumHeight(m_demonHistory,320); m_demonHistory->setLevelRange(-100,-10); layout->addWidget(m_demonHistory);
     auto* explanation=new Label("DEMON 示例：fs=8192 Hz，4096 点，载频 2048 Hz，调制 32/64 Hz；带通 1800–2300 Hz，低通 100 Hz 后抽取 8。有限块处理有边缘效应。",content);
     explanation->setWordWrap(true); layout->addWidget(explanation); scroll->setWidget(content);
     auto showRangeError=[=](bool invalid) {

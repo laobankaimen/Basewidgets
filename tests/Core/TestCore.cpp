@@ -57,6 +57,9 @@ private slots:
     void applicationScaleRoundTrip()
     {
         auto* scale=UiScaleManager::instance();
+        const QFont startup=qApp->font();
+        struct RestoreScale { ~RestoreScale() { UiScaleManager::instance()->resetScale(); } } restore;
+        QVERIFY(scale->setScaleFactor(1.0));
         const QFont original=qApp->font();
         ToggleSwitch toggle;
         QSignalSpy changes(scale,&UiScaleManager::scaleFactorChanged);
@@ -73,6 +76,8 @@ private slots:
         QCOMPARE(qApp->font(),original);
         QCOMPARE(changes.count(),3);
         scale->resetScale();
+        QVERIFY(scale->isAutoScaleEnabled());
+        QCOMPARE(qApp->font(),startup);
     }
     void themesWithoutStylesheets()
     {
@@ -361,16 +366,16 @@ private slots:
     }
     void titleIconDpiAndAspectRatio()
     {
-        CustomTitleBar title; title.resize(600,48); title.setTitle("水声数据管理"); title.setSettingsVisible(true); title.setUserVisible(true);
+        CustomTitleBar title; title.resize(UiMetrics::size(&title,600,48)); title.setTitle("水声数据管理"); title.setSettingsVisible(true); title.setUserVisible(true);
         title.setUserInfo("演示用户"); title.show(); QCoreApplication::processEvents();
         auto* label=title.findChild<QLabel*>("TitleIcon"); QVERIFY(label);
-        QCOMPARE(label->size(),QSize(20,20)); QCOMPARE(title.settingsButton()->iconSize(),QSize(20,20)); QCOMPARE(title.userButton()->iconSize(),QSize(20,20));
+        QCOMPARE(label->size(),UiMetrics::size(&title,20,20)); QCOMPARE(title.settingsButton()->iconSize(),UiMetrics::size(&title,20,20)); QCOMPARE(title.userButton()->iconSize(),UiMetrics::size(&title,20,20));
         const QString directory=qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
         for(qreal scale:{1.,1.25,1.5,2.}) {
             QImage image(QSize(qRound(title.width()*scale),qRound(title.height()*scale)),QImage::Format_ARGB32_Premultiplied);
             image.setDevicePixelRatio(scale); image.fill(Qt::transparent); title.render(&image);
             if(!directory.isEmpty()) { QDir().mkpath(directory); QVERIFY(image.save(QString("%1/title-vector-%2.png").arg(directory).arg(scale))); }
-            QImage mark(QSize(qRound(20*scale),qRound(20*scale)),QImage::Format_ARGB32_Premultiplied);
+            QImage mark(label->size()*scale,QImage::Format_ARGB32_Premultiplied);
             mark.setDevicePixelRatio(scale); mark.fill(Qt::transparent); label->render(&mark);
             QRect blue;
             for(int y=0;y<mark.height();++y)for(int x=0;x<mark.width();++x) {
@@ -379,22 +384,22 @@ private slots:
             }
             QVERIFY(!blue.isEmpty()); QVERIFY(qAbs(blue.center().x()-mark.rect().center().x())<=1);
             QVERIFY(qAbs(blue.center().y()-mark.rect().center().y())<=1);
-            QVERIFY(blue.width()>16*scale); QVERIFY(blue.height()>16*scale);
+            QVERIFY(blue.width()>mark.width()*0.8); QVERIFY(blue.height()>mark.height()*0.8);
         }
         // A non-square application icon must fit rather than stretch/crop, even at DPR=2.
         QPixmap wide(80,40); wide.fill(Qt::red); title.setIcon(QIcon(wide));
-        QImage image(40,40,QImage::Format_ARGB32_Premultiplied); image.setDevicePixelRatio(2); image.fill(Qt::transparent); label->render(&image);
+        QImage image(label->size()*2,QImage::Format_ARGB32_Premultiplied); image.setDevicePixelRatio(2); image.fill(Qt::transparent); label->render(&image);
         QRect red;
-        for(int y=0;y<40;++y)for(int x=0;x<40;++x) {
+        for(int y=0;y<image.height();++y)for(int x=0;x<image.width();++x) {
             const auto color=image.pixelColor(x,y); if(color.red()>200&&color.green()<50)red=red.united(QRect(x,y,1,1));
         }
-        QVERIFY(qAbs(red.width()-2*red.height())<=2); QVERIFY(qAbs(red.center().y()-19)<=1);
+        QVERIFY(qAbs(red.width()-2*red.height())<=2); QVERIFY(qAbs(red.center().y()-image.rect().center().y())<=1);
         for(const auto& icon:{"settings","search","more","user","bell"})
             QVERIFY(QFile::exists(QString(":/styles/themes/common/icons/titlebar/%1.svg").arg(icon)));
     }
     void titleActionOpticalSizesAcrossThemesAndScales()
     {
-        CustomTitleBar title; title.resize(1100,48); title.setSearchVisible(false);
+        CustomTitleBar title; title.resize(UiMetrics::size(&title,1100,48)); title.setSearchVisible(false);
         title.setTitle("分析工作台"); title.setSettingsVisible(true); title.setUserVisible(true);
         title.setNotificationsVisible(true); title.setUserInfo("演示用户");
         QAction tasks("任务中心",&title); title.addTitleAction(&tasks);
@@ -405,23 +410,24 @@ private slots:
             auto* manager=StyleManagerAdapter::instance(); QVERIFY(manager->setCurrentTheme(theme)); QVERIFY(manager->updateTheme());
             QCoreApplication::processEvents();
             const QList<QToolButton*> controls{title.notificationButton(),title.settingsButton(),title.userButton()};
-            for(auto* control:controls) { QCOMPARE(control->iconSize(),QSize(20,20)); QVERIFY(!control->icon().isNull()); }
+            for(auto* control:controls) { QCOMPARE(control->iconSize(),UiMetrics::size(&title,20,20)); QVERIFY(!control->icon().isNull()); }
             QCOMPARE(controls[0]->geometry().center().y(),controls[1]->geometry().center().y());
             QCOMPARE(controls[1]->geometry().center().y(),controls[2]->geometry().center().y());
             for(qreal scale:{1.,1.25,1.5,2.}) {
                 QList<QRect> bounds;
                 for(auto* control:controls) {
-                    QImage icon(QSize(qRound(20*scale),qRound(20*scale)),QImage::Format_ARGB32_Premultiplied);
+                    QImage icon(control->iconSize()*scale,QImage::Format_ARGB32_Premultiplied);
                     icon.setDevicePixelRatio(scale); icon.fill(Qt::transparent);
-                    { QPainter painter(&icon); control->icon().paint(&painter,QRect(0,0,20,20)); }
+                    { QPainter painter(&icon); control->icon().paint(&painter,QRect(QPoint(),control->iconSize())); }
                     QRect ink;
                     for(int y=0;y<icon.height();++y)for(int x=0;x<icon.width();++x)
                         if(icon.pixelColor(x,y).alpha()>80)ink=ink.united(QRect(x,y,1,1));
-                    QVERIFY(!ink.isEmpty()); QVERIFY(ink.height()>=15*scale); QVERIFY(ink.height()<=20*scale);
+                    QVERIFY(!ink.isEmpty()); QVERIFY(ink.height()>=icon.height()*0.75); QVERIFY(ink.height()<=icon.height());
                     QVERIFY(qAbs(ink.center().y()-icon.rect().center().y())<=qCeil(scale));
                     bounds.append(ink);
                 }
-                for(const QRect& ink:bounds)QVERIFY(qAbs(ink.height()-bounds.first().height())<=qCeil(2*scale));
+                const int iconHeight=qRound(controls.first()->iconSize().height()*scale);
+                for(const QRect& ink:bounds)QVERIFY(qAbs(ink.height()-bounds.first().height())<=qCeil(iconHeight*0.1));
                 if(!directory.isEmpty()) {
                     QImage full(QSize(qRound(title.width()*scale),qRound(title.height()*scale)),QImage::Format_ARGB32_Premultiplied);
                     full.setDevicePixelRatio(scale); full.fill(Qt::transparent); title.render(&full);
@@ -452,7 +458,11 @@ private slots:
         QVERIFY(!direction->parentWidget()); QVERIFY(!direction->testAttribute(Qt::WA_QuitOnClose));
         QCOMPARE(primary.role(),ScreenWindow::Role::Primary); QCOMPARE(direction->role(),ScreenWindow::Role::Secondary);
         QCOMPARE(direction->titleBar()->profile(),CustomTitleBar::Profile::SecondaryWindow);
-        QCOMPARE(direction->titleBar()->height(),qMax(40,direction->titleBar()->fontMetrics().height()+20)); QCOMPARE(primary.titleBar()->height(),qMax(48,primary.titleBar()->fontMetrics().height()+20));
+        auto expectedHeight=[](CustomTitleBar* bar,int minimum) {
+            return qMax(UiMetrics::dp(bar,minimum),bar->fontMetrics().height()+UiMetrics::dp(bar,20));
+        };
+        QCOMPARE(direction->titleBar()->height(),expectedHeight(direction->titleBar(),40));
+        QCOMPARE(primary.titleBar()->height(),expectedHeight(primary.titleBar(),48));
         QVERIFY(direction->titleBar()->settingsButton()->isHidden()); QVERIFY(direction->titleBar()->userButton()->isHidden());
         QVERIFY(!direction->titleBar()->findChild<QToolButton*>("TitleBarMaxButton")->isHidden());
         QCOMPARE(direction->statusBar()->objectName(),QString("SecondaryScreenStatusBar"));
@@ -543,7 +553,7 @@ private slots:
         window.setWindowTitle("Window identity"); other.setWindowTitle("Second identity");
         QPixmap red(24,24); red.fill(Qt::red); QPixmap blue(24,24); blue.fill(Qt::blue);
         const QIcon windowIcon(red),overrideIcon(blue); window.setWindowIcon(windowIcon);
-        CustomTitleBar title;
+        CustomTitleBar title; title.resize(UiMetrics::size(&title,1100,48));
         title.attachToWindow(&window); QCOMPARE(title.title(),QString("Window identity")); QCOMPARE(title.icon().cacheKey(),windowIcon.cacheKey());
         title.setTitle("Independent title"); title.setIcon(overrideIcon);
         window.setWindowTitle("Changed window"); window.setWindowIcon(QIcon()); title.updateIcons();
@@ -576,7 +586,7 @@ private slots:
         title->setNotificationsVisible(true); title->notificationButton()->setUnreadCount(8);
         title->setUserInfo("演示用户",QPixmap(),"只读分析员"); layout->addWidget(title); layout->addStretch();
         auto* task=new QAction("任务中心",&window); title->addTitleAction(task);
-        window.resize(1100,240); window.show(); QTest::qWait(15);
+        window.resize(UiMetrics::size(&window,1100,240)); window.show(); QTest::qWait(15);
         QVERIFY(!title->searchEdit()->isHidden());
         auto* label=title->findChild<QLabel*>("TitleLabel"); QVERIFY(label);
         auto verifyNoOverlap=[&] {
@@ -598,7 +608,7 @@ private slots:
         for(auto alignment:{CustomTitleBar::TitleAlignment::Left,CustomTitleBar::TitleAlignment::Center}) {
             title->setTitleAlignment(alignment);
             for(int width:{1100,640,380,240}) {
-                window.resize(width,240); QApplication::processEvents(); verifyNoOverlap();
+                window.resize(UiMetrics::size(&window,width,240)); QApplication::processEvents(); verifyNoOverlap();
                 if(alignment==CustomTitleBar::TitleAlignment::Center && width>=640)
                     QVERIFY(qAbs(label->geometry().center().x()-title->rect().center().x())<=1);
                 if(!directory.isEmpty()) {
@@ -607,19 +617,19 @@ private slots:
                 }
             }
         }
-        window.resize(640,240); title->setTitleAlignment(CustomTitleBar::TitleAlignment::Left); QApplication::processEvents();
+        window.resize(UiMetrics::size(&window,640,240)); title->setTitleAlignment(CustomTitleBar::TitleAlignment::Left); QApplication::processEvents();
         auto* more=title->findChild<QToolButton*>("TitleBarMoreButton"); QVERIFY(more); QVERIFY(more->menu()->actions().contains(task));
         QSignalSpy taskTriggered(task,&QAction::triggered); task->trigger(); QCOMPARE(taskTriggered.count(),1);
         task->setVisible(false); QVERIFY(!more->menu()->actions().contains(task));
         task->setVisible(true); QVERIFY(more->menu()->actions().contains(task));
         delete task; QVERIFY(more->isHidden());
         QSignalSpy messages(title,&CustomTitleBar::notificationsRequested); title->notificationButton()->click(); QCOMPARE(messages.count(),1);
-        window.resize(240,240); QApplication::processEvents();
+        window.resize(UiMetrics::size(&window,240,240)); QApplication::processEvents();
         QAction* overflowMessage=nullptr; for(auto* action:more->menu()->actions())if(action->text().contains("消息中心"))overflowMessage=action;
         QVERIFY(overflowMessage); QVERIFY(overflowMessage->text().contains("8")); overflowMessage->trigger(); QCOMPARE(messages.count(),2);
         title->notificationButton()->setEnabled(false); QVERIFY(!overflowMessage->isEnabled()); title->notificationButton()->setEnabled(true); QVERIFY(overflowMessage->isEnabled());
         title->setNotificationsVisible(false); for(auto* action:more->menu()->actions())QVERIFY(!action->text().contains("消息中心"));
-        window.resize(640,240); QApplication::processEvents();
+        window.resize(UiMetrics::size(&window,640,240)); QApplication::processEvents();
         QFont large=title->font(); large.setPixelSize(28); title->setFont(large); QApplication::processEvents();
         QVERIFY(title->height()>=title->fontMetrics().height()+20); verifyNoOverlap();
         title->setLayoutDirection(Qt::RightToLeft); QApplication::processEvents(); verifyNoOverlap();
@@ -655,7 +665,7 @@ private slots:
             for(int i=0;i<visible.size();++i)for(int j=i+1;j<visible.size();++j)
                 QVERIFY2(!visible[i]->geometry().intersects(visible[j]->geometry()),qPrintable(visible[i]->objectName()+" / "+visible[j]->objectName()));
         };
-        window.resize(1400,240); window.show(); QTest::qWait(10); verifyLayout();
+        window.resize(UiMetrics::size(&window,1400,240)); window.show(); QTest::qWait(10); verifyLayout();
         QVERIFY(firstButton->isVisible()&&secondButton->isVisible());
         QVERIFY(firstButton->geometry().right()<secondButton->x());
         QVERIFY(secondButton->geometry().right()<icon->x());
@@ -668,7 +678,7 @@ private slots:
         QCOMPARE(triggered.count(),2); QVERIFY(!first->isChecked()); QVERIFY(firstButton->hasFocus());
         first->setEnabled(false); QVERIFY(!firstButton->isEnabled()); first->setEnabled(true);
         for(int width:{1100,640,500,380,240,220}) {
-            window.resize(width,240); QApplication::processEvents(); verifyLayout();
+            window.resize(UiMetrics::size(&window,width,240)); QApplication::processEvents(); verifyLayout();
             if(width>=640)QVERIFY(qAbs(icon->geometry().united(label->geometry()).center().x()-bar->rect().center().x())<=1);
         }
         QVERIFY(more->menu()->actions().contains(first)); QVERIFY(more->menu()->actions().contains(second));
@@ -681,13 +691,13 @@ private slots:
         QCoreApplication::sendPostedEvents(nullptr,QEvent::DeferredDelete);
         bar->addTitleAction(second,CustomTitleBar::ActionPosition::Left);
         bar->setProfile(CustomTitleBar::Profile::Dialog); QVERIFY(buttonFor(second)->isHidden()); QVERIFY(more->isHidden());
-        bar->setProfile(CustomTitleBar::Profile::MainWindow); window.resize(1400,240); QApplication::processEvents();
+        bar->setProfile(CustomTitleBar::Profile::MainWindow); window.resize(UiMetrics::size(&window,1400,240)); QApplication::processEvents();
         QVERIFY(buttonFor(second)->isVisible());
         bar->addTitleAction(second,CustomTitleBar::ActionPosition::Right); QVERIFY(buttonFor(second)->isHidden()); // centered compact mode
         bar->addTitleAction(second,CustomTitleBar::ActionPosition::Left); QVERIFY(buttonFor(second)->isVisible());
         QFont large=bar->font(); large.setPixelSize(28); bar->setFont(large);
         for(auto direction:{Qt::LeftToRight,Qt::RightToLeft})for(int width:{1100,640,220}) {
-            bar->setLayoutDirection(direction); window.resize(width,240); QApplication::processEvents(); verifyLayout();
+            bar->setLayoutDirection(direction); window.resize(UiMetrics::size(&window,width,240)); QApplication::processEvents(); verifyLayout();
             bar->setTitleVisible(false); verifyLayout(); bar->setTitleVisible(true);
             bar->setIconVisible(false); verifyLayout(); bar->setIconVisible(true);
         }

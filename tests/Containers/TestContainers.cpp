@@ -8,6 +8,21 @@ class ContainersTests : public QObject {
     Q_OBJECT
     QTemporaryDir output;
 private slots:
+    void hiddenDocumentTabsReserveOnlyThePage()
+    {
+        TabWidget tabs;
+        tabs.setDocumentMode(true);
+        auto* page=new QWidget;
+        page->setMinimumSize(320,180);
+        tabs.addTab(page,"示例");
+        tabs.show();
+        const auto visible=tabs.minimumSizeHint();
+        tabs.tabBar()->hide();
+        QCOMPARE(tabs.minimumSizeHint(),page->minimumSize());
+        QVERIFY(visible.height()>tabs.minimumSizeHint().height());
+        tabs.tabBar()->show();
+        QCOMPARE(tabs.minimumSizeHint(),visible);
+    }
     void stretchRowsPreservesNaturalHeight()
     {
         QWidget host;
@@ -324,8 +339,10 @@ private slots:
         QList<QPointer<Toast>> notices;
         int dismissed = 0;
         for (int i = 0; i < 6; ++i) {
-            auto* toast = Toast::show(&host, QString("通知 Notice %1").arg(i), FeedbackTone::Info, 0);
+            auto* toast = Toast::show(&host, QString("通知 %1").arg(i), FeedbackTone::Info, 0);
             QVERIFY(toast);
+            // 根据当前字体的实际行高，给三条提示和它们之间的空隙留出空间。
+            if (i==0) host.resize(400,3*toast->height()+60);
             connect(toast, &Toast::dismissed, &host, [&dismissed] { ++dismissed; });
             notices.append(toast);
         }
@@ -340,7 +357,7 @@ private slots:
             for (int j = i + 1; j < visible.size(); ++j)
                 QVERIFY(!visible[i]->geometry().intersects(visible[j]->geometry()));
         }
-        host.resize(280, 160); QApplication::processEvents();
+        host.resize(280, 2*visible.last()->height()+50); QApplication::processEvents();
         int remaining = 0;
         for (const auto& toast : notices) if (toast && toast->isVisible()) {
             ++remaining; QVERIFY(host.rect().contains(toast->geometry()));

@@ -16,8 +16,8 @@ class SpinBox;
 
 /** 独立分页控件：首页/上一页/页码窗口/下一页/末页，可选每页条数、跳页和摘要。
  * currentPage 从 0 开始，与 QAbstractItemModel/分页代理一致；用户可见页码从 1 开始。
- * 控件只发出页码/每页条数变化，不访问模型；窄宽度自动折成两行并收缩页码窗口，
- * 保证表格在 420 逻辑像素左右仍可用。所有 API 在 GUI 线程调用。
+ * 控件只发出页码/每页条数变化，不访问模型。窄窗口自动分行并收缩页码窗口，
+ * 必要时暂时收起首尾按钮，保留上一页和下一页。所有 API 在 GUI 线程调用。
  */
 class ACSS_UI_EXPORT Pagination : public StyledWidget {
     Q_OBJECT
@@ -110,6 +110,7 @@ private:
     QVBoxLayout* m_root = nullptr;
     QList<QHBoxLayout*> m_rows;
     bool m_rebuilding = false; ///< 子控件显隐会同步触发布局 resize，阻止重入建页。
+    bool m_hasLayoutWidth = false; ///< 隐藏页首次布局前按单行估高，避免用默认宽度撑大宿主。
     QWidget* m_pageNumbers = nullptr;
     QHBoxLayout* m_pageLayout = nullptr;
     PushButton* m_first = nullptr;

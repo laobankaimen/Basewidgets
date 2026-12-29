@@ -121,6 +121,7 @@ Windows 原生坐标和 Qt 逻辑坐标分别处理，最大化与弹窗以目�
 | 输入结果、文本与键盘 | `libraryInputDialogsReportAcceptedAndPreserveCancellation`、`libraryInputDialogBuddyMovesFocus`、`libraryLoginFieldErrorsClearOnRetry` |
 | 对外链接和生命周期 | `publicColorPickerFactoryUpdatesBorrowedOutputAndRespectsOwnership`、`toggleSwitchOwnsAnimationAndCentersInAllocatedSpace`；另以安装树构建消费端 |
 | 主题、禁用、焦点和比例 | `automaticScaleAndPreferences`、`dashboardZoomAndStretch` 及 NativeStyle/标题栏/控件测试；dark/light/sg-blue，窄/宽布局及 1/1.25/1.5/2 倍渲染 |
+| 高分屏与窗口尺寸 | [高分屏布局回归](integration.md#高分屏布局回归)覆盖 2K 和 4K 下页面切换、长文本列、仪表高度以及手动放大后的可用区域 |
 | 兼容与平台 | 实际 Qt 5.11 和常用 Qt5 构建；Windows/Linux 目标桌面人工验收 |
 
 ## 主题与资源
@@ -153,7 +154,7 @@ QObject::connect(basewidgets::ThemeTokens::instance(),
 
 - 选择 90%、100%、110%、125%、150%、175% 或 200% 后，当前屏幕上的窗口共用这个手动比例。示例会记住选择，下次启动时恢复。选择 100% 会锁定原始逻辑尺寸。
 - 选择「自动适配」或「恢复当前屏幕默认设置」会清除当前屏幕的手动记录，其他屏幕不受影响。
-- `--verify` 和 `--smoke-test` 不读写示例的缩放偏好。
+- `--verify`、`--smoke-test` 和 `--check-layout` 不读写示例的缩放偏好。
 
 #### 自动比例
 

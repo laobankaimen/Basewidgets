@@ -46,6 +46,7 @@ private slots:
         automatic->trigger();
         QVERIFY(automatic->isChecked());
         int tested=0;
+        int baseFontHeight=0;
         for (auto* action : zoom->actions()) {
             if (!action->data().isValid()) continue;
             ++tested;
@@ -58,7 +59,8 @@ private slots:
             QCOMPARE(plot->storedPointCount(),25);
             QCOMPARE(plot->xAxis->tickLabelFont(),plot->font());
             QCOMPARE(plot->yAxis->labelFont(),custom);
-            if (percent>=125) QVERIFY(QFontMetrics(plot->font()).height()>QFontMetrics(initial).height());
+            if (percent==100) baseFontHeight=plot->fontMetrics().height();
+            if (percent>=125) QVERIFY(baseFontHeight>0 && plot->fontMetrics().height()>baseFontHeight);
             QCOMPARE(scroll->horizontalScrollBar()->maximum(),0);
             const int bottom=tasks->mapTo(scroll->widget(),QPoint(0,tasks->height())).y();
             if (percent<=125) {
@@ -72,6 +74,7 @@ private slots:
         QVERIFY(UiScaleManager::instance()->isAutoScaleEnabled(window.data()));
         QCOMPARE(plot->xAxis->tickLabelFont(),initial);
         for (const QSize size : {QSize(1920,1080),QSize(2560,1440),QSize(3840,2160)}) {
+            QVERIFY(UiScaleManager::instance()->setScaleFactor(UiScaleManager::recommendedScale(size)));
             page.resize(size);
             QTRY_COMPARE(scroll->verticalScrollBar()->maximum(),0);
             QTRY_COMPARE(tasks->mapTo(scroll->widget(),QPoint(0,tasks->height())).y(),scroll->viewport()->height());

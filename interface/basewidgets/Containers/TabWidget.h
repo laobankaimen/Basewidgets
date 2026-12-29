@@ -19,6 +19,7 @@ public:
     explicit TabWidget(QWidget* parent = nullptr);
     explicit TabWidget(acss::QtAdvancedStylesheet* manager, QWidget* parent = nullptr);
     ~TabWidget() override;
+    QSize minimumSizeHint() const override;
 
     /** 标签 hover 底色默认关闭；仅影响鼠标外观，不影响选中、点击和键盘焦点。 */
     void setHoverEffectEnabled(bool enabled);

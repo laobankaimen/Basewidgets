@@ -1,7 +1,9 @@
+#include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Containers/ResultState.h>
 #include <QMenu>
 #include <QTranslator>
 #include <QDialog>
+#include <QHeaderView>
 #include <QVBoxLayout>
 #include <QAbstractProxyModel>
 #include <basewidgets/Views/TreeTable.h>
@@ -119,9 +121,80 @@ private slots:
             QTest::keyClick(&popup,Qt::Key_Escape); QVERIFY(!popup.isVisible()); QVERIFY(!bell.isDown());
         }
     }
+    void stretchColumnMeasuresContentAndPreservesManualWidths()
+    {
+        QStandardItemModel source(50,3);
+        source.setHorizontalHeaderLabels({"编号","文件","状态"});
+        const QString sample="0123456789012345";
+        source.setData(source.index(0,0),sample);
+        AdvancedTable table;
+        auto* header=table.header();
+        QVERIFY(!table.setStretchColumn(0));
+        table.setSourceModel(&source);
+        QVERIFY(header->stretchLastSection());
+        QCOMPARE(table.stretchColumn(),-1);
+        QVERIFY(!table.setStretchColumn(3));
+        const int precision=header->resizeContentsPrecision();
+        QVERIFY(table.setStretchColumn(1));
+        QCOMPARE(header->resizeContentsPrecision(),precision);
+        table.resize(UiMetrics::size(&table,1200,480));
+        table.show();
+        QTRY_VERIFY(header->sectionSize(1)>header->sectionSize(0));
+        QVERIFY(header->sectionSize(0)>=table.view()->fontMetrics().horizontalAdvance(sample));
+        const int fitted=header->sectionSize(0);
+        const auto initial=table.size();
+        table.resize(initial.width()+300,initial.height());
+        QTRY_VERIFY(header->sectionSize(0)>fitted);
+        table.resize(initial);
+        QTRY_COMPARE(header->sectionSize(0),fitted);
+        const int manual=header->sectionSize(2)+50;
+        header->resizeSection(2,manual);
+        table.pager()->setCurrentPage(1);
+        QCOMPARE(header->sectionSize(0),fitted);
+        table.pager()->setCurrentPage(0);
+        QFont larger=table.font();
+        larger.setPixelSize(table.fontMetrics().height()+4);
+        table.setFont(larger);
+        QTRY_VERIFY(header->sectionSize(0)>fitted);
+        QCOMPARE(header->sectionSize(2),manual);
+        table.resize(initial.width()+300,initial.height());
+        QCOMPARE(header->sectionSize(2),manual);
+        QVERIFY(table.setStretchColumn(2));
+        QVERIFY(table.setStretchColumn(1));
+        QTRY_VERIFY(header->sectionSize(1)>header->sectionSize(2));
+        QVERIFY(table.setStretchColumn(-1));
+        QVERIFY(header->stretchLastSection());
+        QVERIFY(table.setStretchColumn(1));
+        source.removeColumn(0);
+        QCOMPARE(table.stretchColumn(),-1);
+        QVERIFY(header->stretchLastSection());
+    }
+    void paginationBeforeFirstLayoutAndAfterResize()
+    {
+        QWidget host;
+        Pagination pagination(&host);
+        pagination.setPageCount(100);
+        pagination.setSummaryText("100 页");
+        const int initial=pagination.sizeHint().height();
+        pagination.resize(UiMetrics::size(&host,360,360));
+        host.show();
+        QTRY_VERIFY(pagination.sizeHint().height()>initial);
+        pagination.resize(UiMetrics::size(&host,1600,360));
+        QTRY_COMPARE(pagination.sizeHint().height(),initial);
+        auto* first=pagination.findChild<PushButton*>("FirstPageBtn");
+        auto* next=pagination.findChild<PushButton*>("NextPageBtn");
+        QVERIFY(first && next);
+        pagination.setPageCount(12345678);
+        pagination.resize(200,360);
+        QVERIFY(!first->isVisible());
+        QVERIFY(next->isVisible());
+        QVERIFY(pagination.isFirstLastVisible());
+        pagination.resize(1100,360);
+        QVERIFY(first->isVisible());
+    }
     void paginationCommitFocusAndBoundaries()
     {
-        QStandardItemModel model(500,1); AdvancedTable table; table.setSourceModel(&model); table.resize(800,420); table.show(); table.activateWindow();
+        QStandardItemModel model(500,1); AdvancedTable table; table.setSourceModel(&model); table.resize(UiMetrics::size(&table,800,420)); table.show(); table.activateWindow();
         auto* jump=table.findChild<QSpinBox*>("PageJump"); QVERIFY(jump);
         jump->setFocus(); jump->selectAll(); QTest::keyClicks(jump,"12"); QCOMPARE(table.pager()->currentPage(),0);
         QTest::keyClick(jump,Qt::Key_Return); QCOMPARE(table.pager()->currentPage(),11);
@@ -130,9 +203,9 @@ private slots:
         auto* focused=qobject_cast<PushButton*>(QApplication::focusWidget()); QVERIFY(focused); QVERIFY(focused->isChecked());
         table.findChild<PushButton*>("FirstPageBtn")->click(); QVERIFY(!table.findChild<PushButton*>("PrevPageBtn")->isEnabled());
         table.findChild<PushButton*>("LastPageBtn")->click(); QVERIFY(!table.findChild<PushButton*>("NextPageBtn")->isEnabled());
-        table.resize(420,420); QApplication::processEvents();
+        table.resize(UiMetrics::size(&table,420,420)); QApplication::processEvents();
         int visiblePages=0; for(auto* button:table.findChildren<PushButton*>())if(button->property("pageNumber").isValid()&&button->isVisible())++visiblePages;
-        QVERIFY(visiblePages>=1); QCOMPARE(table.width(),420);
+        QVERIFY(visiblePages>=1); QCOMPARE(table.width(),UiMetrics::dp(&table,420));
         const QString capture=qEnvironmentVariable("BW_NATIVE_CAPTURE_DIR");
         if(!capture.isEmpty())table.grab().save(capture+"/pagination-narrow.png");
     }

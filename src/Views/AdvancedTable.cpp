@@ -9,6 +9,7 @@
 #include "TableColumnMenu_p.h"
 
 #include <QScrollBar>
+#include <QScopedValueRollback>
 #include <QEvent>
 #include <QStyle>
 #include <basewidgets/Inputs/Label.h>
@@ -128,6 +129,7 @@ void AdvancedTable::invalidateColumnActions(bool structureChanged)
     m_columnsMenu->contextMenu=nullptr;
     m_columnsMenu->close();
     if (structureChanged) {
+        setStretchColumn(-1);
         // Release only menu-owned hiding while the old logical indexes are still valid.
         const auto hidden=m_columnsMenu->userHiddenColumns;
         for (int c:hidden) setColumnVisibleFromMenu(c,true);
@@ -142,6 +144,73 @@ void AdvancedTable::invalidateColumnActions(bool structureChanged)
     }
 }
 
+bool AdvancedTable::setStretchColumn(int column)
+{
+    return static_cast<RowCheckTableView*>(m_tableView)->setStretchColumn(column);
+}
+
+int AdvancedTable::stretchColumn() const
+{
+    return static_cast<RowCheckTableView*>(m_tableView)->stretchColumn();
+}
+
+bool RowCheckTableView::setStretchColumn(int column)
+{
+    auto* h=horizontalHeader();
+    if (column < -1 || column >= h->count()) return false;
+    if (column==m_stretchColumn) return true;
+    if (m_stretchColumn>=0 && m_stretchColumn<h->count())
+        h->setSectionResizeMode(m_stretchColumn,m_previousMode);
+    m_stretchColumn=column;
+    h->setStretchLastSection(column<0);
+    if (column<0) {
+        m_widths.clear();
+        return true;
+    }
+    m_previousMode=h->sectionResizeMode(column);
+    h->setSectionResizeMode(column,QHeaderView::Stretch);
+    fitColumns();
+    return true;
+}
+
+void RowCheckTableView::fitColumns(bool measure)
+{
+    auto* h=horizontalHeader();
+    if (m_fitting || m_stretchColumn<0 || m_stretchColumn>=h->count()) return;
+    QScopedValueRollback<bool> guard(m_fitting,true);
+    m_widths.resize(h->count());
+    // 仅在启用、字体或列信息变化时重新测量。缩放窗口不重新遍历模型。
+    const int precision=h->resizeContentsPrecision();
+    if (measure) h->setResizeContentsPrecision(32);
+    QVector<int> flexible;
+    int spare=viewport()->width();
+    for (int c=0;c<h->count();++c) {
+        if (h->isSectionHidden(c)) continue;
+        auto& width=m_widths[c];
+        const int current=h->sectionSize(c);
+        if (c!=m_stretchColumn && (h->sectionResizeMode(c)!=QHeaderView::Interactive
+            || (width.applied && width.applied!=current))) {
+            // 保留应用设置的固定宽度和用户拖动过的列。
+            spare-=current;
+            continue;
+        }
+        if (measure || !width.measured)
+            width.measured=qMax(h->sectionSizeHint(c),sizeHintForColumn(c));
+        spare-=width.measured;
+        if (c==m_stretchColumn) width.applied=0;
+        else flexible.append(c);
+    }
+    if (measure) h->setResizeContentsPrecision(precision);
+    // 先留出内容宽度，拉伸列分两份余量，其他自动列各分一份。
+    const int shares=flexible.size()+(h->isSectionHidden(m_stretchColumn) ? 0 : 2);
+    const int extra=qMax(0,spare)/qMax(1,shares);
+    for (int c : flexible) {
+        auto& width=m_widths[c];
+        width.applied=qBound(h->minimumSectionSize(),width.measured+extra,h->maximumSectionSize());
+        if (h->sectionSize(c)!=width.applied) h->resizeSection(c,width.applied);
+    }
+}
+
 bool AdvancedTable::setColumnVisibleFromMenu(int column,bool visible)
 {
     auto* header=m_tableView->horizontalHeader();
@@ -151,6 +220,7 @@ bool AdvancedTable::setColumnVisibleFromMenu(int column,bool visible)
     if (visible) m_columnsMenu->userHiddenColumns.remove(column);
     else m_columnsMenu->userHiddenColumns.insert(column);
     m_tableView->setColumnHidden(column,!visible);
+    static_cast<RowCheckTableView*>(m_tableView)->fitColumns();
     return true;
 }
 
@@ -201,6 +271,7 @@ void AdvancedTable::rebuildColumnUi()
     const int column=oldColumn>=headers.size() ? -1 : oldColumn;
     m_columnCombo->setCurrentIndex(column+1);
     if (appliedColumn>=headers.size())m_sortFilter->setFilterKeyColumn(-1);
+    static_cast<RowCheckTableView*>(m_tableView)->fitColumns();
 }
 
 void AdvancedTable::updatePageInfo()
@@ -243,6 +314,8 @@ void AdvancedTable::updateFilterStatus()
 void AdvancedTable::changeEvent(QEvent* event)
 {
     StyledWidget::changeEvent(event);
+    if (m_tableView && stretchColumn()>=0 && (event->type()==QEvent::FontChange || event->type()==QEvent::StyleChange))
+        QTimer::singleShot(0,this,[this] { static_cast<RowCheckTableView*>(m_tableView)->fitColumns(); });
     if (event->type()!=QEvent::LanguageChange || !m_filterStatus) return;
     m_filterLabel->setText(tr("过滤："));
     m_filterEdit->setPlaceholderText(tr("输入关键字，支持任意列匹配"));

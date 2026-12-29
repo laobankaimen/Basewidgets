@@ -1,3 +1,4 @@
+#include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Inputs/TextActionButton.h>
 #include "../support/TestSupport.h"
 #include <QTranslator>
@@ -925,15 +926,15 @@ private slots:
         QWidget host; auto* layout=new QVBoxLayout(&host); auto* title=new CustomTitleBar(&host);
         layout->addWidget(title); layout->addStretch(); title->attachToWindow(&host);
         title->setSettingsVisible(true); title->setUserVisible(true); title->setSearchVisible(true);
-        host.resize(1150,240); host.show(); host.activateWindow(); QTest::qWait(15);
+        host.resize(UiMetrics::size(&host,1150,240)); host.show(); host.activateWindow(); QTest::qWait(15);
         auto* edit=title->searchEdit(); title->setSearchText("abcdef"); edit->setFocus(); edit->setCursorPosition(2);
         QTest::keyClicks(edit,"xy"); QCOMPARE(edit->text(),QString("abxycdef"));
         QTest::keyClick(edit,Qt::Key_Z,Qt::ControlModifier); QCOMPARE(edit->text(),QString("abcdef"));
-        edit->setCursorPosition(2); host.resize(640,240); QTest::qWait(15);
+        edit->setCursorPosition(2); host.resize(UiMetrics::size(&host,640,240)); QTest::qWait(15);
         auto* popupEdit=title->findChild<QLineEdit*>("TitleBarPopupSearchEdit"); QVERIFY(popupEdit->isVisible());
         QCOMPARE(popupEdit->cursorPosition(),2);
         QTest::keyClick(popupEdit,Qt::Key_Escape);
-        host.resize(320,240); QTest::qWait(15);
+        host.resize(UiMetrics::size(&host,320,240)); QTest::qWait(15);
         auto* more=title->findChild<QToolButton*>("TitleBarMoreButton"); QVERIFY(more);
         QSignalSpy settings(title,&CustomTitleBar::settingsRequested), user(title,&CustomTitleBar::userRequested);
         title->settingsButton()->setEnabled(false); title->userButton()->setEnabled(false);
@@ -949,12 +950,12 @@ private slots:
         QWidget window; auto* layout=new QVBoxLayout(&window); layout->setContentsMargins(0,0,0,0);
         auto* title=new CustomTitleBar(&window); layout->addWidget(title); layout->addStretch(); title->attachToWindow(&window);
         title->setSearchVisible(true); title->setSettingsVisible(true); title->setUserVisible(true);
-        window.resize(1100,240); window.show(); window.activateWindow(); QTest::qWait(15);
+        window.resize(UiMetrics::size(&window,1100,240)); window.show(); window.activateWindow(); QTest::qWait(15);
         QSignalSpy text(title,&CustomTitleBar::searchTextChanged),submit(title,&CustomTitleBar::searchSubmitted);
         title->setSearchText("station_1"); QCOMPARE(text.count(),1); title->setSearchText("station_1"); QCOMPARE(text.count(),1);
         title->focusSearch(); QVERIFY(title->searchEdit()->hasFocus());
         QTest::keyClick(title->searchEdit(),Qt::Key_Return); QCOMPARE(submit.count(),1); QCOMPARE(submit.last().first().toString(),QString("station_1"));
-        window.resize(640,240); QApplication::processEvents(); QVERIFY(title->searchEdit()->isHidden());
+        window.resize(UiMetrics::size(&window,640,240)); QApplication::processEvents(); QVERIFY(title->searchEdit()->isHidden());
         title->settingsButton()->setFocus();
         QTest::keyClick(title->settingsButton(),Qt::Key_K,Qt::ControlModifier); QApplication::processEvents();
         auto* popup=title->findChild<QFrame*>("TitleBarSearchPopup"); auto* input=title->findChild<QLineEdit*>("TitleBarPopupSearchEdit");
@@ -963,7 +964,7 @@ private slots:
         QTest::keyClick(input,Qt::Key_Return); QCOMPARE(submit.count(),2); QVERIFY(!popup->isVisible());
         title->focusSearch(); QVERIFY(popup->isVisible()); QTest::keyClick(input,Qt::Key_Escape); QTRY_VERIFY(!popup->isVisible());
         title->setSearchVisible(false); title->focusSearch(); QVERIFY(!popup->isVisible());
-        window.resize(240,240); QApplication::processEvents();
+        window.resize(UiMetrics::size(&window,240,240)); QApplication::processEvents();
         auto* more=title->findChild<QToolButton*>("TitleBarMoreButton"); QVERIFY(!more->isHidden());
         QSignalSpy settings(title,&CustomTitleBar::settingsRequested);
         const auto actions=more->menu()->actions(); QVERIFY(!actions.isEmpty()); actions.first()->trigger(); QCOMPARE(settings.count(),1);
