@@ -1,10 +1,17 @@
-# 基础控件与组件库 UI 设计规范
+# 界面设计、主题与缩放
 
-[文档首页](README.md)
+[返回项目首页](../README.md)
+
+| 章节 | 快速定位 |
+|---|---|
+| [设计规范](#设计规范) | [范围与职责](#范围与职责) · [一、公开接口与组合能力](#一公开接口与组合能力) · [二、主题与视觉层级](#二主题与视觉层级) · [三、尺寸、图标与布局](#三尺寸图标与布局) · [四、交互状态矩阵](#四交互状态矩阵) · [五、文本、错误与对话框结果](#五文本错误与对话框结果) · [六、数据视图与图形组件](#六数据视图与图形组件) · [七、窗口、兼容与交付](#七窗口兼容与交付) · [八、组件验收与检查落点](#八组件验收与检查落点) |
+| [主题与资源](#主题与资源) | [主题入口](#主题入口) · [应用界面缩放](#应用界面缩放) · [控件密度与字体](#控件密度与字体) · [明暗配色与文字层级](#明暗配色与文字层级) · [资源目录](#资源目录) · [新增配色模式：只改配置](#新增配色模式只改配置) · [图标与高 DPI](#图标与高-dpi) |
+
+## 设计规范
 
 BaseWidgets 对外提供可复用 Qt Widgets 控件和组件。规范的验收对象是公开头文件、组件行为、绘制、布局和安装包；`widgets_demo` 只展示用法并承载自检，不是待设计的业务软件。
 
-## 范围与职责
+### 范围与职责
 
 | 范围 | 约定 |
 |---|---|
@@ -17,7 +24,7 @@ BaseWidgets 对外提供可复用 Qt Widgets 控件和组件。规范的验收�
 
 不要求调用方先提供真实采样率、数据库或业务数据，才能设计和验证基础控件。现有领域图表/计算扩展保留其单位与数学契约，基础窗口、输入、表格和容器不依赖该领域。10 通道、6 图表、6 小时等数字只适合做合成测试场景，不作为全库业务上限。
 
-## 一、公开接口与组合能力
+### 一、公开接口与组合能力
 
 1. 对外能力必须在 `interface/basewidgets/` 声明，并由安装包实际导出；用安装后的头文件编译、链接验证，不能只靠 demo 运行判断可用。
 2. 头文件可独立包含。明确父对象/所有权、借用指针有效期、GUI 线程约定、默认值、合法范围、失败返回和信号时机。
@@ -26,7 +33,7 @@ BaseWidgets 对外提供可复用 Qt Widgets 控件和组件。规范的验收�
 5. 程序赋值与用户操作可以有不同规则，但须明确。例如多选框程序赋值可恢复禁用项选择，用户不能操作禁用项；选择上限是否影响程序赋值不得靠调用方猜测。
 6. 接收者可能在操作信号中销毁发送者。发信号后继续访问控件前核对实际生命周期；延迟回调使用上下文对象或弱引用。内部定时器、动画和模型有明确所有者。
 
-## 二、主题与视觉层级
+### 二、主题与视觉层级
 
 统一使用 NativeStyle、ThemeTokens 和 QPalette；不为单个页面拼接 QSS，不在业务回调散落颜色常量。自绘控件在主题变化后更新，但不重置数据、选择、输入或滚动位置。
 
@@ -41,9 +48,9 @@ BaseWidgets 对外提供可复用 Qt Widgets 控件和组件。规范的验收�
 
 常用可读文字组合按 4.5:1 检查，禁用内容单独处理；这是项目配色基线，不是整个产品的可访问性认证。显式颜色覆盖的持续时间必须写入接口；例如 ToggleSwitch 的颜色是临时覆盖，主题变化或 `updateColors()` 恢复主题默认。
 
-## 三、尺寸、图标与布局
+### 三、尺寸、图标与布局
 
-普通控件默认使用 `StyleMetrics::Density::Normal`，紧凑与宽松模式见[控件密度与字体](guides/themes-and-resources.md#控件密度与字体)。所有尺寸使用 Qt 逻辑像素，不手动重复乘 DPR。优先字体度量、sizeHint、minimumSizeHint、sizePolicy 和布局，不用固定窗口尺寸掩盖内容溢出。
+下表列出应用缩放 100% 时的基准尺寸，实际显示遵循[应用界面缩放](#应用界面缩放)。普通控件默认使用 `StyleMetrics::Density::Normal`，紧凑与宽松模式见[控件密度与字体](#控件密度与字体)。所有尺寸使用 Qt 逻辑像素，不手动重复乘 DPR。优先字体度量、sizeHint、minimumSizeHint、sizePolicy 和布局，不用固定窗口尺寸掩盖内容溢出。
 
 | 元素 | 当前默认基准 | 使用约束 |
 |---|---|---|
@@ -57,7 +64,7 @@ BaseWidgets 对外提供可复用 Qt Widgets 控件和组件。规范的验收�
 
 窄布局通过换行、伸缩、折叠次要操作或滚动适配，不缩小正文。长中文、英文单词、富文本形状的普通字符串、大字体及 RTL 不应遮住确认/关闭入口。复合控件应在独立窗口、表单、布局和弹窗中都能工作。
 
-## 四、交互状态矩阵
+### 四、交互状态矩阵
 
 | 类型 | 鼠标/按下 | 键盘/焦点 | 禁用/只读 | 状态保留 |
 |---|---|---|---|---|
@@ -74,7 +81,9 @@ BaseWidgets 对外提供可复用 Qt Widgets 控件和组件。规范的验收�
 
 折叠内容位于滚动区时，应在下一次绘制前按视口宽度计算所需高度。检查快速连续展开、收起时每一帧的标题和相邻行位置，允许滚动范围收缩时的必要位置修正。
 
-## 五、文本、错误与对话框结果
+### 五、文本、错误与对话框结果
+
+已有内容刷新失败时保留数据和用户操作位置，用 [MessageBanner](widgets.md#行内消息) 提供恢复入口。首次加载、空数据、无匹配和失败可使用 [ResultState](widgets.md#结果状态)。[ValidationSummary](widgets.md#多字段错误摘要) 汇总多字段错误，仅在用户选择错误后移动焦点。单字段即时反馈保留原输入区位置。
 
 - 调用方传入的普通字符串默认按纯文本展示；只有显式承诺富文本的接口才解释 HTML。
 - 输入标签支持换行和 buddy，并给编辑器可访问名称。纯图标入口有名称和 tooltip；全文不会因视觉省略而丢失。
@@ -83,23 +92,23 @@ BaseWidgets 对外提供可复用 Qt Widgets 控件和组件。规范的验收�
 - DialogUtils 提供便捷交互，FramelessDialog 供调用方接入自定义校验。确认/取消按钮文字和顺序沿用组件/平台约定，初始布局与位置在可见前确定。
 - 文件和颜色选择器只提供选择结果；认证组件只发请求。具体处理成功与否由调用方决定。
 
-## 六、数据视图与图形组件
+### 六、数据视图与图形组件
 
 模型的源索引、代理索引与持久索引不混用；选择、勾选、排序与固定位置分别表达。分页保留当前页和边界禁用状态，完整输入页码后提交，不逐字符跳页。
 
 图形组件声明输入单位、有效范围、排序、缺样、容量及失败行为；领域组件可验证数学不变量，但不自行选定真实采样率、数据内容或存储策略。无效值、过期与零值分别展示，显示抽样不改变原始测量值。图表保存有界展示缓存，耗时 DSP/I/O 不进入 paintEvent。
 
-主题更新不清空图形数据，不覆盖明确指定的业务颜色。滚动区域中完全不可见的图表可合并排队重绘，重新可见时须补齐最新画面。不得丢弃原始帧、改变缺样语义或延迟同步导出。坐标、命中、选区与实际绘图范围一致。组件的详细容量仍以公开头文件与[图表使用说明](components/chart-interaction.md)为准。
+主题更新不清空图形数据，不覆盖明确指定的业务颜色。滚动区域中完全不可见的图表可合并排队重绘，重新可见时须补齐最新画面。不得丢弃原始帧、改变缺样语义或延迟同步导出。坐标、命中、选区与实际绘图范围一致。组件的详细容量仍以公开头文件与[图表使用说明](charts.md#图表通用交互)为准。
 
-## 七、窗口、兼容与交付
+### 七、窗口、兼容与交付
 
 Windows 原生坐标和 Qt 逻辑坐标分别处理，最大化与弹窗以目标显示器工作区为准。真实分辨率变化、混合 DPI、多屏热插拔、系统拖动及输入法/读屏软件需要目标桌面验收；offscreen 截图不能替代。
 
 源代码最低 Qt 5.11，不表示 Qt 5.15 编译的共享库可以加载到 Qt 5.11。安装包传播实际构建 Qt 要求和 `cxx_std_14`；消费工程已预加载不兼容 Qt 时明确拒绝。公共工厂函数不仅要在源码编译，还应从安装后的公开头文件链接和调用。
 
-库可以不构建/安装 demo。可选自检使用现有 DemoChecks 测试入口，测试条件错误时应明确报错。源码包、头文件、资源、许可证和文档保持可追溯；不强制引入额外业务后端或公开发行流程。
+库可以不构建/安装 demo。[独立库测试](integration.md#独立库测试)覆盖库行为，[示例自检](integration.md#可选自检)额外覆盖页面接线。源码包、头文件、资源、许可证和文档保持可追溯；不强制引入额外业务后端或公开发行流程。
 
-## 八、组件验收与检查落点
+### 八、组件验收与检查落点
 
 新增或修改组件至少核对：默认构造 → 配置 → 显示 → 用户输入 → 程序更新 → 主题/尺寸变化 → 隐藏/重复打开 → 销毁。按受影响行为选择测试，不要求每次重跑无关检查。
 
@@ -111,10 +120,179 @@ Windows 原生坐标和 Qt 逻辑坐标分别处理，最大化与弹窗以目�
 | 选择和弹层契约 | `multiSelectKeepsDataWhenSelectAllVisibilityChanges`、`multiSelectMouseKeyboardAndLimit`、`multiSelectSearchModeRestoresAfterClose` |
 | 输入结果、文本与键盘 | `libraryInputDialogsReportAcceptedAndPreserveCancellation`、`libraryInputDialogBuddyMovesFocus`、`libraryLoginFieldErrorsClearOnRetry` |
 | 对外链接和生命周期 | `publicColorPickerFactoryUpdatesBorrowedOutputAndRespectsOwnership`、`toggleSwitchOwnsAnimationAndCentersInAllocatedSpace`；另以安装树构建消费端 |
-| 主题、禁用、焦点和比例 | 既有 NativeStyle/标题栏/控件测试；dark/light/sg-blue，窄/宽布局及 1/1.25/1.5/2 倍渲染 |
+| 主题、禁用、焦点和比例 | `automaticScaleAndPreferences`、`dashboardZoomAndStretch` 及 NativeStyle/标题栏/控件测试；dark/light/sg-blue，窄/宽布局及 1/1.25/1.5/2 倍渲染 |
 | 兼容与平台 | 实际 Qt 5.11 和常用 Qt5 构建；Windows/Linux 目标桌面人工验收 |
 
+## 主题与资源
 
-已有内容刷新失败时保留数据和用户操作位置，用 `MessageBanner` 提供恢复入口。首次加载、空数据、无匹配和失败可使用 `ResultState`。多字段错误由 `ValidationSummary` 汇总，仅在用户选择错误后移动焦点。单字段即时反馈保留原输入区位置。
+### 主题入口
 
-修改完成后的交付说明包含可直接使用的提交摘要：简短标题、修改项、验证结果和未验证范围。只描述本次改动，不复制历史流水；组件用法更新在对应文档中，临时日志和测试截图留在构建目录。
+在 QApplication 创建之后、业务控件创建之前初始化：
+
+```cpp
+#include <basewidgets/Core/StyleManagerAdapter.h>
+#include <basewidgets/Core/ThemeTokens.h>
+
+basewidgets::StyleManagerAdapter::initialize();
+auto* manager = basewidgets::StyleManagerAdapter::instance();
+if (manager->setCurrentTheme("light")) manager->updateTheme();
+
+// widget 为应用提供的自绘控件。
+QObject::connect(basewidgets::ThemeTokens::instance(),
+                 &basewidgets::ThemeTokens::tokensChanged, widget,
+                 [widget] { widget->update(); });
+```
+
+默认使用库内嵌 `:/styles`，与工作目录无关；不会自动加载可执行文件旁的 RCC。管理器由 QApplication 持有，主题是应用级的。使用 `updateTheme/themeChanged`；旧 `updateStylesheet/stylesheetChanged` 仅作兼容，`styleSheet()` 不提供 QSS。不要通过 setStyleSheet 注入局部样式。
+
+内置 `dark`、`light`、`ocean`、`sg-blue` 四套配色：炭灰、浅灰、深海蓝灰与数据管理蓝。默认项由 `assets/styles/themes/themes.json` 的 `default_theme` 决定，demo 可用 `--theme sg-blue` 选择。配色不控制布局；居中标题使用[标题栏接口](desktop.md#窗口与标题栏)。
+
+### 应用界面缩放
+
+工作区和组件目录示例默认开启**自动适配**。将窗口拖到另一台显示器时，界面跟随目标屏幕。工作区可从菜单栏打开「界面缩放」，组件目录可从标题栏打开。自动项显示当前额外缩放比例。
+
+- 选择 90%、100%、110%、125%、150%、175% 或 200% 后，当前屏幕上的窗口共用这个手动比例。示例会记住选择，下次启动时恢复。选择 100% 会锁定原始逻辑尺寸。
+- 选择「自动适配」或「恢复当前屏幕默认设置」会清除当前屏幕的手动记录，其他屏幕不受影响。
+- `--verify` 和 `--smoke-test` 不读写示例的缩放偏好。
+
+#### 自动比例
+
+创建 QApplication 前调用 `StyleManagerAdapter::EnableHighDpi()`。Qt 已将系统缩放计入 `QScreen::size()`。框架用逻辑屏幕的长边除以 2560、短边除以 1440，取较小值并限制在 1.0 到 2.0 之间。竖屏使用相同规则，单纯增加宽度不会放大正文。窗口大小不参与计算。
+
+| 屏幕像素 | 系统缩放 | Qt 逻辑尺寸示例 | 自动额外比例 |
+|---|---:|---|---:|
+| 1920 × 1080 | 100% | 1920 × 1080 | 100% |
+| 2560 × 1440 | 100% | 2560 × 1440 | 100% |
+| 3840 × 2160 | 100% | 3840 × 2160 | 150% |
+| 3840 × 2160 | 125% | 3072 × 1728 | 120% |
+| 3840 × 2160 | 150% | 2560 × 1440 | 100% |
+| 3840 × 2160 | 200% | 1920 × 1080 | 100% |
+
+例如 4K 屏幕的系统缩放已是 150% 时，自动模式保留系统提供的尺寸。如果正文仍偏小，可在这台屏幕上选择 125%。实际比例以 Qt 返回的逻辑尺寸为准。
+
+#### 应用接入
+
+在 GUI 线程设置好组织名、应用名和基准字体，再初始化主题。库默认只在内存中保存覆盖值。需要跨启动记忆时，应用可提供独立的 QSettings 对象。
+
+```cpp
+#include <basewidgets/Core/UiScaleManager.h>
+#include <QSettings>
+
+// app 为 QApplication 实例，sidebar 为当前窗口内的控件
+auto* scale = basewidgets::UiScaleManager::instance();
+scale->setSettings(new QSettings(&app));  // 应用启动时调用一次
+scale->bind(sidebar, [sidebar] {
+    sidebar->setFixedWidth(basewidgets::UiMetrics::dp(sidebar, 152));
+});
+```
+
+- `scaleFactor(widget)` 和 `isAutoScaleEnabled(widget)` 查询所在屏幕。省略控件时使用操作系统主屏。窗口句柄尚未创建时优先跟随父窗口，否则回退到主屏。显示和跨屏后在事件循环中刷新。
+- `setScaleFactor(1.25, widget)` 设置手动比例，接受 0.9 到 2.0 的有限值，非法值返回 false 并保持原状。`setAutoScaleEnabled(false, widget)` 锁定当前比例。`resetScale(widget)` 和 `setAutoScaleEnabled(true, widget)` 恢复自动。
+- 管理器由 QApplication 持有，借用设置对象。`setSettings()` 会替换内存偏好并加载 `UiScale/screens/<屏幕键>`，传入 nullptr 切回空的内存偏好。设置对象销毁后保留内存值。屏幕键规则见[多屏工作区](desktop.md#多屏工作区)。
+- `scaleFactorChanged(qreal)` 仅在系统主屏比例变化后发出。`metricsChanged()` 通知界面重新查询所在屏幕，也可能在比例相同时发出。`bind(context, callback)` 立即执行无参回调并订阅后者，context 销毁时断开。回调应使用原始设计值，避免累计误差。
+- `UiMetrics::dp(widget, value)` 换算间距，`size(widget, w, h)` 换算尺寸，`sp(widget, pixels)` 换算像素字号，最小为 1。无需再乘 DPR。继承字体和 NativeStyle 度量会自动更新，业务固定尺寸、显式字号及 QSS 像素值需由应用更新。
+
+### 控件密度与字体
+
+默认初始化沿用 `Normal`。如需紧凑或宽松布局，在创建 QApplication 后、初始化主题和创建控件前选择一次密度。QApplication 接管样式对象，之后切换配色会保留密度。
+
+```cpp
+#include <QApplication>
+#include <basewidgets/Core/NativeStyle.h>
+#include <basewidgets/Core/StyleManagerAdapter.h>
+
+using namespace basewidgets;
+QApplication::setStyle(new NativeStyle(StyleMetrics::Density::Compact));
+StyleManagerAdapter::initialize();
+```
+
+| Density | 默认布局间距 | 输入、按钮最小高度 | 表格默认行高 |
+|---|---|---|---|
+| Compact | 6 | 字体高度 + 8 | 字体高度 + 4 |
+| Normal | 8 | 字体高度 + 12 | 字体高度 + 8 |
+| Comfortable | 10 | 字体高度 + 16 | 字体高度 + 12 |
+
+以上为逻辑像素基准，Qt 基础样式和控件自身的最小尺寸仍可要求更大的空间。显式布局间距、指定行高与组件专用尺寸仍由调用方或组件控制。`NativeStyle::metrics()` 返回当前度量，可使用 `gap()`、`inset()`、`controlHeight(fontMetrics)`。
+
+`StyleMetrics::font(base, role)` 保留字体族及像素或点数单位。`TextRole` 包括展示标题 Display、页面标题 Heading、分组标题 SectionTitle、正文 Body 和辅助说明 Caption。分组标题和横向表头使用 SectionTitle。
+
+### 明暗配色与文字层级
+
+自绘表面从 `bg0/bg1/bg2/bgCtrl` 取色；正文、辅助、占位和禁用文字分别使用 `textPrimary/textSecondary/textPlaceholder/textDisabled`。选区用 `QPalette::Highlight` 和 `HighlightedText` 配对，实心按钮用 `BrightText` 与按钮底色配对。
+
+成功、警告和危险色保留独立业务语义。主按钮色与用于曲线/链接的强调色可以不同；不要直接把亮强调色铺成大面积按钮。NativeStyle 会校正实心按钮的文字对比度，再派生 hover/pressed 状态。详细交互见[基础控件](widgets.md#控件与布局)。
+
+### 资源目录
+
+下列路径均相对 `assets/styles/themes/`。
+
+| 路径 | 内容 |
+|---|---|
+| `themes.json` | 默认主题、样式元信息及 SVG 替色规则 |
+| `themes/*.xml` | 配色，文件名即主题 ID |
+| `resources/` | 构建期主题/状态 SVG 模板 |
+| `common/icons/commands/` | 文件、导出、录音、监控、测向、主题和布局命令图标 |
+| `common/icons/titlebar/` | 铃铛、设置、搜索、更多和用户图标 |
+| `common/login/` | 登录弹框的明暗背景 |
+| `logo/logo.svg` | 应用和主题共用的声学波形标识 |
+
+库不再内嵌字体；应用通过 `QFontDatabase` 或自身资源提供字体。修改源文件后重建 BaseWidgets，生成物只放构建目录：`generated/themes_resource.cpp` 与 `generated/assets/themes.rcc`。构建与交叉编译见[安装指南](integration.md#自动资源构建)。
+
+修改默认颜色时，同时更新 `src/Core/ThemeTokens.cpp` 的回退值与示例配色检查。原始素材出处见[第三方声明](THIRD_PARTY_NOTICES.md)。
+
+### 新增配色模式：只改配置
+
+1. 复制一份完整 `assets/styles`，保留 JSON、SVG 及许可证；在 `assets/styles/themes/themes/` 下复制 XML 为 `<id>.xml` 并修改颜色。
+2. `<resources dark="1">` 使用暗色回退；`dark="0"` 或省略使用亮色回退。明暗类型不由文件名决定。
+3. 文件名即主题 ID，不用维护 C++ 主题枚举。需要改变启动默认值时修改 `assets/styles/themes/themes.json` 的 `default_theme`。
+4. 内嵌方式重建库；外部目录方式重新加载主题或重启，运行中新加文件需重新调用 `setCurrentStyle()` 枚举。当前不监听文件变化。
+
+```cpp
+// 在创建控件前任选一种初始化入口。
+basewidgets::StyleManagerAdapter::initialize("/path/to/styles", "themes", "ocean");
+// 或加载构建出的外部资源包：
+// basewidgets::StyleManagerAdapter::initialize("/path/to/themes.rcc", "themes", "light");
+```
+
+```bash
+./build/bin/widgets_demo --styles-dir /path/to/styles --theme ocean
+```
+
+XML 推荐使用不透明 `#RRGGBB`。语法错误、无效颜色、重复键或文件缺失会使 `setCurrentTheme()` 返回 false，保留原主题；错误说明从 `errorString()` 读取。未知但合法的颜色键允许业务读取。
+
+#### 可配置角色与回退
+
+| XML 键 | 用途 | 缺项回退 |
+|---|---|---|
+| `pageBackgroundColor` / `overlayBackgroundColor` | 页面 / 输入及弹出层 | 对应明暗主题默认值 |
+| `titleBarBackgroundColor` | 主窗口、子屏及弹窗标题栏底色 | 当前 `pageBackgroundColor` 对应的页面色 |
+| `titleBarGradientEndColor` / `titleBarAccentColor` | 标题水平渐变终点 / 科技装饰线 | 标题栏底色 / 当前强调色 |
+| `baseFillColor` / `darkerFillColor` | 交替表面 / 普通控件底色 | 对应明暗主题默认值 |
+| `darkFillColor` | 悬停底色 | 对应明暗主题默认值 |
+| `darkerBorderColor` / `lightBorderColor` | 控件边框 / 分组及分隔边线 | 对应明暗主题默认值 |
+| `primaryTextColor` / `regularTextColor` | 正文 / 辅助文字 | 对应明暗主题默认值 |
+| `placeholderTextColor` / `disabledTextColor` | 占位 / 禁用文字 | 对应明暗主题默认值 |
+| `primaryColor` | 强调色、链接 | 对应明暗主题默认值 |
+| `danger` / `warning` / `success` | 业务状态色 | XML 优先，再读取 JSON variables，最后内置值 |
+| `selectionColor` | 选区、选中行与指示器填充 | 当前 `primaryColor` |
+| `selectionTextColor` | 选中内容的前景色 | 按选中底色选择深/浅文字 |
+| `primaryButtonColor` / `dangerButtonColor` | 实心主按钮 / 危险按钮底色 | 当前 `primaryColor` / `danger` |
+| `buttonTextColor` | 实心按钮文字及箭头 | `#F1F4F8` |
+| `pressedFillColor` | 普通控件按下底色 | 对应明暗主题默认值 |
+| `switchKnobColor` | 开关圆点 | 当前 `buttonTextColor` |
+| `plotCursorColor` | 波形 A/B 和测向游标 | 当前 `warning` |
+| `seriesColor1` 至 `seriesColor6` | 曲线/容量分段默认色，循环取色 | 前三色继承主色/警告/成功，后三色采用明暗默认值 |
+
+NativeStyle 实际颜色来自 ThemeTokens 对 XML 键的映射，旧 JSON `palette` 段仅作兼容。显式设置 `selectionTextColor` 时需保证选区可读；主题配置不控制布局、字体大小或圆角。
+
+默认图表序列色跟随主题；业务传入有效 QColor 的曲线/波束/容量段保留颜色。`StyledPlot::setSeriesColor(graph, paletteIndex)` 可恢复主题跟随，数据、线型和视口不因换色重置。热力图色图、测量门限、姿态仪天地色和颜色选择器色盘表示数据，不随应用主题重映射。
+
+### 图标与高 DPI
+
+标题设置、铃铛、搜索和用户图标位于 `common/icons/titlebar/`，使用 24×24 SVG 网格；占位色 `#03b8e5` 在主题加载时替换。业务头像由调用方传原始 QPixmap，无照片时绘制姓名首字形。
+
+- 标题动作和头像槽为 20px，头像圆形占 90%；工具栏命令图标为 18px，应用 Logo 为 20px。点击区域与图形大小分别控制。
+- 使用逻辑像素，QIcon 在最终目标绘制，不先乘 DPR 栅格化再重复缩放；非正方形图片保留比例。
+- 禁用图标弱化，焦点/命中与实际布局一致。头像素材应有足够分辨率。
+- 资源源码随库构建嵌入；第三方素材的许可证应保留。删除资源前检查动态路径和外部 API 引用。
+- 标题栏图标为 BaseWidgets 原创 SVG，不依赖图标字体或位图。常用描边宽度为 1.6–1.7，铃铛和设置使用 1.6，设置图标内部不再叠加缩放。纯图标按钮在 100% 下宽 36px。

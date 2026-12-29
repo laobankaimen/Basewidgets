@@ -14,15 +14,20 @@ cmake --build build --target widgets_demo --parallel 4
 ./build/bin/widgets_demo
 ```
 
-Windows 多配置生成器加 `--config Debug`，执行文件位于 `build/bin/Debug/`。独立应用使用安装包导出的 `BaseWidgets::BaseWidgets` 目标，详见[构建与接入](docs/guides/installation.md)。
+Windows 多配置生成器加 `--config Debug`，执行文件位于 `build/bin/Debug/`。独立应用使用安装包导出的 `BaseWidgets::BaseWidgets` 目标，详见[构建与接入](docs/integration.md#安装与外部工程引用)。
 
 ## 文档
 
-- [文档目录](docs/README.md)：所有组件的 API 用法和数据约定。
-- [组件库 UI 设计规范](docs/design.md)：公开 API、状态矩阵、布局/主题、键盘、生命周期与交付检查。
-- [快速入门](docs/guides/getting-started.md)：初始化、最小程序、线程和所有权。
-- [主题与资源](docs/guides/themes-and-resources.md)：配色、SVG 和高 DPI。
-- [Demo 导览](docs/guides/demo.md)：页面入口、全局命令与多屏示例。
+| 手册 | 常用入口 |
+|---|---|
+| [构建、接入与示例](docs/integration.md) | [最小应用](docs/integration.md#最小应用) · [安装与链接](docs/integration.md#安装与外部工程引用) · [组件目录](docs/integration.md#组件目录与启动模式) · [页面源码](docs/integration.md#页面入口) · [测试](docs/integration.md#独立库测试) |
+| [界面设计、主题与缩放](docs/design.md) | [设计规范](docs/design.md#设计规范) · [主题切换](docs/design.md#主题入口) · [界面缩放](docs/design.md#应用界面缩放) · [控件密度与字体](docs/design.md#控件密度与字体) · [SVG 与高 DPI](docs/design.md#图标与高-dpi) |
+| [基础控件、对话框与交互反馈](docs/widgets.md) | [输入与布局](docs/widgets.md#控件与布局) · [对话框](docs/widgets.md#标准对话框入口) · [登录](docs/widgets.md#登录弹框-logindialog) · [表单校验](docs/widgets.md#多字段错误摘要) · [结果状态](docs/widgets.md#结果状态) |
+| [窗口、多屏与消息中心](docs/desktop.md) | [标题栏](docs/desktop.md#窗口与标题栏) · [多屏工作区](docs/desktop.md#多屏工作区) · [窗口位置](docs/desktop.md#普通窗口的位置保存与恢复) · [消息面板](docs/desktop.md#消息面板与业务动作) · [关于页](docs/desktop.md#配置关于页) |
+| [表格、仪表与监控](docs/data.md) | [高级表格](docs/data.md#高级表格) · [列显隐](docs/data.md#显示列与恢复) · [分页](docs/data.md#独立分页-pagination) · [通用仪表](docs/data.md#通用仪表) · [采集监控](docs/data.md#数据管理与采集监控) |
+| [图表交互与水声分析](docs/charts.md) | [导航与跟随](docs/charts.md#导航复位与流式跟随) · [图像导出](docs/charts.md#导出图像) · [波形与频谱](docs/charts.md#波形与频谱) · [时频图](docs/charts.md#时频图) · [测向与解调](docs/charts.md#测向与解调) |
+
+运行 `widgets_demo --catalog`，按 Ctrl+K 搜索类名或中文名称，可以直接定位到对应示例。接口签名以 `interface/basewidgets/` 中的公开头文件为准。
 
 ## 项目结构
 
@@ -37,10 +42,8 @@ Windows 多配置生成器加 `--config Debug`，执行文件位于 `build/bin/D
 
 ## 许可证
 
-BaseWidgets 以 [GPL-3.0](LICENSE) 分发。内嵌的 QCustomPlot 2.1.1、Qt Advanced Stylesheets、主题素材等第三方组件及其许可证见[第三方声明](THIRD_PARTY_NOTICES.md)。发布二进制包时需同时分发 `LICENSE`、`THIRD_PARTY_NOTICES.md` 及第三方许可证全文。
+BaseWidgets 以 [GPL-3.0](LICENSE) 分发。内嵌的 QCustomPlot 2.1.1、Qt Advanced Stylesheets、主题素材等第三方组件及其许可证见[第三方声明](docs/THIRD_PARTY_NOTICES.md)。发布二进制包时需同时分发 `LICENSE`、`docs/THIRD_PARTY_NOTICES.md` 及第三方许可证全文。
 
 ## 界面预览
 
 ![sg-blue 工作区](docs/images/overview.png)
-
-按任务查找可参考 [登录与表单](docs/components/common-widgets.md) · [输入与布局](docs/components/basic-widgets.md) · [表格](docs/components/advanced-table.md) · [主题与密度](docs/guides/themes-and-resources.md) · [通知](docs/components/notifications-and-about.md) · [多屏](docs/components/multi-screen.md) · [绘图](docs/components/chart-interaction.md)。组件定位见 [Demo 导览](docs/guides/demo.md)。
