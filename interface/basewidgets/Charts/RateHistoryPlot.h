@@ -11,6 +11,8 @@ public:
     bool configure(int capacity,double visibleSeconds,const QString& unit,double gapSeconds=5);
     int addSeries(const QString& name,const QColor& color=QColor());
     bool appendValues(double seconds,const QVector<double>& values);
+    bool setVisibleSeconds(double seconds); ///< 保留数据并调整跟随及复位窗口
+    bool setAreaFill(int series,bool enabled); ///< 按当前曲线颜色绘制渐变面积
     void clearSamples();
     void setFollowLatest(bool enabled);
     bool followsLatest() const { return m_follow; }
@@ -21,6 +23,7 @@ signals:
 private:
     void updateDataView();
     QVector<QCPGraph*> m_series;
+    QSet<int> m_filled;
     int m_capacity=300;
     double m_window=60,m_gap=5,m_last=0;
     bool m_hasData=false,m_follow=true,m_autoY=true;

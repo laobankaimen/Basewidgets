@@ -27,6 +27,12 @@ const QVector<CatalogEntry>& demoCatalog() {
         {"TableView","基础表格",{},{DemoPage::Common,DemoPage::ViewsSub,"CommonDemoTable"}},
         {"TreeTable","树表",{},{DemoPage::Common,DemoPage::ViewsSub,"CommonDemoTree"}},
         {"AdvancedTable","高级表格",{},{DemoPage::Common,DemoPage::AdvancedTableSub,"RecordingAdvancedTable"}},
+        {"MetricCard","指标卡",{},{DemoPage::Dashboard,-1,"OverviewMetric"}},
+        {"ShareRow","占比进度行",{},{DemoPage::Dashboard,-1,"DashboardShares"}},
+        {"ActionSummary","任务摘要",{},{DemoPage::Dashboard,-1,"DashboardTasks"}},
+        {"DistributionRing","分段环图",{"存储状态"},{DemoPage::Storage,-1,"RealtimeDistribution"}},
+        {"FilterBar","筛选栏",{},{DemoPage::Users,-1,"AccountFilters"}},
+        {"TableCellFactory","单元格控件",{"用户管理"},{DemoPage::Users,-1,"AccountTable"}},
         {"Pagination","分页",{},{DemoPage::Common,DemoPage::AdvancedTableSub,"AdvancedTablePagination"}}
     };
     return entries;

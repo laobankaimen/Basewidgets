@@ -308,7 +308,7 @@ XML 推荐使用不透明 `#RRGGBB`。语法错误、无效颜色、重复键或
 | `pressedFillColor` | 普通控件按下底色 | 对应明暗主题默认值 |
 | `switchKnobColor` | 开关圆点 | 当前 `buttonTextColor` |
 | `plotCursorColor` | 波形 A/B 和测向游标 | 当前 `warning` |
-| `seriesColor1` 至 `seriesColor6` | 曲线/容量分段默认色，循环取色 | 前三色继承主色/警告/成功，后三色采用明暗默认值 |
+| `seriesColor1` 至 `seriesColor6` | 曲线/容量分段默认色，可从 `seriesColor7` 连续追加，遇缺失或无效值停止，按实际长度循环 | 前三色继承主色/警告/成功，后三色采用明暗默认值 |
 
 NativeStyle 实际颜色来自 ThemeTokens 对 XML 键的映射，旧 JSON `palette` 段仅作兼容。显式设置 `selectionTextColor` 时需保证选区可读；主题配置不控制布局、字体大小或圆角。
 

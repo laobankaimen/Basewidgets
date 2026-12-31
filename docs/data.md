@@ -258,7 +258,9 @@ gauge->setValue(3200);
 
 | 类 | 公开头文件 | 业务含义 |
 |---|---|---|
-| DashboardPanel | `Containers/DashboardPanel.h` | 渐变面板、纯文本标题及内容布局 |
+| DashboardPanel | `Containers/DashboardPanel.h` | 居中标题色带及内容布局 |
+| MetricCard / DistributionRing | `Gauges/DashboardMetrics.h` | 指标卡、分段环图和图例 |
+| ShareRow / ActionSummary | `Containers/DashboardRows.h` | 占比进度行、带操作的双行摘要 |
 | StorageDonutMeter | `Gauges/StorageDonutMeter.h` | 已用 / 总量的整环容量占比，IEC 或 SI 单位 |
 | StorageCapacityMeter | `Gauges/StorageCapacityMeter.h` | 容量分类、可用量与警戒线 |
 | TransferRateMeter | `Gauges/TransferRateMeter.h` | 接收/发送速率与累计计数基准 |
@@ -271,7 +273,27 @@ gauge->setValue(3200);
 
 `widgets_demo --theme sg-blue --dashboard` 打开“总览”页，展示四张指标卡、丢包率图、双存储集群、数据类型分布及任务/最近操作分区；顶层页面切换由 demo 外壳的左侧目录统一提供。[响应式网格](widgets.md#视图与布局)按宽度调整列数。中间图表和底部面板的纵向拉伸权重分别为 3 和 2，高度不足时滚动查看。
 
-`DashboardPanel` 提供轻量渐变背景、分隔线和内容布局，默认无整框鼠标悬停效果。示例中的统计卡由该公开容器、标签与 SVG 图标组合，没有使用整图背景，也没有要求独立图片素材。所有数据均为合成快照；左侧导航、查看记录和图表扩展菜单已接入原有 demo 页面。丢包率仍继承 `StyledPlot` 的右键扩展、Shift 框选和双击/Home 复位。
+`widgets_demo --dashboard` 默认选用 sg-blue。展开「状态监控 → 存储状态」查看双集群示例，展开「权限管理 → 用户管理」查看筛选和分页操作。可用 `--theme light` 等参数指定另一套配色。数据仅用于演示，账号编辑、启停与删除保存在内存中，重置密码只展示反馈。219 条记录按每页 16 条计算共 14 页。
+
+`DashboardPanel` 使用居中纯文本标题和细边框。用 `headerActions()->addWidget(widget)` 在标题右侧添加汇总标签或操作按钮，布局指针归面板持有。新控件在 GUI 线程创建，构造参数为可选的父控件。通过布局接管子控件，切换主题保留快照。
+
+```cpp
+#include <basewidgets/Gauges/DashboardMetrics.h>
+#include <basewidgets/Containers/DashboardRows.h>
+using namespace basewidgets;
+
+auto* card = new MetricCard(parent);
+card->setMetric("峰值带宽", "77.0", "MB/s", "最近10分钟", MetricCard::Symbol::Pulse);
+auto* ring = new DistributionRing(parent);
+ring->setDistribution(2000, {{"原始数据", 140}, {"索引", 60}}, "TB", "已用容量");
+auto* share = new ShareRow(parent);
+share->setShare("原始数据", "140 TB", 70);
+```
+
+- `MetricCard` 的值和单位独立排版，图形可选 Documents、Pie、Pulse、Layers。图形是装饰，数值由调用方提供。完整文字保留在提示和无障碍名称中。
+- `DistributionRing` 初始空白，`percent()` 初值为 0。总量须为有限正数，分类值须有限且非负，合计不得超过总量。环段按分类占已用量的比例绘制，中心和图例百分比以总容量为分母。空列表表示零使用量。单位只作文本后缀。
+- `ShareRow::setShare` 接收有限的 0～100 百分数。两种数值接口拒绝非法快照时返回 false 并保留原值。
+- `ActionSummary::setSummary(title, first, second, action, icon)` 设置标题、两行摘要、按钮文字及图标。借用 `button()` 连接 `QPushButton::clicked`，导航和业务处理由调用方负责。
 
 ```cpp
 #include <basewidgets/Containers/DashboardPanel.h>
@@ -324,6 +346,8 @@ meter->addCounters(t1, rx1, tx1); // (counter1-counter0)/(t1-t0)
 - 计时和过期判定由业务负责；没有新数据时可 `setStale(true)`，控件不隐式读取系统时钟/网卡。
 
 ### RateHistoryPlot
+
+`setVisibleSeconds(seconds)` 在不清空历史点的情况下调整跟随和复位窗口，范围为大于 0 且不超过 30 天的有效坐标跨度。手动浏览期间保留当前视口。`setAreaFill(index, true)` 为已添加的序列开启跟随曲线颜色的渐变填充，默认关闭。索引从 0 开始，关闭时恢复无填充。两者参数非法均返回 false。
 
 适合网络吞吐、磁盘读写、索引文件数/s 等不等间隔指标。一个图内所有曲线使用同一单位。
 时间戳严格递增、容量 2–8192 点/曲线、最多 16 曲线；NaN 或超 gapSeconds 的间隔显示断线。

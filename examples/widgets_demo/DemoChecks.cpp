@@ -1,3 +1,5 @@
+#include "pages/ManagementPages.h"
+#include <basewidgets/Views/DashboardNavigation.h>
 #include <basewidgets/Core/UiScaleManager.h>
 #include "DemoOptions.h"
 #include "DemoCatalog.h"
@@ -60,6 +62,44 @@ private slots:
             if (i==1) table->setSourceModel(source);
         }
     }
+    void managementNavigationAndActions()
+    {
+        DashboardNavigation nav;
+        nav.addEntry("首页",0);
+        nav.addSection("权限管理");
+        nav.addEntry("用户管理",7);
+        QVERIFY(nav.item(2)->isHidden());
+        nav.setCurrentRow(1);
+        QTest::keyClick(&nav,Qt::Key_Return);
+        QVERIFY(!nav.item(2)->isHidden());
+        nav.selectEntry(7);
+        QCOMPARE(nav.getCurrentButton(),7);
+        nav.selectEntry(0);
+        QVERIFY(nav.item(2)->isHidden());
+        QScopedPointer<QWidget> page(createUsersPage());
+        auto* table=page->findChild<AdvancedTable*>("AccountTable");
+        QVERIFY(table);
+        auto* pager=table->pager();
+        QCOMPARE(pager->totalRows(),219);
+        QCOMPARE(pager->pageSize(),16);
+        pager->setCurrentPage(1);
+        auto* view=table->view();
+        QTRY_VERIFY(view->indexWidget(view->model()->index(0,5)));
+        auto* cell=view->indexWidget(view->model()->index(0,5));
+        const auto buttons=cell->findChildren<TextActionButton*>();
+        QCOMPARE(buttons.size(),4);
+        const auto status=view->model()->index(0,2);
+        QCOMPARE(status.data().toString(),QString("启用"));
+        buttons.first()->click();
+        QTRY_COMPARE(view->model()->index(0,2).data().toString(),QString("禁用"));
+        auto* query=page->findChild<QLineEdit*>("AccountQuery");
+        QVERIFY(query);
+        query->setText("Super Admin");
+        QMetaObject::invokeMethod(query,"returnPressed");
+        QTRY_COMPARE(pager->totalRows(),1);
+        QCOMPARE(pager->currentPage(),0);
+        QCOMPARE(view->model()->index(0,2).data().toString(),QString("启用"));
+    }
     void dashboardZoomAndStretch()
     {
         DemoOptions options; options.smokeTest=true;
@@ -68,7 +108,7 @@ private slots:
         // offscreen 平台会将无边框主窗口限制在虚拟屏幕内，直接给页面分配逻辑空间。
         DashboardPage page;
         auto* scroll=page.findChild<QScrollArea*>("DashboardScroll"); QVERIFY(scroll);
-        auto* tasks=scroll->findChild<TaskQueueDashboard*>(); QVERIFY(tasks);
+        auto* tasks=scroll->findChild<DashboardPanel*>("DashboardTasks"); QVERIFY(tasks);
         auto* plot=scroll->findChild<RateHistoryPlot*>("DashboardPacketLoss"); QVERIFY(plot);
         page.resize(2340,1300);
         page.show();

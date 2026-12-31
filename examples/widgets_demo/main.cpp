@@ -42,12 +42,14 @@ int main(int argc, char* argv[])
     }
     DemoOptions options; QString error;
     if(!parseDemoOptions(app.arguments(),&options,&error)) { qCritical()<<error; return 2; }
+    if(options.dashboard && options.theme.isEmpty()) options.theme="sg-blue";
     StyleManagerAdapter::initialize(options.stylesDir,"themes",options.theme);
     auto* manager=StyleManagerAdapter::instance();
     if(manager->themes().isEmpty() || manager->currentTheme().isEmpty()
         || (!options.theme.isEmpty() && manager->currentTheme()!=options.theme)) {
         qCritical()<<"Cannot load requested theme:"<<options.theme<<manager->errorString(); return 2;
     }
+    if(options.mode==DemoMode::Workspace && manager->currentTheme()=="sg-blue") options.dashboard=true;
     if (!options.smokeTest) UiScaleManager::instance()->setSettings(new QSettings(&app));
     auto* window=createDemoWindow(app,options);
     if(options.smokeTest) QTimer::singleShot(150,&app,[&app,window,options] {

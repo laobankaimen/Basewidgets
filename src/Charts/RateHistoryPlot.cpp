@@ -4,9 +4,42 @@ namespace basewidgets {
 RateHistoryPlot::RateHistoryPlot(QWidget* parent) : StyledPlot(parent)
 {
     setPlotTitle("速率历程"); xAxis->setLabel("时间 (s)"); yAxis->setLabel("速率 (MiB/s)"); xAxis->setRange(0,60); yAxis->setRange(0,1); legend->setVisible(true); captureResetView();
+    connect(this,&QCustomPlot::beforeReplot,this,[this] {
+        for(int index:m_filled) {
+            auto* curve=m_series[index];
+            auto color=curve->pen().color();
+            QLinearGradient fill(0,0,0,1);
+            fill.setCoordinateMode(QGradient::ObjectBoundingMode);
+            color.setAlpha(82);
+            fill.setColorAt(0,color);
+            color.setAlpha(0);
+            fill.setColorAt(1,color);
+            curve->setBrush(fill);
+        }
+    });
     connect(this,&StyledPlot::userNavigationStarted,this,[this] { setFollowLatest(false); });
     connect(this,&StyledPlot::viewReset,this,[this] { setFollowLatest(true); });
 }
+bool RateHistoryPlot::setVisibleSeconds(double seconds)
+{
+    if(!std::isfinite(seconds)||seconds<=0||seconds>86400*30||!QCPRange::validRange(0,seconds)) return false;
+    m_window=seconds;
+    updateDataView();
+    return true;
+}
+
+bool RateHistoryPlot::setAreaFill(int series,bool enabled)
+{
+    if(series<0 || series>=m_series.size()) return false;
+    if(enabled) m_filled.insert(series);
+    else {
+        m_filled.remove(series);
+        m_series[series]->setBrush(Qt::NoBrush);
+    }
+    replot();
+    return true;
+}
+
 bool RateHistoryPlot::configure(int capacity,double window,const QString& unit,double gap)
 {
     if(capacity<2||capacity>8192||!std::isfinite(window)||window<=0||window>86400*30||!QCPRange::validRange(0,window)||unit.isEmpty()||!std::isfinite(gap)||gap<=0) return false;

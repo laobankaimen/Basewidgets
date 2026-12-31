@@ -16,6 +16,7 @@ add_executable(widgets_demo
     pages/DialogsPage.cpp
     pages/InputsPage.cpp
     pages/DashboardPage.cpp
+    pages/ManagementPages.cpp
     pages/CommonWidgetsPage.cpp
     pages/CommonViewsPage.cpp
     pages/GaugesPage.cpp

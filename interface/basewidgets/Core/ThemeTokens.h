@@ -57,7 +57,7 @@ public:
     QColor warning() const { return m_warning; }
     QColor success() const { return m_success; }
 
-    /** 主题默认图表序列色，index >= 0 时循环取六色；负数返回无效颜色。
+    /** 主题默认图表序列色，index >= 0 时循环取色（默认六色，可连续扩展）；负数返回无效颜色。
      * 仅用于未指定业务颜色的曲线/容量分段，显式 QColor 优先。
      */
     QColor seriesColor(int index) const;

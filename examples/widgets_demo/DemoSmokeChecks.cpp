@@ -118,7 +118,7 @@ int runDemoSmokeChecks(DemoMainWindow& host, const DemoOptions& options) {
                 return composite?composite->currentIndex():-1;
             };
             require(mainTabWidget->count()==DemoPage::Count,"all consolidated demo pages are registered");
-            require(sidebar && sidebar->count()==DemoPage::Count,"sidebar navigation matches top-level pages");
+            require(sidebar && sidebar->count()==DemoPage::Count+(options.dashboard?5:0),"sidebar navigation matches top-level pages");
             require(sidebar && sidebar->getCurrentButton()==mainTabWidget->currentIndex(),"sidebar follows page stack");
             require(mainTabWidget->tabBar()->isHidden(),"top-level tab bar is replaced by sidebar");
             require(mainTabWidget->tabText(DemoPage::Common)=="常用组件","views live in the common components tab");
@@ -180,8 +180,13 @@ int runDemoSmokeChecks(DemoMainWindow& host, const DemoOptions& options) {
                 auto* bar=window->titleBar(); const auto alignment=bar->titleAlignment(); const auto decoration=bar->decoration();
                 manager->setCurrentTheme("sg-blue"); manager->updateTheme();
                 bar->setTitleAlignment(CustomTitleBar::TitleAlignment::Center); bar->setDecoration(CustomTitleBar::Decoration::Technical);
-                mainTabWidget->setCurrentIndex(DemoPage::Dashboard); window->resize(1600,1000); QApplication::processEvents();
+                mainTabWidget->setCurrentIndex(DemoPage::Dashboard); window->resize(1920,1080); QApplication::processEvents();
                 if(!captureDir.isEmpty())ok=window->grab().save(QDir(captureDir).filePath("dashboard-sg-blue-wide.png"))&&ok;
+                for(int index:{DemoPage::Storage,DemoPage::Users}) {
+                    mainTabWidget->setCurrentIndex(index);
+                    QApplication::processEvents();
+                    if(!captureDir.isEmpty()) ok=window->grab().save(QDir(captureDir).filePath(QString("management-%1.png").arg(index)))&&ok;
+                }
                 bar->setTitleAlignment(alignment); bar->setDecoration(decoration); window->resize(640,760);
                 manager->setCurrentTheme(previous); manager->updateTheme();
             }
@@ -253,7 +258,7 @@ int runDemoSmokeChecks(DemoMainWindow& host, const DemoOptions& options) {
                     model->removeMessage("smoke-notification");
                 }
                 bool foundLeft=false;
-                for(auto* action:title->findChildren<QAction*>())if(action->text()=="分析工作台") { action->trigger(); foundLeft=true; break; }
+                for(auto* action:title->findChildren<QAction*>())if(action->text()==(options.dashboard?"算法启动":"分析工作台")) { action->trigger(); foundLeft=true; break; }
                 require(foundLeft&&mainTabWidget->currentIndex()==DemoPage::Acoustic,"left title action opens analysis page");
                 require(currentSub()==DemoPage::AcousticSub,"analysis action opens acoustic tab");
                 bool foundTask=false;

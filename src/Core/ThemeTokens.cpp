@@ -83,6 +83,11 @@ void ThemeTokens::reload(acss::QtAdvancedStylesheet* manager)
     m_seriesColors.clear();
     for (int i = 0; i < seriesDefaults.size(); ++i)
         m_seriesColors.append(optionalColor(QString("seriesColor%1").arg(i + 1), seriesDefaults[i]));
+    for(int i=seriesDefaults.size()+1; ;++i) {
+        const auto extra=optionalColor(QString("seriesColor%1").arg(i),QColor());
+        if(!extra.isValid()) break;
+        m_seriesColors.append(extra);
+    }
     emit tokensChanged();
 }
 

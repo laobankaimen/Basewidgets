@@ -34,6 +34,8 @@ public:
     enum class Decoration { Plain, Technical };
     Q_ENUM(Decoration)
     void setDecoration(Decoration decoration);
+    void setProminentTitle(bool enabled); ///< 主窗口大标题，默认关闭，与底部装饰独立。
+    bool prominentTitle() const { return m_prominent; }
     Decoration decoration() const { return m_decoration; }
     /** 物理左/右侧，不随文本的 RTL 方向换边。窗口控制始终位于最右侧。 */
     enum class ActionPosition { Left, Right };
@@ -153,6 +155,7 @@ private:
     Profile m_profile=Profile::MainWindow;
     TitleAlignment m_alignment=TitleAlignment::Left;
     IconPlacement m_iconPlacement=IconPlacement::Leading;
+    bool m_prominent=false;
     Decoration m_decoration=Decoration::Plain;
     bool m_titleOverride=false,m_iconOverride=false,m_titleVisible=true,m_iconVisible=true;
     bool m_searchVisible=false,m_settingsVisible=false,m_userVisible=false,m_layoutActive=false;

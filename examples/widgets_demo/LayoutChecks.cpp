@@ -189,7 +189,7 @@ private slots:
                 ++visited;
             }
         }
-        QCOMPARE(visited,11);
+        QCOMPARE(visited,13);
         nav->setFocus();
         QTest::keyClick(nav,Qt::Key_Home);
         QTest::keyClick(nav,Qt::Key_Return);

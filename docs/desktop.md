@@ -89,11 +89,12 @@ bar->addTitleAction(tasks); // 原有单参数接口继续放在右侧
 
 两侧操作数量不同时仍以窗口几何中心为基准。窄窗口会折叠操作、收缩标题；极窄时标题使用剩余安全区域，窗口控制保持可用。标题省略时，在标题区域悬停可查看全文。标题与图标仍能拖动窗口，左侧按钮接受点击和键盘，不触发拖动。
 
-启动 demo 查看：`./build/bin/widgets_demo --theme sg-blue --centered-title`。左侧“分析工作台”切换到水声分析页；右侧设置菜单可以切换标题位置、图标跟随方式及左侧入口显隐。
+启动 demo 查看：`./build/bin/widgets_demo --theme dark --centered-title`。左侧“分析工作台”切换到水声分析页；右侧设置菜单可以切换标题位置、图标跟随方式及左侧入口显隐。
 
 ### 可选科技装饰
 
 ```cpp
+bar->setProminentTitle(true); // 可选。主窗口使用大标题，默认关闭，独立于装饰开关。
 bar->setDecoration(basewidgets::CustomTitleBar::Decoration::Technical);
 // 恢复原有简洁外观：
 bar->setDecoration(basewidgets::CustomTitleBar::Decoration::Plain);
@@ -101,7 +102,7 @@ bar->setDecoration(basewidgets::CustomTitleBar::Decoration::Plain);
 
 装饰由 QPainter 绘制标题下沿折线和短线，不改变内容布局或拖动命中。默认 `Plain`；仅 MainWindow profile 绘制，子屏和弹窗保持简洁。宽度小于 700 逻辑像素时自动简化为强调线。`sg-blue` 的水平渐变由 `titleBarBackgroundColor` / `titleBarGradientEndColor` 配置，折线颜色来自 `titleBarAccentColor`；其他主题缺项时使用原有纯色背景及主题强调色。
 
-`--dashboard` 启动参数会打开数据管理首页，并启用图标/标题整体居中和科技装饰。右侧设置菜单也可随时开关“科技风标题装饰”。
+`--dashboard` 默认选择 sg-blue 并打开数据管理首页，启动工作区时指定 `--theme sg-blue` 也使用该布局。运行中切换配色保留布局。首页启用分组导航、图标/标题整体居中和科技装饰。右侧设置菜单也可随时开关“科技风标题装饰”。
 
 ### 搜索、用户与设置
 

@@ -1,3 +1,13 @@
+#include <basewidgets/Containers/FilterBar.h>
+#include <basewidgets/Containers/DashboardPanel.h>
+#include <QLineEdit>
+#include <QHBoxLayout>
+#include <basewidgets/Containers/DashboardRows.h>
+#include <basewidgets/Gauges/DashboardMetrics.h>
+#include <basewidgets/Views/DashboardNavigation.h>
+#include <basewidgets/Views/TableCellFactory.h>
+#include <basewidgets/Charts/RateHistoryPlot.h>
+#include <QTableView>
 #include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Core/UiLayout.h>
 #include <basewidgets/Core/PopupPlacement.h>
@@ -41,6 +51,33 @@ int main(int argc, char* argv[])
     if (app.arguments().contains(QStringLiteral("--verify"))) {
         auto* scale = basewidgets::UiScaleManager::instance();
         if (!scale->setScaleFactor(1.25) || basewidgets::UiMetrics::dp(16)!=20 || !scale->setScaleFactor(1.0)) return 20;
+        basewidgets::DashboardPanel panel("Filter");
+        auto* filters=new basewidgets::FilterBar;
+        filters->addField("Name",new QLineEdit(filters));
+        filters->actions()->addWidget(new basewidgets::PushButton("Apply"));
+        panel.contentLayout()->addWidget(filters);
+        panel.headerActions()->addWidget(new basewidgets::Label("Demo"));
+        basewidgets::DashboardNavigation nav;
+        nav.addSection("Metrics");
+        nav.addEntry("Overview",42);
+        nav.selectEntry(42);
+        if(nav.getCurrentButton()!=42) return 81;
+        basewidgets::MetricCard card;
+        card.setMetric("Count","12","","Today",basewidgets::MetricCard::Symbol::Layers);
+        basewidgets::ActionSummary action;
+        action.setSummary("Tasks","2","1","Open",{});
+        basewidgets::ShareRow share;
+        basewidgets::DistributionRing ring;
+        if(!ring.setDistribution(20,{{"A",2}},"GB","Used") ||
+           !share.setShare("A","2 GB",ring.percent())) return 82;
+        QStandardItemModel rows(1,1);
+        QTableView view;
+        view.setModel(&rows);
+        basewidgets::TableCellFactory::install(&view,0,[](const QPersistentModelIndex&){ return new QWidget; });
+        if(!view.indexWidget(rows.index(0,0))) return 83;
+        basewidgets::RateHistoryPlot history;
+        history.addSeries("Rate");
+        if(!history.setVisibleSeconds(30) || !history.setAreaFill(0,true)) return 84;
         QWidget host;
         scale->resetScale(&host);
         if (!scale->isAutoScaleEnabled(&host) || basewidgets::UiScaleManager::recommendedScale({3840,2160})!=1.5) return 21;

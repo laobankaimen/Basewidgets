@@ -141,6 +141,9 @@ NativeStyle 为有边框且未设置文字边距的单行输入框增加水平�
 ### 视图与布局
 
 - TableView/ListView/TreeView 保留 Qt model/view 接口；需要表格筛选、分页和勾选时使用 [AdvancedTable](data.md#高级表格)。树形聚合使用 TreeTable。
+- `Containers/FilterBar.h` 将标签、输入框和操作组按可用宽度排成最多四列。用 `addField(title, editor)` 依次加入输入控件，再通过 `actions()->addWidget(button)` 放入查询、重置等按钮。布局接管子控件，返回的布局指针由筛选栏持有。查询条件、日期校验和重置值由调用方决定。
+- `Views/DashboardNavigation.h` 提供分组侧栏。按显示顺序用 `addEntry(title, id, icon)` 添加首页，用 `addSection(title, icon)` 开始一个折叠组，随后添加组内条目。使用唯一非负 ID，组标题也占列表行。单击或 Enter、Space 展开和收起分组，条目通过 `buttonActivated` 报告选择。`selectEntry(id)` 同步高亮及展开状态，不触发业务信号。
+- `Views/TableCellFactory.h` 用于小型分页视图。在设置模型后为每个目标列调用一次 `TableCellFactory::install(view, column, create)`。工厂接收视图的 `QPersistentModelIndex`，返回新控件交由视图管理。该列使用专属委托隐藏原文字和图标。模型重置、排序、行增删和列数据变化在下一轮事件循环重建控件。回调在 GUI 线程执行，保持模型和列结构固定，避免在创建控件时修改模型。操作前用 `AdvancedTable::mapToSource` 逐级映射代理索引，跨页不要缓存行号。示例见 `examples/widgets_demo/pages/ManagementPages.cpp`。
 - NavigationList 的 `buttonActivated(id, title, row)` 在单击或 Enter/Space 激活可用项时发送一次。方向键移动当前项以及 `setCurrentButton` 只定位，程序调整不发送激活信号。业务 ID 与行号分别使用，重复显式 ID/空标题被忽略。
 - ElidedLabel 在绘制时省略长文本，text() 保留全文；tooltip 由调用方配置。
 - TabWidget 的标签和页面内容框默认都不画鼠标 hover 强调。`setHoverEffectEnabled(true)` 只启用标签；`setContentHoverEffectEnabled(true)` 单独启用页面外框。选中和键盘焦点保持，内容里的输入框仍有正常反馈。

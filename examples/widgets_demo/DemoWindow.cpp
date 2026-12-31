@@ -1,3 +1,4 @@
+#include <basewidgets/Views/DashboardNavigation.h>
 // 完整接入示例：高 DPI 设置→QApplication→初始化主题→组合主窗口。
 // --smoke-test 遍历所有页面并退出；普通启动展示交互，--verify 开启可选回归验证。
 #include <basewidgets/Core/UiScaleManager.h>
@@ -75,6 +76,7 @@
 #include "pages/CommonWidgetsPage.h"
 #include "pages/CommonViewsPage.h"
 #include "pages/DashboardPage.h"
+#include "pages/ManagementPages.h"
 #include "pages/GaugesPage.h"
 #include "pages/AcousticPage.h"
 #include "pages/DirectionAnalysisPage.h"
@@ -314,6 +316,8 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     domain->addPage(new AcousticPage(domain), "水声分析");
     domain->addPage(new DirectionAnalysisPage(domain), "测向解调");
     mainTabWidget->addTab(domain, "图表与领域");
+    mainTabWidget->addTab(createStoragePage(), "存储状态");
+    mainTabWidget->addTab(createUsersPage(), "用户管理");
 
     // 左侧导航与顶层页面一一对应；二级页签由 CompositePage 管理。
     auto* contentRow = new QHBoxLayout;
@@ -330,20 +334,35 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
         sidebarTitle->setContentsMargins(UiMetrics::margins(sidebarTitle, {6,2,6,2}));
     });
     sidebarLayout->addWidget(sidebarTitle);
-    auto* navigation = new NavigationList(sidebar);
+    auto* sections=options.dashboard?new DashboardNavigation(sidebar):nullptr;
+    NavigationList* navigation=sections?sections:new NavigationList(sidebar);
     navigation->setObjectName("DemoSidebarNavigation");
     navigation->setFrameShape(QFrame::NoFrame);
     navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    UiLayout::bindFixedWidth(navigation, 152);
-    UiScaleManager::instance()->bind(navigation, [navigation] { navigation->doItemsLayout(); });
+    UiLayout::bindFixedWidth(navigation,sections?172:152);
     navigation->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
-    navigation->addButton("总览", DemoPage::Dashboard);
-    navigation->addButton("基础控件", DemoPage::Basic);
-    navigation->addButton("窗口与对话框", DemoPage::Dialogs);
-    navigation->addButton("常用组件", DemoPage::Common);
-    navigation->addButton("仪表与监控", DemoPage::Monitoring);
-    navigation->addButton("图表与领域", DemoPage::Domain);
-    navigation->setCurrentButton(mainTabWidget->currentIndex());
+    if(sections) {
+        sidebarTitle->hide();
+        sections->addEntry("首页",DemoPage::Dashboard,icon("layout"));
+        sections->addSection("数据管理",icon("open"));
+        sections->addEntry("数据记录",DemoPage::Common,icon("records"));
+        sections->addSection("整编数据",icon("bearing"));
+        sections->addEntry("领域分析",DemoPage::Domain,icon("bearing"));
+        sections->addSection("权限管理",icon("records"));
+        sections->addEntry("用户管理",DemoPage::Users,icon("records"));
+        sections->addSection("状态监控",icon("monitor"));
+        sections->addEntry("存储状态",DemoPage::Storage,icon("layout"));
+        sections->addEntry("采集模式",DemoPage::Monitoring,icon("monitor"));
+        sections->addSection("组件目录",icon("layout"));
+        sections->addEntry("基础控件",DemoPage::Basic,icon("layout"));
+        sections->addEntry("对话框",DemoPage::Dialogs,icon("open"));
+        sections->selectEntry(mainTabWidget->currentIndex());
+    } else {
+        UiScaleManager::instance()->bind(navigation,[navigation]{ navigation->doItemsLayout(); });
+        for(int i=0;i<mainTabWidget->count();++i)
+            navigation->addButton(mainTabWidget->tabText(i),i);
+        navigation->setCurrentButton(mainTabWidget->currentIndex());
+    }
     sidebarLayout->addWidget(navigation, 1);
     contentRow->addWidget(sidebar);
     contentRow->addWidget(mainTabWidget, 1);
@@ -391,12 +410,13 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
         syncCommands(mainTabWidget->currentIndex()); // clicking the current page must not uncheck it
     });
     QObject::connect(navigation, &NavigationList::buttonActivated, mainTabWidget,
-                     [selectPage](int id, const QString&, int) { selectPage(id, 0); });
-    QObject::connect(navigation, &QListWidget::itemActivated, mainTabWidget,
-                     [navigation, selectPage](QListWidgetItem*) { selectPage(navigation->getCurrentButton(), 0); });
+                     [selectPage,sections](int id, const QString&, int) {
+        selectPage(id,sections && id==DemoPage::Common?DemoPage::AdvancedTableSub:0);
+    });
     QObject::connect(mainTabWidget, &QTabWidget::currentChanged, mainTabWidget,
-                     [navigation, syncCommands, updateStatus, mainTabWidget](int index) {
-        navigation->setCurrentButton(index);
+                     [navigation, sections, syncCommands, updateStatus, mainTabWidget](int index) {
+        if(sections) sections->selectEntry(index);
+        else navigation->setCurrentButton(index);
         syncCommands(index);
         updateStatus();
     });
@@ -494,7 +514,7 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     // 主标题栏独立配置，系统窗口标题/图标默认同步；这里演示覆盖展示标题。
     // 标题栏只发送搜索/操作信号，业务行为由应用实现。
     auto* titleBar=window->titleBar();
-    titleBar->setTitle("水声数据管理中心");
+    titleBar->setTitle(options.dashboard?"数据管理软件":"水声数据管理中心");
     // 布局和颜色分别配置；--theme sg-blue --centered-title 可查看设计稿风格。
     // WithTitle 让图标与标题作为一个整体排列，左右按钮不会改变它的居中基准。
     titleBar->setIconPlacement(CustomTitleBar::IconPlacement::WithTitle);
@@ -542,7 +562,7 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
         titleBar->setDecoration(enabled?CustomTitleBar::Decoration::Technical:CustomTitleBar::Decoration::Plain);
     });
     auto* ownTitle=titleSettings->addAction("使用独立展示标题"); ownTitle->setCheckable(true); ownTitle->setChecked(true);
-    QObject::connect(ownTitle,&QAction::toggled,titleBar,[titleBar](bool enabled) { if(enabled)titleBar->setTitle("水声数据管理中心"); else titleBar->resetTitle(); });
+    QObject::connect(ownTitle,&QAction::toggled,titleBar,[titleBar,options](bool enabled) { if(enabled)titleBar->setTitle(options.dashboard?"数据管理软件":"水声数据管理中心"); else titleBar->resetTitle(); });
     auto* showIcon=titleSettings->addAction("显示应用图标"); showIcon->setCheckable(true); showIcon->setChecked(true);
     QObject::connect(showIcon,&QAction::toggled,titleBar,&CustomTitleBar::setIconVisible);
     auto* searchToggle=titleSettings->addAction("显示全局搜索"); searchToggle->setCheckable(true); searchToggle->setChecked(true);
@@ -591,6 +611,19 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
         for(auto* button:titleBar->findChildren<QToolButton*>())
             if(button->defaultAction()==themeAction || button->defaultAction()==zoomMenu->menuAction())button->setPopupMode(QToolButton::InstantPopup);
         installCatalogSearch(*window);
+    }
+    if(options.dashboard) {
+        titleBar->setProminentTitle(true);
+        menuBar->hide();
+        toolBar->hide();
+        searchToggle->setChecked(false);
+        taskAction->setVisible(false);
+        analysisAction->setText("算法启动");
+        titleSettings->addAction(sidebarToggle);
+        titleSettings->addMenu(zoomMenu);
+        titleSettings->addMenu(fileMenu);
+
+        statusBar->addIndicator("运行中",FeedbackTone::Success);
     }
     window->show();
     if(!smoke && options.mode==DemoMode::Workspace) {

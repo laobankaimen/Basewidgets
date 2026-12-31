@@ -155,6 +155,14 @@ void CustomTitleBar::setIconVisible(bool visible) { m_iconVisible=visible; layou
 void CustomTitleBar::setTitleAlignment(TitleAlignment alignment) { m_alignment=alignment; layoutChildren(); }
 void CustomTitleBar::setIconPlacement(IconPlacement placement) { m_iconPlacement=placement; layoutChildren(); }
 void CustomTitleBar::setDecoration(Decoration decoration) { m_decoration=decoration; update(); }
+void CustomTitleBar::setProminentTitle(bool enabled)
+{
+    if(m_prominent==enabled) return;
+    m_prominent=enabled;
+    updateHeight();
+    layoutChildren();
+    update();
+}
 void CustomTitleBar::syncIdentity()
 {
     const QString text=title(); m_titleLabel->setText(text); m_titleLabel->setToolTip(text);
@@ -168,7 +176,20 @@ void CustomTitleBar::setProfile(Profile profile)
     if(profile!=Profile::MainWindow) { m_searchPopup->hide(); m_moreMenu->hide(); }
     updateHeight(); syncIdentity(); updateForWindowState();
 }
-void CustomTitleBar::updateHeight() { setFixedHeight(qMax(UiMetrics::dp(this,m_profile==Profile::MainWindow?48:40),fontMetrics().height()+UiMetrics::dp(this,20))); }
+void CustomTitleBar::updateHeight()
+{
+    const bool prominent=m_profile==Profile::MainWindow && m_prominent;
+    const int h=prominent?60:(m_profile==Profile::MainWindow?48:40);
+    setFixedHeight(qMax(UiMetrics::dp(this,h),fontMetrics().height()+UiMetrics::dp(this,20)));
+    if(m_titleLabel) {
+        QFont titleFont=font();
+        if(prominent) {
+            titleFont.setPixelSize(UiMetrics::sp(this,22));
+            titleFont.setBold(true);
+        }
+        m_titleLabel->setFont(titleFont);
+    }
+}
 void CustomTitleBar::setSearchVisible(bool visible) { m_searchVisible=visible; if(!visible)m_searchPopup->hide(); layoutChildren(); }
 void CustomTitleBar::setSettingsVisible(bool visible) { m_settingsVisible=visible; layoutChildren(); }
 void CustomTitleBar::setUserVisible(bool visible) { m_userVisible=visible; layoutChildren(); }
@@ -343,8 +364,9 @@ void CustomTitleBar::layoutChildren()
     m_settingsOverflow->setMenu(m_settings->menu()); m_settingsOverflow->setEnabled(m_settings->isEnabled());
     m_userOverflow->setMenu(m_user->menu()); m_userOverflow->setEnabled(m_user->isEnabled());
     m_userOverflow->setText(m_userName.isEmpty()?tr("用户"):tr("用户：%1").arg(m_userName));
-    m_user->setText(m_userName); m_user->setToolButtonStyle(compact?Qt::ToolButtonIconOnly:Qt::ToolButtonTextBesideIcon);
-    const int userWidth=compact?dp(36):qMin(dp(180),qMax(dp(36),m_user->sizeHint().width()));
+    const bool compactUser=compact && !(m_prominent && width()>=dp(1280));
+    m_user->setText(m_userName); m_user->setToolButtonStyle(compactUser?Qt::ToolButtonIconOnly:Qt::ToolButtonTextBesideIcon);
+    const int userWidth=compactUser?dp(36):qMin(dp(180),qMax(dp(36),m_user->sizeHint().width()));
     placeRight(m_user,userWidth,user&&!overflowUser);
     placeRight(m_settings,dp(36),settings&&!overflowSettings);
     placeRight(m_notifications,dp(36),notifications&&!overflowNotifications);
@@ -466,6 +488,21 @@ void CustomTitleBar::paintEvent(QPaintEvent*)
     // the title's hit area. Narrow windows use a single accent rule.
     QColor accent=t->titleBarAccent(); accent.setAlpha(170); painter.setPen(QPen(accent,1));
     if(width()<700) { painter.drawLine(14,height()-2,width()-14,height()-2); return; }
+    if(m_prominent && m_alignment==TitleAlignment::Center && m_titleLabel->width()<UiMetrics::dp(this,220) && width()>=UiMetrics::dp(this,1200)) {
+        const auto dp=[this](int n){ return UiMetrics::dp(this,n); };
+        for(int side:{-1,1}) {
+            painter.save();
+            painter.translate(width()/2.,height()/2.);
+            painter.scale(side,1);
+            for(int i=0;i<6;++i) {
+                QColor stripe=t->seriesColor(0);
+                stripe.setAlpha(220-i*32);
+                painter.setPen(QPen(stripe,dp(5),Qt::SolidLine,Qt::FlatCap));
+                painter.drawLine(dp(125+i*11),dp(5),dp(133+i*11),-dp(8));
+            }
+            painter.restore();
+        }
+    }
     const qreal center=width()/2.; const qreal half=qBound(75.,m_titleLabel->width()/2.+36.,170.);
     QPainterPath edge; edge.moveTo(0,height()-6); edge.lineTo(center-half-18,height()-6);
     edge.lineTo(center-half,height()-1); edge.lineTo(center+half,height()-1);

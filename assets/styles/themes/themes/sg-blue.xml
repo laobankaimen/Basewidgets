@@ -14,16 +14,16 @@
     <color name="lightBorderColor">#25527F</color>
     <color name="lighterBorderColor">#1B426C</color>
     <color name="baseBackgroundColor">#0D3158</color>
-    <color name="pageBackgroundColor">#0A284C</color>
-    <color name="overlayBackgroundColor">#10355C</color>
-    <color name="baseFillColor">#173F69</color>
-    <color name="darkFillColor">#225186</color>
-    <color name="darkerFillColor">#1B4673</color>
+    <color name="pageBackgroundColor">#0B2039</color>
+    <color name="overlayBackgroundColor">#0C294B</color>
+    <color name="baseFillColor">#17385E</color>
+    <color name="darkFillColor">#2D527F</color>
+    <color name="darkerFillColor">#1F4570</color>
     <color name="lightFillColor">#153B64</color>
     <color name="lighterFillColor">#103258</color>
     <color name="pressedFillColor">#2D6093</color>
-    <color name="titleBarBackgroundColor">#175A94</color>
-    <color name="titleBarGradientEndColor">#2068A3</color>
+    <color name="titleBarBackgroundColor">#102E50</color>
+    <color name="titleBarGradientEndColor">#143C63</color>
     <color name="titleBarAccentColor">#65D5EB</color>
     <color name="basicBlackColor">#000000</color>
     <color name="basicWhiteColor">#FFFFFF</color>
@@ -43,4 +43,9 @@
     <color name="seriesColor4">#EDBB7A</color>
     <color name="seriesColor5">#A69CF5</color>
     <color name="seriesColor6">#F28B95</color>
+    <color name="seriesColor7">#9661E8</color>
+    <color name="seriesColor8">#418ADD</color>
+    <color name="seriesColor9">#4E70DC</color>
+    <color name="seriesColor10">#FFDAAF</color>
+    <color name="seriesColor11">#32BCD3</color>
 </resources>

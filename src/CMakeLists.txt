@@ -65,6 +65,11 @@ set(UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/AboutWidget.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/CollapsibleSection.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/DashboardPanel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/FilterBar.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Views/DashboardNavigation.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Views/TableCellFactory.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/DashboardRows.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Gauges/DashboardMetrics.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/EmptyState.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/MessageBanner.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/GroupBox.cpp

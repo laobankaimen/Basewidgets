@@ -1,3 +1,5 @@
+#include <basewidgets/Gauges/DashboardMetrics.h>
+#include <basewidgets/Containers/DashboardRows.h>
 #include <basewidgets/Core/UiScaleManager.h>
 #include "../support/TestSupport.h"
 
@@ -20,6 +22,24 @@ class GaugesTests : public QObject {
         return {};
     }
 private slots:
+    void distributionSnapshot()
+    {
+        DistributionRing ring;
+        QVERIFY(ring.setDistribution(2000,{{"A",140},{"B",60.14}},"TB","Used"));
+        QCOMPARE(ring.percent(),10.007);
+        const auto description=ring.accessibleName();
+        QVERIFY(!ring.setDistribution(100,{{"A",101}},"TB","Used"));
+        QVERIFY(!ring.setDistribution(0,{},"TB","Used"));
+        QVERIFY(!ring.setDistribution(100,{{"A",qQNaN()}},"TB","Used"));
+        QCOMPARE(ring.accessibleName(),description);
+        ShareRow row;
+        QVERIFY(row.setShare("A","10 TB",10));
+        QVERIFY(!row.setShare("A","0 TB",-1));
+        QVERIFY(!row.setShare("A","0 TB",qQNaN()));
+        QVERIFY(ring.setDistribution(100,{{"A",0}},"TB","Used"));
+        QCOMPARE(ring.percent(),0.);
+    }
+
     void initTestCase()
     {
         // Access tokens before lazy manager initialization: must not recurse.

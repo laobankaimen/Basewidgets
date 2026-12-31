@@ -108,7 +108,7 @@ plot->replot(basewidgets::QCustomPlot::rpImmediateRefresh); // 仅同步截图/�
 
 ### 主题序列色与业务颜色
 
-波形、频谱、测向波束和速率历程的默认曲线使用主题 `seriesColor1` 至 `seriesColor6`，亮暗切换时实时更新。API 中显式传入有效 QColor 时保持业务颜色。
+波形、频谱、测向波束和速率历程的默认曲线使用主题序列色（默认六色，sg-blue 提供十一色），亮暗切换时实时更新。API 中显式传入有效 QColor 时保持业务颜色。
 
 ```cpp
 // 将本图的 QCPGraph 绑定到第 1 个主题色，保留线型、线宽与已有数据。
