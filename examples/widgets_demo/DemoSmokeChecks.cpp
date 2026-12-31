@@ -181,7 +181,16 @@ int runDemoSmokeChecks(DemoMainWindow& host, const DemoOptions& options) {
                 manager->setCurrentTheme("sg-blue"); manager->updateTheme();
                 bar->setTitleAlignment(CustomTitleBar::TitleAlignment::Center); bar->setDecoration(CustomTitleBar::Decoration::Technical);
                 mainTabWidget->setCurrentIndex(DemoPage::Dashboard); window->resize(1920,1080); QApplication::processEvents();
-                if(!captureDir.isEmpty())ok=window->grab().save(QDir(captureDir).filePath("dashboard-sg-blue-wide.png"))&&ok;
+                if(!captureDir.isEmpty()) {
+                    for(const QString& theme:QStringList{"light","dark","sg-blue"}) {
+                        if(!manager->themes().contains(theme)) continue;
+                        manager->setCurrentTheme(theme);
+                        manager->updateTheme();
+                        QApplication::processEvents();
+                        const auto file=QString("dashboard-%1-wide.png").arg(theme);
+                        ok=window->grab().save(QDir(captureDir).filePath(file))&&ok;
+                    }
+                }
                 for(int index:{DemoPage::Storage,DemoPage::Users}) {
                     mainTabWidget->setCurrentIndex(index);
                     QApplication::processEvents();

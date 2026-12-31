@@ -51,6 +51,42 @@ private slots:
         QVERIFY(qApp->styleSheet().isEmpty());
         StyleManagerAdapter::instance()->setOutputDirPath(output.path());
     }
+    void dashboardColorSeparation()
+    {
+        auto* manager=StyleManagerAdapter::instance();
+        const auto previous=manager->currentTheme();
+        StorageDonutMeter meter;
+        meter.resize(400,240);
+        MetricCard card;
+        card.resize(400,200);
+        auto snapshot=[](QWidget& widget) {
+            QImage image(widget.size(),QImage::Format_RGB32);
+            widget.render(&image);
+            return image;
+        };
+        for(const auto& theme:QStringList{"dark","light"}) {
+            manager->setCurrentTheme(theme);
+            manager->updateTheme();
+            QVERIFY(meter.setCapacity(0,100));
+            const auto empty=snapshot(meter);
+            QVERIFY(meter.setCapacity(10,100));
+            const auto used=snapshot(meter);
+            // The upper right arc changes, the lower half stays on the track.
+            QVERIFY(empty.pixelColor(132,34)!=used.pixelColor(132,34));
+            QCOMPARE(empty.pixelColor(104,210),used.pixelColor(104,210));
+            const int x=399-qMin(399/14,3*UiMetrics::dp(&card,8))-99;
+            card.setMetric("","","","",MetricCard::Symbol::Pie);
+            const auto pie=snapshot(card);
+            QVERIFY(pie.pixelColor(x+30,80)!=pie.pixelColor(x+70,80));
+            card.setMetric("","","","",MetricCard::Symbol::Layers);
+            const auto layers=snapshot(card);
+            QVERIFY(layers.pixelColor(x+50,76)!=layers.pixelColor(x+50,102));
+            QVERIFY(layers.pixelColor(x+50,102)!=layers.pixelColor(x+50,126));
+        }
+        manager->setCurrentTheme(previous);
+        manager->updateTheme();
+    }
+
     void dashboardStorageSnapshotAndUnits()
     {
         StorageDonutMeter meter;

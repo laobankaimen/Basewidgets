@@ -1,3 +1,4 @@
+#include "../Core/ColorUtils_p.h"
 #include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Gauges/StorageDonutMeter.h>
 #include <basewidgets/Core/ThemeTokens.h>
@@ -43,8 +44,12 @@ void StorageDonutMeter::paintEvent(QPaintEvent*)
     const QRectF ring(wide?4:(width()-diameter)/2.,wide?(height()-diameter)/2.:8,diameter,diameter); const double stroke=qBound(double(dp(8)),diameter*.10,double(dp(18)));
     const QRectF arc=ring.adjusted(stroke/2,stroke/2,-stroke/2,-stroke/2);
     QLinearGradient track(ring.topLeft(),ring.bottomLeft());
-    track.setColorAt(0,t->seriesColor(0));
-    track.setColorAt(1,t->primaryButton());
+    // A shared accent must not paint over an identical track.
+    const auto trackColor=[t](const QColor& color) {
+        return color==t->primary()?colorUtils::blend(t->bg1(),color,.28):color;
+    };
+    track.setColorAt(0,trackColor(t->seriesColor(0)));
+    track.setColorAt(1,trackColor(t->primaryButton()));
     p.setPen(QPen(track,stroke));
     p.drawEllipse(arc);
     p.setPen(t->borderLight());

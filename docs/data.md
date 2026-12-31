@@ -312,6 +312,8 @@ panel->contentLayout()->addWidget(ring);
 
 ### StorageDonutMeter
 
+当主题主色与轨道色相同时，容量环保留主色表示已用容量，剩余部分使用主色与背景的混合色。指标卡饼图在同色时使用第二组图表色突出扇区，叠层图标采用分级明暗和轮廓线。
+
 - `setCapacity(usedBytes, totalBytes)` 输入字节，先已用、后总量；与分类条形表的接口顺序不同。`used > total` 返回 false，完整保留上一快照。
 - `(0,0)` 表示未知，显示破折号；`capacityAvailable()` 为 false，`percent()` 返回 NaN。`(0,正数)` 是有效的 0%。
 - 默认 IEC（1024，KiB/MiB/TiB）；SI 使用 1000（kB/MB/TB）。单位切换只改变格式，不修改原始字节值；`usedText()/totalText()` 可供外部标签复用。

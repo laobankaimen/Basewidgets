@@ -33,16 +33,21 @@ void drawSymbol(QPainter& p, MetricCard::Symbol symbol, QRectF box)
     p.save();
     p.translate(box.topLeft());
     p.scale(box.width()/100,box.height()/100);
-    auto blue=t->seriesColor(0);
+    const QColor blue=t->seriesColor(0);
+    const bool flat=blue==t->primaryButton();
+    const QColor shade=flat?colorUtils::blend(blue,t->bgCtrl(),.48):t->primaryButton();
     QLinearGradient g(0,0,0,100);
     g.setColorAt(0,blue);
-    g.setColorAt(1,t->primaryButton());
+    g.setColorAt(1,shade);
     p.setPen(Qt::NoPen);
     p.setBrush(g);
     switch(symbol) {
     case MetricCard::Symbol::Pie:
         p.drawEllipse(QRectF(5,5,90,90));
-        p.setBrush(t->primary());
+        if(blue==t->primary()) {
+            p.setPen(QPen(t->bgCtrl(),1.8));
+            p.setBrush(t->seriesColor(1));
+        } else p.setBrush(t->primary());
         p.drawPie(QRectF(0,0,100,100),90*16,-95*16);
         break;
     case MetricCard::Symbol::Pulse:
@@ -54,19 +59,28 @@ void drawSymbol(QPainter& p, MetricCard::Symbol symbol, QRectF box)
         break;
     case MetricCard::Symbol::Layers:
         for(int i=2;i>=0;--i) {
+            if(flat) {
+                p.setBrush(colorUtils::blend(blue,shade,i*.5));
+                p.setPen(QPen(t->bgCtrl(),2,Qt::SolidLine,Qt::RoundCap,Qt::RoundJoin));
+            }
             const int y=6+24*i;
             p.drawPolygon(QPolygon() << QPoint(50,y) << QPoint(96,y+20)
                           << QPoint(50,y+40) << QPoint(4,y+20));
         }
         break;
     case MetricCard::Symbol::Documents:
+        p.save();
         for(int i=0;i<3;++i) {
-            p.setOpacity(.45+.27*i);
+            if(flat) {
+                p.setBrush(colorUtils::blend(shade,blue,i*.5));
+                p.setPen(QPen(t->bgCtrl(),1.5));
+            } else p.setOpacity(.45+.27*i);
             p.drawPolygon(QPolygon() << QPoint(38,4) << QPoint(78,4) << QPoint(93,19)
                           << QPoint(93,74) << QPoint(38,74));
             p.translate(-12,11);
         }
-        for(int i=0;i<3;++i) p.fillRect(60+i*11,52-i*9,6,24+i*9,t->bg1());
+        p.restore();
+        for(int i=0;i<3;++i) p.fillRect(24+i*11,74-i*9,6,14+i*9,t->bg1());
         break;
     }
     p.restore();
