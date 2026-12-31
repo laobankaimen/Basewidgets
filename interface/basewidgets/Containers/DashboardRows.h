@@ -26,6 +26,5 @@ public:
 private:
     QLabel *m_title, *m_first, *m_second, *m_icon;
     QPushButton* m_action;
-    QIcon m_symbol;
 };
 }

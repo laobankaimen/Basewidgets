@@ -36,6 +36,7 @@
 #include <basewidgets/Containers/MenuBar.h>
 #include <basewidgets/Containers/ToolBar.h>
 #include <basewidgets/Containers/StatusBar.h>
+#include <basewidgets/Containers/DashboardStatusBar.h>
 #include <basewidgets/Containers/TabWidget.h>
 #include <basewidgets/Containers/GroupBox.h>
 #include <basewidgets/Containers/ResponsiveGridLayout.h>
@@ -263,11 +264,18 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     });
 
     // 创建状态栏
-    auto* statusBar = new StatusBar(window);
-    statusBar->showMessage("basewidgets 组件展示 - 就绪");
-
-    statusBar->addIndicator("演示 · 未连接设备",FeedbackTone::Neutral);
-    statusBar->setVersionText("v"+QCoreApplication::applicationVersion());
+    auto* dashboardStatus=options.dashboard?new DashboardStatusBar(window):nullptr;
+    StatusBar* statusBar=dashboardStatus?dashboardStatus:new StatusBar(window);
+    if(dashboardStatus) {
+        dashboardStatus->setVersionText("版本号：V"+QCoreApplication::applicationVersion()+"    │   ");
+        dashboardStatus->setUtilization("内存",50);
+        dashboardStatus->setToolTip("演示快照，内存为模拟值");
+        dashboardStatus->addIndicator("运行中",FeedbackTone::Success);
+    } else {
+        statusBar->showMessage("basewidgets 组件展示 - 就绪");
+        statusBar->addIndicator("演示 · 未连接设备",FeedbackTone::Neutral);
+        statusBar->setVersionText("v"+QCoreApplication::applicationVersion());
+    }
     statusBar->setClockVisible(true);
 
     // 状态栏置于底部
@@ -339,21 +347,24 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     navigation->setObjectName("DemoSidebarNavigation");
     navigation->setFrameShape(QFrame::NoFrame);
     navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    UiLayout::bindFixedWidth(navigation,sections?172:152);
+    if(sections) {
+        UiLayout::bindMargins(sidebarLayout,0,0,0,16);
+        sections->setSidebarWidth(193);
+    } else UiLayout::bindFixedWidth(navigation,152);
     navigation->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     if(sections) {
         sidebarTitle->hide();
-        sections->addEntry("首页",DemoPage::Dashboard,icon("layout"));
-        sections->addSection("数据管理",icon("open"));
+        sections->addEntry("首页",DemoPage::Dashboard,icon("home"));
+        sections->addSection("数据管理",icon("database"));
         sections->addEntry("数据记录",DemoPage::Common,icon("records"));
-        sections->addSection("整编数据",icon("bearing"));
+        sections->addSection("整编数据",icon("account"));
         sections->addEntry("领域分析",DemoPage::Domain,icon("bearing"));
-        sections->addSection("权限管理",icon("records"));
-        sections->addEntry("用户管理",DemoPage::Users,icon("records"));
-        sections->addSection("状态监控",icon("monitor"));
-        sections->addEntry("存储状态",DemoPage::Storage,icon("layout"));
+        sections->addSection("权限管理",icon("account"));
+        sections->addEntry("用户管理",DemoPage::Users,icon("file"));
+        sections->addSection("状态监控",icon("display"));
+        sections->addEntry("存储状态",DemoPage::Storage,icon("server"));
         sections->addEntry("采集模式",DemoPage::Monitoring,icon("monitor"));
-        sections->addSection("组件目录",icon("layout"));
+        sections->addSection("组件目录",icon("audit"));
         sections->addEntry("基础控件",DemoPage::Basic,icon("layout"));
         sections->addEntry("对话框",DemoPage::Dialogs,icon("open"));
         sections->selectEntry(mainTabWidget->currentIndex());
@@ -388,7 +399,8 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
         auto* composite = qobject_cast<CompositePage*>(mainTabWidget->currentWidget());
         return composite ? composite->currentIndex() : -1;
     };
-    auto updateStatus = [statusBar, mainTabWidget, currentSubIndex] {
+    auto updateStatus = [statusBar, dashboardStatus, mainTabWidget, currentSubIndex] {
+        if(dashboardStatus) return;
         QString text = mainTabWidget->tabText(mainTabWidget->currentIndex());
         if (auto* composite = qobject_cast<CompositePage*>(mainTabWidget->currentWidget()))
             text += " / " + composite->tabWidget()->tabText(composite->currentIndex());
@@ -614,6 +626,7 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     }
     if(options.dashboard) {
         titleBar->setProminentTitle(true);
+        titleBar->setIcon(icon("orbit"));
         menuBar->hide();
         toolBar->hide();
         searchToggle->setChecked(false);
@@ -623,7 +636,7 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
         titleSettings->addMenu(zoomMenu);
         titleSettings->addMenu(fileMenu);
 
-        statusBar->addIndicator("运行中",FeedbackTone::Success);
+
     }
     window->show();
     if(!smoke && options.mode==DemoMode::Workspace) {

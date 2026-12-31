@@ -55,6 +55,7 @@ public:
     struct PaginationConfig {
         int windowSize = 7;
         int sideCount = 2;
+        bool detailed = false; ///< 分离每页条数与页码组，显示带边框的页码及 GO。
     };
 
     struct CsvExportOptions {

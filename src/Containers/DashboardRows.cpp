@@ -5,10 +5,34 @@
 #include <basewidgets/Inputs/PushButton.h>
 #include <QBoxLayout>
 #include <QLabel>
+#include <QPainter>
+#include <basewidgets/Core/ThemeTokens.h>
 #include <cmath>
 
 namespace basewidgets {
 namespace {
+class ActionIcon : public QLabel {
+public:
+    QIcon symbol;
+    void paintEvent(QPaintEvent*) override
+    {
+        auto* t=ThemeTokens::instance();
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const auto box=QRectF(rect()).adjusted(4,4,-4,-4);
+        QLinearGradient gradient(box.topLeft(),box.bottomLeft());
+        gradient.setColorAt(0,t->bgCtrl());
+        gradient.setColorAt(1,t->bg1());
+        p.setBrush(gradient);
+        p.setPen(t->border());
+        p.drawEllipse(box);
+        p.setPen(QPen(t->seriesColor(0),1.5));
+        p.setBrush(Qt::NoBrush);
+        for(int angle:{-32,148}) p.drawArc(box.adjusted(-3,-3,3,3),angle*16,64*16);
+        const int pad=width()/4;
+        symbol.paint(&p,rect().adjusted(pad,pad,-pad,-pad));
+    }
+};
 QLabel* label(QBoxLayout* layout)
 {
     auto* l=new QLabel;
@@ -27,6 +51,13 @@ ShareRow::ShareRow(QWidget* parent) : StyledWidget(parent)
     m_bar=new ProgressBar;
     m_bar->setRange(0,10000);
     m_bar->setTextVisible(false);
+    ThemeTokens::instance()->bind(m_bar,[this] {
+        auto* t=ThemeTokens::instance();
+        auto palette=m_bar->palette();
+        palette.setColor(QPalette::Highlight,t->seriesColor(0));
+        palette.setColor(QPalette::AlternateBase,t->bgCtrl());
+        m_bar->setPalette(palette);
+    });
     UiLayout::bindFixedHeight(m_bar,8);
     row->addWidget(m_bar,1);
     m_amount=label(row);
@@ -48,7 +79,10 @@ ActionSummary::ActionSummary(QWidget* parent) : StyledWidget(parent)
 {
     auto* row=new QHBoxLayout(this);
     row->setContentsMargins(0,0,0,0);
-    m_icon=label(row);
+    m_icon=new ActionIcon;
+    row->addWidget(m_icon);
+    UiLayout::bindFixedSize(m_icon,66,66);
+    ThemeTokens::instance()->bind(m_icon,[this] { m_icon->update(); });
     auto* column=new QVBoxLayout;
     row->addLayout(column,1);
     m_title=label(column);
@@ -58,15 +92,14 @@ ActionSummary::ActionSummary(QWidget* parent) : StyledWidget(parent)
     action->setAppearance(ButtonAppearance::Outline);
     m_action=action;
     row->addWidget(action);
-    UiScaleManager::instance()->bind(this,[this] {
-        m_icon->setPixmap(m_symbol.pixmap(UiMetrics::size(this,36,36)));
-    });
+
 }
 void ActionSummary::setSummary(const QString& title,const QString& first,const QString& second,
                                const QString& action,const QIcon& icon)
 {
-    m_symbol=icon;
-    m_icon->setPixmap(icon.pixmap(UiMetrics::size(this,36,36)));
+    static_cast<ActionIcon*>(m_icon)->symbol=icon;
+    m_icon->setVisible(!icon.isNull());
+    m_icon->update();
     m_title->setText(title);
     m_first->setText(first);
     m_second->setText(second);

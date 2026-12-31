@@ -32,6 +32,14 @@ ResponsiveGridLayout::~ResponsiveGridLayout()
 {
     while (auto* item = takeAt(0)) delete item;
 }
+bool ResponsiveGridLayout::setColumnWeights(const QList<int>& weights)
+{
+    if(!weights.isEmpty() && weights.size()!=m_maxColumns) return false;
+    for(int weight:weights) if(weight<=0) return false;
+    m_weights=weights;
+    invalidate();
+    return true;
+}
 void ResponsiveGridLayout::setStretchRows(bool enabled)
 {
     if (m_stretchRows == enabled) return;
@@ -103,6 +111,21 @@ int ResponsiveGridLayout::arrange(const QRect& rect, bool apply) const
     if (visible.isEmpty()) return m.top()+m.bottom();
     const int columns = qMin(visible.size(), qBound(1,(available+gap)/(required+gap),m_maxColumns));
     const int cellWidth = qMax(0,(available-gap*(columns-1))/columns);
+    QVector<int> widths(columns,cellWidth);
+    if(columns==m_weights.size()) {
+        qreal total=0;
+        for(int weight:m_weights) total+=weight;
+        const int usable=available-gap*(columns-1);
+        int assigned=0;
+        for(int i=0;i<columns;++i) {
+            widths[i]=i+1==columns?usable-assigned:qRound(usable*(m_weights[i]/total));
+            if(widths[i]<required) {
+                widths.fill(cellWidth);
+                break;
+            }
+            assigned+=widths[i];
+        }
+    }
     const int rows = (visible.size()+columns-1)/columns;
     int extra = apply && m_stretchRows ? qMax(0, rect.height()-heightForWidth(rect.width())) : 0;
     int y = rect.top()+m.top();
@@ -110,18 +133,19 @@ int ResponsiveGridLayout::arrange(const QRect& rect, bool apply) const
         int rowHeight = 0;
         for (int col=0; col<columns && start+col<visible.size(); ++col) {
             auto* item = visible[start+col];
-            const int hint = item->hasHeightForWidth() ? item->heightForWidth(cellWidth) : item->sizeHint().height();
+            const int hint = item->hasHeightForWidth() ? item->heightForWidth(widths[col]) : item->sizeHint().height();
             rowHeight = qMax(rowHeight,qMax(hint,item->minimumSize().height()));
         }
         if (apply) {
             const int share = extra / (rows-start/columns);
             rowHeight += share;
             extra -= share;
+            int logicalX=0;
             for (int col=0; col<columns && start+col<visible.size(); ++col) {
-                const int logicalX = col*(cellWidth+gap);
                 const int x = parentWidget() && parentWidget()->layoutDirection()==Qt::RightToLeft
-                    ? available-logicalX-cellWidth : logicalX;
-                visible[start+col]->setGeometry(QRect(rect.left()+m.left()+x,y,cellWidth,rowHeight));
+                    ? available-logicalX-widths[col] : logicalX;
+                visible[start+col]->setGeometry(QRect(rect.left()+m.left()+x,y,widths[col],rowHeight));
+                logicalX+=widths[col]+gap;
             }
         }
         y += rowHeight+gap;

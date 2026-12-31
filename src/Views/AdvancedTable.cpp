@@ -331,7 +331,9 @@ void AdvancedTable::updatePageInfo()
     updateFilterStatus();
     // 只有多页时才显示“x/y 页”；空结果或单页保留简洁的总条数摘要。
     const bool multiPage = paginated && m_paged->pageCount() > 1;
-    const QString summary = multiPage
+    const QString summary = m_pagination->config().detailed && !m_paged->pinnedRowCount()
+        ? tr("共 %1 条记录").arg(m_paged->totalRows())
+        : multiPage
         ? tr("%1 条 · 固定 %2 · %3/%4 页")
               .arg(m_paged->totalRows()).arg(m_paged->pinnedRowCount())
               .arg(m_paged->currentPage()+1).arg(m_paged->pageCount())
@@ -555,13 +557,15 @@ void AdvancedTable::setPaginationConfig(const PaginationConfig& cfg)
     Pagination::Config config;
     config.windowSize = qBound(3, cfg.windowSize, 31);
     config.sideCount = qBound(1, cfg.sideCount, 10);
+    config.detailed=cfg.detailed;
     m_pagination->setConfig(config);
+    updatePageInfo();
 }
 
 AdvancedTable::PaginationConfig AdvancedTable::paginationConfig() const
 {
     const Pagination::Config config = m_pagination->config();
-    return PaginationConfig{config.windowSize, config.sideCount};
+    return PaginationConfig{config.windowSize, config.sideCount, config.detailed};
 }
 
 bool AdvancedTable::exportCsv(const CsvExportOptions& options, QString* error) const

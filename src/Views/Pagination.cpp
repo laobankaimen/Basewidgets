@@ -107,6 +107,13 @@ void Pagination::init()
     m_pageLayout->setSpacing(3);
     m_pageLayout->setAlignment(Qt::AlignCenter);
 
+    m_sizeSuffix=new Label(tr("条数据"),this);
+    m_jumpSuffix=new Label(tr("页"),this);
+    m_go=new PushButton(tr("GO"),this);
+    m_go->setObjectName("PaginationGo");
+    m_go->setAccessibleName(tr("跳转到指定页"));
+    m_go->setAppearance(ButtonAppearance::Outline);
+    connect(m_go,&PushButton::clicked,this,[this] { setCurrentPage(m_jump->value()-1); });
     m_jumpLabel = new Label(tr("跳转"), this);
     m_jumpLabel->setObjectName("PaginationJumpLabel");
     m_jump = new PageJumpBox(this);
@@ -155,13 +162,22 @@ void Pagination::init()
 void Pagination::reflow()
 {
     updatePageMetrics();
-    const int spacing=m_rows.first()->spacing();
-    const int arrowWidth=UiMetrics::dp(this,32);
+    const bool detailed=m_config.detailed;
+    const auto dp=[this](int n){ return UiMetrics::dp(this,n); };
+    const int spacing=detailed?dp(14):6;
+    for(auto* row:m_rows) row->setSpacing(spacing);
+    m_pageLayout->setSpacing(detailed?dp(14):3);
+    const int arrowWidth=dp(detailed?36:32);
+    if(detailed) {
+        m_go->setFixedWidth(arrowWidth);
+        m_pageSizeCombo->setMinimumWidth(dp(52));
+        m_jump->setMinimumWidth(dp(64));
+    }
     for (auto* button : {m_first,m_prev,m_next,m_last}) button->setFixedWidth(arrowWidth);
     const auto margins=m_root->contentsMargins();
     const int available=m_hasLayoutWidth ? qMax(1,width()-margins.left()-margins.right()) : QWIDGETSIZE_MAX;
     // 大字号长页码放不下时优先保留上一页、当前页和下一页。窗口变宽后恢复首尾按钮。
-    const bool showBounds=m_firstLastVisible && m_pageCount>1 && available>=4*(arrowWidth+spacing)+m_pageButtonWidth;
+    const bool showBounds=!detailed && m_firstLastVisible && m_pageCount>1 && available>=4*(arrowWidth+spacing)+m_pageButtonWidth;
     m_first->setVisible(showBounds);
     m_last->setVisible(showBounds);
     auto groupWidth=[spacing](const QList<QWidget*>& widgets) {
@@ -173,8 +189,8 @@ void Pagination::reflow()
         }
         return result;
     };
-    const QList<QWidget*> sizes{m_pageSizeLabel,m_pageSizeCombo};
-    const QList<QWidget*> jump{m_jumpLabel,m_jump};
+    const QList<QWidget*> sizes{m_pageSizeLabel,m_pageSizeCombo,m_sizeSuffix};
+    const QList<QWidget*> jump{m_jumpLabel,m_jump,m_jumpSuffix,m_go};
     const QList<QWidget*> nav{m_first,m_prev,m_pageNumbers,m_next,m_last};
     const int navFixed=groupWidth({m_first,m_prev,m_next,m_last})+spacing;
     const int sizeWidth=groupWidth(sizes),jumpWidth=groupWidth(jump);
@@ -186,7 +202,8 @@ void Pagination::reflow()
     const int navAvailable=oneRow?preferredNav:available;
     if (!m_pageNumbers->isHidden()) m_pageButtonWidth=qMin(m_pageButtonWidth,qMax(1,navAvailable-navFixed));
     m_pageSlotCount=visiblePageSlots(navAvailable-navFixed);
-    m_pageNumbers->setFixedWidth(m_pageSlotCount*m_pageButtonWidth+(m_pageSlotCount-1)*m_pageLayout->spacing());
+    const int slotsWidth=m_pageSlotCount*m_pageButtonWidth+(m_pageSlotCount-1)*m_pageLayout->spacing();
+    m_pageNumbers->setFixedWidth(slotsWidth);
     for (auto* row:m_rows) while(auto* item=row->takeAt(0)) delete item;
     int row=0,used=0;
     auto addGroup=[&](const QList<QWidget*>& widgets,int groupSpace,bool stretch=false) {
@@ -195,8 +212,9 @@ void Pagination::reflow()
         for (auto* widget:widgets) if (!widget->isHidden()) m_rows[row]->addWidget(widget,stretch?1:0,Qt::AlignVCenter);
         used+=groupSpace+(used?spacing:0);
     };
+    if(detailed) addGroup(sizes,sizeWidth);
     addGroup({m_summary},summaryWidth,true);
-    addGroup(sizes,sizeWidth);
+    if(!detailed) addGroup(sizes,sizeWidth);
     if (oneRow) {
         addGroup(nav,groupWidth(nav)); addGroup(jump,jumpWidth);
     } else {
@@ -237,6 +255,17 @@ QList<int> Pagination::pageSizeOptions() const
 
 void Pagination::setConfig(const Config& config)
 {
+    m_config.detailed=config.detailed;
+    m_pageSizeLabel->setText(config.detailed?tr("每页显示"):tr("每页"));
+    m_jumpLabel->setText(config.detailed?tr("前往"):tr("跳转"));
+    m_summary->setAlignment(Qt::AlignVCenter|(config.detailed?Qt::AlignRight:Qt::AlignLeft));
+    for(auto* b:{m_prev,m_next}) b->setAppearance(config.detailed?ButtonAppearance::Outline:ButtonAppearance::Subtle);
+    m_jump->setButtonSymbols(config.detailed?QAbstractSpinBox::NoButtons:QAbstractSpinBox::UpDownArrows);
+    if(!config.detailed) {
+        m_pageSizeCombo->setMinimumWidth(84);
+        m_jump->setMinimumWidth(72);
+    }
+    updateState();
     m_config.windowSize = qMax(3, config.windowSize);
     m_config.sideCount = qMax(1, config.sideCount);
     rebuild();
@@ -398,8 +427,10 @@ void Pagination::changeEvent(QEvent* event)
         rebuild();
     }
     else if (event->type() == QEvent::LanguageChange) {
-        m_pageSizeLabel->setText(tr("每页"));
-        m_jumpLabel->setText(tr("跳转"));
+        m_pageSizeLabel->setText(m_config.detailed?tr("每页显示"):tr("每页"));
+        m_sizeSuffix->setText(tr("条数据"));
+        m_jumpSuffix->setText(tr("页"));
+        m_jumpLabel->setText(m_config.detailed?tr("前往"):tr("跳转"));
         m_pageSizeCombo->setAccessibleName(tr("每页条数"));
         m_jump->setAccessibleName(tr("跳转到页码"));
         m_first->setToolTip(tr("首页"));
@@ -417,12 +448,15 @@ void Pagination::changeEvent(QEvent* event)
 void Pagination::updateState()
 {
     updateSummary();
+    m_sizeSuffix->setVisible(m_config.detailed && m_pageSizeVisible);
     m_pageSizeLabel->setVisible(m_pageSizeVisible);
     m_pageSizeCombo->setVisible(m_pageSizeVisible);
     // 只有一页或没有数据时不显示翻页与跳页，避免一排全部禁用的按钮。
     const bool showNavigation = m_pageCount > 1;
     m_jumpLabel->setVisible(m_jumpVisible && showNavigation);
     m_jump->setVisible(m_jumpVisible && showNavigation);
+    m_jumpSuffix->setVisible(m_config.detailed && m_jumpVisible && showNavigation);
+    m_go->setVisible(m_config.detailed && m_jumpVisible && showNavigation);
     m_pageNumbers->setVisible(showNavigation);
 
     const int maximum = qMax(1, m_pageCount);
@@ -472,7 +506,7 @@ void Pagination::rebuild()
         button->setFixedWidth(m_pageButtonWidth);
         button->setAccessibleName(active ? tr("第 %1 页，当前页").arg(page) : tr("第 %1 页").arg(page));
         button->setToolTip(active ? tr("第 %1 页，当前页").arg(page) : tr("第 %1 页").arg(page));
-        button->setAppearance(active ? ButtonAppearance::Primary : ButtonAppearance::Subtle);
+        button->setAppearance(active ? ButtonAppearance::Primary : (m_config.detailed?ButtonAppearance::Outline:ButtonAppearance::Subtle));
         button->setEnabled(m_pageCount > 0);
         button->setProperty("pageNumber", page);
         button->setProperty("active", active);
@@ -490,6 +524,12 @@ void Pagination::rebuild()
 
     if (m_pageSlotCount==1) {
         addButton(current,true);
+    } else if(m_config.detailed && window>=6 && m_pageSlotCount>=7 && pageCount>window
+              && (current<=3 || current>=pageCount-2)) {
+        const int startCount=current<=3?4:2;
+        for(int i=1;i<=startCount;++i) addButton(i,i==current);
+        addEllipsis();
+        for(int i=pageCount-(6-startCount)+1;i<=pageCount;++i) addButton(i,i==current);
     } else if (pageCount<=window) {
         for(int page=1;page<=pageCount;++page)addButton(page,page==current);
     } else {
@@ -510,6 +550,14 @@ void Pagination::rebuild()
         }
     }
 
+    if(m_config.detailed) {
+        int contentWidth=qMax(0,m_pageLayout->count()-1)*m_pageLayout->spacing();
+        for(int i=0;i<m_pageLayout->count();++i)
+            contentWidth+=m_pageLayout->itemAt(i)->widget()->minimumWidth();
+        m_pageNumbers->setFixedWidth(contentWidth);
+        m_root->invalidate();
+        m_root->activate();
+    }
     m_pageLayout->activate();
     updateEllipsisColors();
     QList<QWidget*> tabWidgets;
@@ -542,6 +590,10 @@ int Pagination::visiblePageSlots(int available) const
 void Pagination::updatePageMetrics()
 {
     const QString widest=QString::number(qMax(999,m_pageCount));
+    if(m_config.detailed) {
+        m_pageButtonWidth=qMax(UiMetrics::dp(this,36),fontMetrics().horizontalAdvance(QString::number(m_pageCount))+12);
+        return;
+    }
     m_pageButtonWidth=qMax(34,QFontMetrics(font()).horizontalAdvance(widest)+20);
 }
 

@@ -80,6 +80,7 @@ set(UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/MenuBar.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/ToolBar.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/StatusBar.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Containers/DashboardStatusBar.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/ToolBox.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Containers/Toast.cpp
     # Dialogs

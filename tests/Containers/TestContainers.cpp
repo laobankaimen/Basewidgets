@@ -1,5 +1,6 @@
 #include <basewidgets/Containers/ValidationSummary.h>
 #include <basewidgets/Containers/Frame.h>
+#include <basewidgets/Containers/DashboardStatusBar.h>
 #include <basewidgets/Containers/ScrollArea.h>
 #include <basewidgets/Core/UiScaleManager.h>
 #include "../support/LayoutChecks.h"
@@ -12,6 +13,34 @@ class ContainersTests : public QObject {
     Q_OBJECT
     QTemporaryDir output;
 private slots:
+    void dashboardLayoutAndStatus()
+    {
+        QWidget host;
+        auto* grid=new ResponsiveGridLayout(&host,100,2);
+        grid->setContentsMargins(0,0,0,0);
+        grid->setSpacing(0);
+        auto* a=new QWidget;
+        auto* b=new QWidget;
+        grid->addWidget(a);
+        grid->addWidget(b);
+        QVERIFY(grid->setColumnWeights({56,44}));
+        QVERIFY(!grid->setColumnWeights({50,-1}));
+        grid->setGeometry(QRect(0,0,1000,100));
+        QCOMPARE(a->width(),560);
+        QCOMPARE(b->width(),440);
+        grid->setGeometry(QRect(0,0,200,100));
+        QCOMPARE(a->width(),100);
+        DashboardStatusBar bar;
+        bar.setUtilization("Memory",50);
+        auto* progress=bar.findChild<QProgressBar*>();
+        QVERIFY(progress);
+        QCOMPARE(progress->value(),50);
+        bar.setUtilization("Memory",101);
+        QCOMPARE(progress->value(),50);
+        bar.setUtilization("Memory",-1);
+        QVERIFY(progress->parentWidget()->isHidden());
+    }
+
     void hiddenDocumentTabsReserveOnlyThePage()
     {
         TabWidget tabs;

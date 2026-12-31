@@ -139,6 +139,8 @@ connect(table, &AdvancedTable::prepareContextMenu, table,
 
 ![窄屏分页](images/pagination.png)
 
+用户管理示例通过 `table->setPaginationConfig({6, 2, true})` 启用详细分页。独立分页使用 `pager->setConfig({6, 2, true})`。第三个字段 `detailed` 默认关闭。开启时，每页条数放在左侧，摘要、页码、跳页框和 GO 在右侧。首尾页由数字按钮表示。页码随真实记录数计算，窄窗可折行。关闭网格后可调用 `table->view()->setRowSeparatorsVisible(true)` 单独显示横线。
+
 ### 独立分页 Pagination
 
 缩小总页数时，控件先将当前页调整至合法范围，再发送 `pageCountChanged`。若页码被调整且回调未另行切换页码，随后发送 `currentPageChanged`。回调中主动改页会直接通知新页码，外层不会重复发送。

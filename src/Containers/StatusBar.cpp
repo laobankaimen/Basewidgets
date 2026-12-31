@@ -37,7 +37,13 @@ StatusBadge* StatusBar::addIndicator(const QString& text,FeedbackTone tone)
 }
 void StatusBar::setVersionText(const QString& version)
 {
-    if(!m_version) { m_version=new QLabel(this); m_version->setObjectName("StatusVersion"); m_version->setTextFormat(Qt::PlainText); addPermanentWidget(m_version); }
+    if(!m_version) {
+        m_version=new QLabel(this);
+        m_version->setObjectName("StatusVersion");
+        m_version->setTextFormat(Qt::PlainText);
+        if(m_leadingVersion) insertWidget(0,m_version);
+        else addPermanentWidget(m_version);
+    }
     m_version->setText(version); m_version->setAccessibleName(tr("版本 %1").arg(version)); m_version->setVisible(!version.isEmpty());
 }
 void StatusBar::setClockVisible(bool visible)
@@ -45,11 +51,11 @@ void StatusBar::setClockVisible(bool visible)
     if(!m_clock && visible) {
         m_clock=new QLabel(this); m_clock->setObjectName("StatusClock"); m_clock->setToolTip(tr("本机时间；不是数据更新时间")); addPermanentWidget(m_clock);
         m_clockTimer=new QTimer(this); m_clockTimer->setInterval(1000);
-        connect(m_clockTimer,&QTimer::timeout,this,[this] { m_clock->setText(QDateTime::currentDateTime().toString("MM-dd HH:mm:ss")); });
+        connect(m_clockTimer,&QTimer::timeout,this,[this] { m_clock->setText(QDateTime::currentDateTime().toString(m_clockFormat)); });
     }
     if(!m_clock)return;
     m_clock->setVisible(visible);
-    if(visible) { m_clock->setText(QDateTime::currentDateTime().toString("MM-dd HH:mm:ss")); m_clockTimer->start(); }
+    if(visible) { m_clock->setText(QDateTime::currentDateTime().toString(m_clockFormat)); m_clockTimer->start(); }
     else m_clockTimer->stop();
 }
 

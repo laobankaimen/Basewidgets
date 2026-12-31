@@ -30,6 +30,7 @@ public:
          * 中段页码数为 windowSize-2，由 sideCount 限制在当前页两侧。 */
         int windowSize = 7;
         int sideCount = 2;  ///< 中段当前页两侧各显示的页码数量。
+        bool detailed = false; ///< 分离每页条数与页码组，显示带边框的页码及 GO。
     };
 
     explicit Pagination(QWidget* parent = nullptr);
@@ -121,6 +122,9 @@ private:
     ComboBox* m_pageSizeCombo = nullptr;
     ElidedLabel* m_summary = nullptr;
     Label* m_pageSizeLabel = nullptr;
+    Label* m_sizeSuffix = nullptr;
+    Label* m_jumpSuffix = nullptr;
+    PushButton* m_go = nullptr;
     Label* m_jumpLabel = nullptr;
     QList<PushButton*> m_pageButtons;
     QList<PushButton*> m_pageButtonPool;

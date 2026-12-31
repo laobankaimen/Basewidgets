@@ -46,6 +46,7 @@ DashboardPage::DashboardPage(QWidget* parent) : StyledWidget(parent)
     addMetric("整编中任务","5","项","数据回放 3    |    数据复盘 2",Symbol::Layers);
     layout->addWidget(cards);
     auto* middle=new QWidget; auto* middleGrid=makeGrid(middle,420,2);
+    middleGrid->setColumnWeights({56,44});
     auto* history=new DashboardPanel("丢包率"); auto* plot=new RateHistoryPlot;
     plot->setObjectName("DashboardPacketLoss"); plot->setPlotTitle(QString()); plot->configure(25,86400,"丢包率 (%)",3601); plot->addSeries("丢包率");
     plot->legend->setVisible(false); plot->setAutoScaleY(false);
@@ -55,33 +56,67 @@ DashboardPage::DashboardPage(QWidget* parent) : StyledWidget(parent)
     const QVector<double> losses{1,1.2,1.4,1.6,1.7,1.7,1.3,1.45,1.45,1.9,2.2,2.5,2.9,3.1,3.5,3.8,3.75,4.2,4,3.4,3.1,2.9,2.8,2.2,1.6};
     for(int i=0;i<losses.size();++i)plot->appendValues(i*3600.,{losses[i]});
     plot->setResetRanges(QCPRange(0,86400),QCPRange(0,5)); plot->resetView();
+    plot->yAxis->setLabel({});
+    auto* legend=new Label("━●━   丢包率（%）");
+    UiLayout::bindFixedHeight(legend,24);
+    history->contentLayout()->addWidget(legend);
     plot->setAreaFill(0,true);
+    auto* guide=new QCPItemLine(plot);
+    guide->start->setCoords(17*3600,0);
+    guide->end->setCoords(17*3600,4.2);
     auto* peak=new QCPItemText(plot);
     peak->position->setCoords(17*3600,4.2);
     peak->setPositionAlignment(Qt::AlignBottom|Qt::AlignHCenter);
     peak->setText("峰值  4.2%");
     peak->setPadding({10,4,10,4});
-    auto updatePlot=[plot,peak] {
+    auto updatePlot=[plot,peak,guide] {
         auto* t=ThemeTokens::instance();
         plot->setBackground(t->bg1());
         peak->setBrush(t->bgCtrl());
         peak->setPen(t->border());
         peak->setColor(t->primary());
+        guide->setPen(QPen(t->border(),1,Qt::DashLine));
         plot->replot();
     };
     ThemeTokens::instance()->bind(plot, updatePlot);
-    history->contentLayout()->addWidget(plot); middleGrid->addWidget(history);
-    auto* storage=new DashboardPanel("存储资源概况"); auto* clusters=new QWidget; auto* clusterGrid=makeGrid(clusters,190,2,12);
+    history->contentLayout()->addWidget(plot,1); middleGrid->addWidget(history);
+    auto* storage=new DashboardPanel("存储资源概况"); auto* clusters=new QWidget; auto* clusterGrid=makeGrid(clusters,245,2,12);
     for(const auto& name:{QString("实时存储集群"),QString("离线存储集群")}) {
         auto* cluster=new QWidget; auto* column=new QVBoxLayout(cluster); column->setContentsMargins(0,0,0,0);
-        auto* label=new Label(name); label->setAlignment(Qt::AlignCenter); label->setWordWrap(true); column->addWidget(label);
+        const auto icon=[](const QString& id) {
+            return StyleManagerAdapter::instance()->loadThemeAwareSvgIcon(":/styles/themes/common/icons/commands/"+id+".svg");
+        };
+        auto* heading=new QHBoxLayout;
+        heading->addStretch();
+        auto* symbol=new QLabel;
+        symbol->setPixmap(icon("server").pixmap(UiMetrics::size(cluster,18,18)));
+        heading->addWidget(symbol);
+        heading->addWidget(new Label(name));
+        heading->addStretch();
+        column->addLayout(heading);
         auto* meter=new StorageDonutMeter; meter->setObjectName(name=="实时存储集群"?"DashboardRealtimeStorage":"DashboardOfflineStorage");
         // 参考稿使用 SI TB/PB，单位切换与真实 bytes 对应，200 TB / 2 PB = 10%。
         meter->setUnitSystem(StorageDonutMeter::UnitSystem::SI); meter->setCapacity(200000000000000ULL,2000000000000000ULL); column->addWidget(meter,1);
-        auto* bandwidth=new Label(name=="实时存储集群"?"均值带宽 86.4 MB/s\n峰值带宽 128.6 MB/s":"均值带宽 42.6 MB/s\n峰值带宽 76.8 MB/s"); bandwidth->setAlignment(Qt::AlignCenter); bandwidth->setWordWrap(true); column->addWidget(bandwidth); clusterGrid->addWidget(cluster);
+        UiLayout::bindSpacing(column,4);
+        auto* line=new QFrame;
+        line->setFrameShape(QFrame::HLine);
+        column->addWidget(line);
+        for(int i:{0,1}) {
+            auto* row=new QHBoxLayout;
+            auto* glyph=new QLabel;
+            glyph->setPixmap(icon(i?"trend":"monitor").pixmap(UiMetrics::size(cluster,18,18)));
+            row->addWidget(glyph);
+            row->addWidget(new Label(i?"峰值带宽":"均值带宽"));
+            row->addStretch();
+            const QString rate=name=="实时存储集群"?(i?"128.6":"86.4"):(i?"76.8":"42.6");
+            row->addWidget(new Label(rate+"  MB/s"));
+            column->addLayout(row);
+        }
+        clusterGrid->addWidget(cluster);
     }
-    storage->contentLayout()->addWidget(clusters); middleGrid->addWidget(storage); layout->addWidget(middle,3);
+    storage->contentLayout()->addWidget(clusters); middleGrid->addWidget(storage); layout->addWidget(middle,13);
     auto* bottom=new QWidget; auto* bottomGrid=makeGrid(bottom,310,3);
+    bottomGrid->setColumnWeights({345,295,360});
     auto* types=new DashboardPanel("数据类型分布");
     types->headerActions()->addWidget(new Label("400 TB"));
     types->setObjectName("DashboardShares");
@@ -100,7 +135,7 @@ DashboardPage::DashboardPage(QWidget* parent) : StyledWidget(parent)
         row->setSummary(name,i?"● 运行中       2 项":"● 运行中       3 项",
                         i?"● 今日已完成  8 项":"● 今日已完成 12 项","进入"+name+"  ›",
                         StyleManagerAdapter::instance()->loadThemeAwareSvgIcon(
-                            i?":/styles/themes/common/icons/commands/records.svg":":/styles/themes/common/icons/commands/monitor.svg"));
+                            i?":/styles/themes/common/icons/commands/file.svg":":/styles/themes/common/icons/commands/play.svg"));
         connect(row->button(),&QPushButton::clicked,this,[this,i] {
             emit pageRequested(i?DemoPage::Monitoring:DemoPage::Common);
         });
@@ -127,6 +162,7 @@ DashboardPage::DashboardPage(QWidget* parent) : StyledWidget(parent)
     entries->horizontalHeader()->setSectionResizeMode(2,QHeaderView::Stretch);
     entries->setAlternatingRowColors(true);
     entries->setShowGrid(false);
+    entries->setRowSeparatorsVisible(true);
     activity->contentLayout()->addWidget(entries,1);
     auto* all=new PushButton("查看全部  ›");
     all->setAppearance(ButtonAppearance::Subtle);
@@ -137,11 +173,11 @@ DashboardPage::DashboardPage(QWidget* parent) : StyledWidget(parent)
     connect(plot,&StyledPlot::prepareContextMenu,this,[this](QMenu* menu,const QPointF&) {
         connect(menu->addAction("查看数据监控"),&QAction::triggered,this,[this] { emit pageRequested(DemoPage::Monitoring); });
     });
-    layout->addWidget(bottom,2);
+    layout->addWidget(bottom,10);
     for (auto* grid : {middleGrid,clusterGrid,bottomGrid}) grid->setStretchRows(true);
-    UiLayout::bindMargins(root, 16);
+    UiLayout::bindMargins(root, 12, 19, 12, 16);
     UiLayout::bindMargins(layout, 0, 0, 4, 0);
     UiLayout::bindSpacing(layout, 14);
-    UiLayout::bindMinimumSize(plot, 240, 290);
+    UiLayout::bindMinimumSize(plot, 240, 248);
     scroll->setWidget(content);
 }

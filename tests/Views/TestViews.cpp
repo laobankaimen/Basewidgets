@@ -7,12 +7,63 @@
 #include <QVBoxLayout>
 #include <QAbstractProxyModel>
 #include <basewidgets/Views/TreeTable.h>
+#include <basewidgets/Views/DashboardNavigation.h>
 #include "../support/TestSupport.h"
 
 class ViewsTests : public QObject {
     Q_OBJECT
     QTemporaryDir output;
 private slots:
+    void collapsibleDashboardNavigation()
+    {
+        DashboardNavigation nav;
+        nav.setSidebarWidth(193);
+        nav.addSection("Status");
+        nav.addEntry("Storage",42);
+        nav.selectEntry(42);
+        nav.show();
+        const int wide=nav.width();
+        auto* handle=nav.findChild<QAbstractButton*>("SidebarHandle");
+        QVERIFY(handle);
+        QTest::keyClick(handle,Qt::Key_Space);
+        QVERIFY(nav.isCollapsed() && nav.width()<wide);
+        handle->click();
+        QVERIFY(!nav.isCollapsed());
+        QCOMPARE(nav.width(),wide);
+        QCOMPARE(nav.getCurrentButton(),42);
+        QVERIFY(!nav.item(1)->isHidden());
+    }
+
+    void detailedPagination()
+    {
+        Pagination p;
+        p.setConfig({6,2,true});
+        p.setPageCount(14);
+        p.resize(1500,100);
+        p.show();
+        QApplication::processEvents();
+        QSet<int> visible;
+        for(auto* button:p.findChildren<PushButton*>())
+            if(button->isVisible() && button->property("pageNumber").isValid())
+                visible.insert(button->property("pageNumber").toInt());
+        QCOMPARE(visible,QSet<int>({1,2,3,4,13,14}));
+        auto* jump=p.findChild<QSpinBox*>("PageJump");
+        auto* go=p.findChild<PushButton*>("PaginationGo");
+        QVERIFY(go && go->isVisible() && jump);
+        QSignalSpy changed(&p,&Pagination::currentPageChanged);
+        jump->setFocus();
+        jump->selectAll();
+        QTest::keyClicks(jump,"12");
+        QTest::mouseClick(go,Qt::LeftButton);
+        QCOMPARE(p.currentPage(),11);
+        QCOMPARE(changed.count(),1);
+        p.setPageCount(1);
+        QVERIFY(go->isHidden());
+        p.setPageCount(14);
+        p.setConfig({});
+        QVERIFY(go->isHidden());
+    }
+
     void movedFilterColumnFollowsFieldInBothDirections()
     {
         class Source final : public QAbstractTableModel {

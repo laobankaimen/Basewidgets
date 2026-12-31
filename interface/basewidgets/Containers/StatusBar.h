@@ -34,6 +34,9 @@ public:
 
 protected:
     void applyStylesheet();
+    // Configure before creating the labels.
+    bool m_leadingVersion=false;
+    QString m_clockFormat=QStringLiteral("MM-dd HH:mm:ss");
 
 private:
     void attachToManager();

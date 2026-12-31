@@ -142,7 +142,7 @@ NativeStyle 为有边框且未设置文字边距的单行输入框增加水平�
 
 - TableView/ListView/TreeView 保留 Qt model/view 接口；需要表格筛选、分页和勾选时使用 [AdvancedTable](data.md#高级表格)。树形聚合使用 TreeTable。
 - `Containers/FilterBar.h` 将标签、输入框和操作组按可用宽度排成最多四列。用 `addField(title, editor)` 依次加入输入控件，再通过 `actions()->addWidget(button)` 放入查询、重置等按钮。布局接管子控件，返回的布局指针由筛选栏持有。查询条件、日期校验和重置值由调用方决定。
-- `Views/DashboardNavigation.h` 提供分组侧栏。按显示顺序用 `addEntry(title, id, icon)` 添加首页，用 `addSection(title, icon)` 开始一个折叠组，随后添加组内条目。使用唯一非负 ID，组标题也占列表行。单击或 Enter、Space 展开和收起分组，条目通过 `buttonActivated` 报告选择。`selectEntry(id)` 同步高亮及展开状态，不触发业务信号。
+- `Views/DashboardNavigation.h` 提供分组侧栏。按显示顺序用 `addEntry(title, id, icon)` 添加首页，用 `addSection(title, icon)` 开始一个折叠组，随后添加组内条目。使用唯一非负 ID，组标题也占列表行。单击或 Enter、Space 展开和收起分组，条目通过 `buttonActivated` 报告选择。`selectEntry(id)` 同步高亮及展开状态，不触发业务信号。调用 `setSidebarWidth(193)` 开启侧边收放按钮，宽度按设计像素缩放，低于 48 的输入无效。按钮可用鼠标或空格键操作。`setCollapsed(true)` 仅收起侧栏，不清除当前页和分组状态，`isCollapsed()` 可读回。
 - `Views/TableCellFactory.h` 用于小型分页视图。在设置模型后为每个目标列调用一次 `TableCellFactory::install(view, column, create)`。工厂接收视图的 `QPersistentModelIndex`，返回新控件交由视图管理。该列使用专属委托隐藏原文字和图标。模型重置、排序、行增删和列数据变化在下一轮事件循环重建控件。回调在 GUI 线程执行，保持模型和列结构固定，避免在创建控件时修改模型。操作前用 `AdvancedTable::mapToSource` 逐级映射代理索引，跨页不要缓存行号。示例见 `examples/widgets_demo/pages/ManagementPages.cpp`。
 - NavigationList 的 `buttonActivated(id, title, row)` 在单击或 Enter/Space 激活可用项时发送一次。方向键移动当前项以及 `setCurrentButton` 只定位，程序调整不发送激活信号。业务 ID 与行号分别使用，重复显式 ID/空标题被忽略。
 - ElidedLabel 在绘制时省略长文本，text() 保留全文；tooltip 由调用方配置。
@@ -174,6 +174,7 @@ QObject::connect(breakpoint, &ResponsiveBreakpoint::compactChanged, details, ada
 ```
 
 - `{300, 8}` 表示设计列宽和间距。扣除外边距后，若子项没有更大的最小宽度，两列在 100% 时需要 608，150% 时需要 912 个逻辑像素。单列允许缩至子项实际最小宽度。仍放不下时可外包 `ScrollArea`。
+- `setColumnWeights({56, 44})` 为双列面板指定宽度比例。权重必须全为正数且数量与最大列数一致，传空列表恢复等宽。未排满列或分配后达不到最小列宽时使用等宽布局。
 - `setDesignMetrics(width, spacing)` 可更新设计值。原有整数构造方式 `ResponsiveGridLayout(content, 300, 3)` 继续使用逻辑像素，300 同时是最小列宽。`setMinimumColumnWidth(300)` 切回逻辑列宽，已有的间距绑定保持独立。若还要固定间距，先 `UiLayout::unbind(grid)` 再 `setSpacing()`，注意该操作同时解除边距绑定。
 - `setStretchRows(true)` 将额外高度均分给可见行，默认关闭。`stretchRows()` 查询当前状态。`heightForWidth()` 保留自然排布高度，外层可通过 `addWidget(panel, 3)`、`addWidget(other, 2)` 分配空间。嵌套网格分别选择哪些行可以拉伸。
 - `ResponsiveBreakpoint` 由容器持有。上例在内容区小于设计宽度 900 时进入紧凑状态，达到 916 时退出，两者之间保留原状态以减少反复切换。第三个参数默认 0。容器显示、调整大小、改变内容边距或应用缩放时重新判断。折叠什么内容、怎样保留用户选择由页面决定。
@@ -596,6 +597,21 @@ dialog->show();
 所有控件操作在 GUI 线程调用，耗时认证放到应用的异步服务中。控件不验证账号、不保存密码、不模拟成功；应用决定成功导航、超时和取消行为。不要把这个组件当作安全认证实现。
 
 #### 状态栏 StatusBar
+
+数据管理工作区可使用 `Containers/DashboardStatusBar.h`。版本号和利用率在左侧，状态徽标和本机时钟在右侧。常规提示由 `showMessage` 临时覆盖左侧信息。利用率由调用方提供，取值 0～100，负数隐藏，大于 100 保留上一次显示。示例中的 50% 是模拟数据，“运行中”指示例程序自身。
+
+```cpp
+#include <basewidgets/Containers/DashboardStatusBar.h>
+
+auto* bar = new basewidgets::DashboardStatusBar(parent);
+bar->setVersionText("v1.2");
+bar->setUtilization(QObject::tr("内存"), 50);
+bar->addIndicator(QObject::tr("运行中"), basewidgets::FeedbackTone::Success);
+bar->setClockVisible(true);
+```
+
+普通工作区继续使用下列布局。
+
 
 ```cpp
 #include <basewidgets/Containers/StatusBar.h>

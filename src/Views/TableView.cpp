@@ -5,6 +5,8 @@
 #include <basewidgets/Views/TableView.h>
 #include <basewidgets/Core/StyleManagerAdapter.h>
 #include <QHeaderView>
+#include <QPainter>
+#include <QPaintEvent>
 
 using namespace acss;
 
@@ -28,6 +30,29 @@ TableView::TableView(QWidget* parent)
 }
 
 TableView::~TableView() = default;
+
+void TableView::setRowSeparatorsVisible(bool visible)
+{
+    m_rowSeparators=visible;
+    viewport()->update();
+}
+
+void TableView::paintEvent(QPaintEvent* event)
+{
+    QTableView::paintEvent(event);
+    if(!m_rowSeparators || showGrid()) return;
+    QPainter painter(viewport());
+    painter.setPen(palette().color(QPalette::Mid));
+    const auto area=event->rect();
+    for(int y=area.top();y<=area.bottom();) {
+        const int row=rowAt(y);
+        if(row<0) break;
+        const int next=rowViewportPosition(row)+rowHeight(row);
+        if(next<=y) break;
+        painter.drawLine(area.left(),next-1,area.right(),next-1);
+        y=next;
+    }
+}
 
 void TableView::setStyleManager(acss::QtAdvancedStylesheet* manager)
 {

@@ -1,4 +1,5 @@
 #include <QTextDocument>
+#include "../Core/ColorUtils_p.h"
 #include <basewidgets/Gauges/DashboardMetrics.h>
 #include <basewidgets/Core/ThemeTokens.h>
 #include <basewidgets/Core/UiScaleManager.h>
@@ -74,7 +75,7 @@ void drawSymbol(QPainter& p, MetricCard::Symbol symbol, QRectF box)
 
 MetricCard::MetricCard(QWidget* parent) : StyledWidget(parent) { bindMetrics(this); }
 QSize MetricCard::minimumSizeHint() const { return UiMetrics::size(this,184,106); }
-QSize MetricCard::sizeHint() const { return UiMetrics::size(this,340,144); }
+QSize MetricCard::sizeHint() const { return UiMetrics::size(this,340,154); }
 void MetricCard::setMetric(const QString& title,const QString& value,const QString& unit,
                            const QString& detail,Symbol symbol)
 {
@@ -159,12 +160,16 @@ void DistributionRing::paintEvent(QPaintEvent*)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     auto* t=ThemeTokens::instance();
-    const int left=width()*2/5,d=qMin(left-12,height()-12),stroke=d/10;
+    const int left=width()*2/5;
+    const int d=qMin(qMin(left-12,height()-12),UiMetrics::dp(this,202)),stroke=d/10;
     QRect ring((left-d)/2,(height()-d)/2,d,d);
     auto arc=ring.adjusted(stroke/2,stroke/2,-stroke/2,-stroke/2);
     p.setPen(QPen(t->bgHover(),stroke));
     p.drawEllipse(arc);
-    const int row=height()/qMax(1,m_slices.size()),span=width()-left-26;
+    const int row=qMin(height()/qMax(1,m_slices.size()),qMax(fontMetrics().height()+3,UiMetrics::dp(this,23)));
+    const int top=(height()-row*m_slices.size())/2;
+    const int legend=left+qMax(0,(width()-UiMetrics::dp(this,630))/5);
+    const int span=width()-legend-26;
     const int px=UiMetrics::sp(this,14);
     double start=0;
     for(int i=0;i<m_slices.size();++i) {
@@ -177,11 +182,12 @@ void DistributionRing::paintEvent(QPaintEvent*)
             p.drawArc(arc,1440-qRound(start),qRound(start)-qRound(end));
             start=end;
         }
-        const int y=i*row,x=left+22;
-        p.fillRect(left,y+row/2-3,14,7,color);
+        const int y=top+i*row,x=legend+22;
+        p.fillRect(legend,y+row/2-3,14,7,color);
         drawText(p,{x,y,span*4/10,row},s.label,t->textPrimary(),px);
         drawText(p,{x+span*4/10,y,span/3,row},locale().toString(s.value,'f',2)+m_unit,t->textPrimary(),px,Qt::AlignRight,true);
-        drawText(p,{x+span*3/4,y,span/4,row},locale().toString(share,'f',3)+"%",t->textSecondary(),px,Qt::AlignRight);
+        const auto ink=colorUtils::contrastRatio(color,t->bg1())>=4.5?color:t->textSecondary();
+        drawText(p,{x+span*3/4,y,span/4,row},locale().toString(share,'f',3)+"%",ink,px,Qt::AlignRight);
     }
     auto inside=ring.adjusted(stroke,stroke,-stroke,-stroke);
     drawText(p,inside.translated(0,-d/14),locale().toString(m_percent,'f',3)+"%",t->textPrimary(),qMin(d/7,2*px),Qt::AlignCenter,true);

@@ -45,6 +45,67 @@ public:
 protected:
     void paintEvent(QPaintEvent*) override {
         QStylePainter painter(this); QStyleOptionToolButton option; initStyleOption(&option);
+        const auto* title=qobject_cast<CustomTitleBar*>(parentWidget());
+        const bool prominent=title && title->prominentTitle() && title->profile()==CustomTitleBar::Profile::MainWindow;
+        if(prominent && isEnabled()) {
+            auto* t=ThemeTokens::instance();
+            const bool highlight=underMouse() || isDown() || hasFocus();
+            painter.setRenderHint(QPainter::Antialiasing);
+            if(property("bwWindowControl").isValid()) {
+                painter.fillRect(rect(),highlight?t->bgHover():t->primaryButton());
+                painter.setPen(t->seriesColor(0));
+                painter.drawRect(QRectF(rect()).adjusted(.5,.5,-.5,-.5));
+                option.palette.setColor(QPalette::ButtonText,t->textPrimary());
+            } else if(property("cutCorner").toBool()) {
+                const int cut=height()/2;
+                QLinearGradient fill(0,0,0,height());
+                fill.setColorAt(0,isDown()?t->bgPressed():t->bgHover());
+                fill.setColorAt(1,highlight?t->bgPressed():t->primaryButton());
+                painter.setBrush(fill);
+                painter.setPen(t->primary());
+                painter.drawPolygon(QPolygon()<<QPoint(1,1)<<QPoint(width()-cut,1)
+                    <<QPoint(width()-1,cut)<<QPoint(width()-1,height()-1)<<QPoint(1,height()-1));
+                painter.drawLine(4,3,width()-cut,3);
+                painter.setPen(t->textPrimary());
+                painter.drawText(rect(),Qt::AlignCenter,fontMetrics().elidedText(text(),Qt::ElideRight,width()-cut));
+                if(hasFocus()) {
+                    painter.setBrush(Qt::NoBrush);
+                    painter.setPen(QPen(t->primary(),1,Qt::DashLine));
+                    painter.drawRect(rect().adjusted(3,4,-cut,-4));
+                }
+                return;
+            } else if(this==title->userButton() && toolButtonStyle()==Qt::ToolButtonTextBesideIcon) {
+                const int side=height()-6;
+                if(highlight) painter.fillRect(rect(),t->bgHover());
+                painter.setPen(t->border());
+                painter.drawLine(0,6,0,height()-6);
+                painter.translate(side*.55+12,height()/2.);
+                QPainterPath hex;
+                for(int i=0;i<6;++i) {
+                    const double angle=i*3.14159265/3;
+                    QPointF point(side*.5*std::cos(angle),side*.5*std::sin(angle));
+                    if(i) hex.lineTo(point); else hex.moveTo(point);
+                }
+                hex.closeSubpath();
+                painter.setPen(t->primary());
+                painter.setBrush(t->bgHover());
+                painter.drawPath(hex);
+                painter.save();
+                painter.setClipPath(hex);
+                icon().paint(&painter,QRect(-side/2,-side/2,side,side));
+                painter.restore();
+                painter.resetTransform();
+                QFont small=font();
+                small.setPixelSize(UiMetrics::sp(this,12));
+                painter.setFont(small);
+                painter.setPen(t->textPrimary());
+                const int left=side+18;
+                painter.drawText(QRect(left,0,width()-left,height()/2),Qt::AlignLeft|Qt::AlignBottom,tr("欢迎您"));
+                painter.drawText(QRect(left,height()/2,width()-left,height()/2),Qt::AlignLeft|Qt::AlignTop,
+                    painter.fontMetrics().elidedText(text(),Qt::ElideRight,width()-left));
+                return;
+            }
+        }
         if(toolButtonStyle()==Qt::ToolButtonIconOnly && popupMode()==QToolButton::InstantPopup) {
             option.features &= ~(QStyleOptionToolButton::HasMenu|QStyleOptionToolButton::MenuButtonPopup);
             option.subControls &= ~QStyle::SC_ToolButtonMenu;
@@ -336,12 +397,17 @@ void CustomTitleBar::layoutChildren()
     };
     const bool extended=m_profile==Profile::MainWindow;
     const auto dp=[this](int value) { return UiMetrics::dp(this,value); };
-    const int h=height(),buttonWidth=dp(44),spacing=dp(4),top=dp(6),actionHeight=qMax(dp(24),h-dp(12));
-    int right=width();
+    const bool technical=extended && m_prominent && width()>=dp(900);
+    const int h=height(),buttonWidth=dp(technical?28:44),spacing=dp(technical?8:4);
+    const int top=dp(6),actionHeight=technical?dp(36):qMax(dp(24),h-dp(12));
+    int right=width()-(technical?dp(16):0);
     auto placeRight=[&](QWidget* widget,int w,bool visible,bool caption=false) {
         widget->setVisible(visible);
         if(!visible)return;
-        right-=w; widget->setGeometry(right,caption?0:top,w,caption?h:actionHeight); if(!caption)right-=spacing;
+        right-=w;
+        if(technical && caption) widget->setGeometry(right,dp(10),w,w);
+        else widget->setGeometry(right,caption?0:top,w,caption?h:actionHeight);
+        if(!caption || technical) right-=spacing;
     };
     placeRight(m_btnClose,buttonWidth,m_showClose,true);
     placeRight(m_btnMax,buttonWidth,m_showMaximize&&!isFullScreen(),true);
@@ -366,7 +432,7 @@ void CustomTitleBar::layoutChildren()
     m_userOverflow->setText(m_userName.isEmpty()?tr("用户"):tr("用户：%1").arg(m_userName));
     const bool compactUser=compact && !(m_prominent && width()>=dp(1280));
     m_user->setText(m_userName); m_user->setToolButtonStyle(compactUser?Qt::ToolButtonIconOnly:Qt::ToolButtonTextBesideIcon);
-    const int userWidth=compactUser?dp(36):qMin(dp(180),qMax(dp(36),m_user->sizeHint().width()));
+    const int userWidth=technical && !compactUser?dp(140):compactUser?dp(36):qMin(dp(180),qMax(dp(36),m_user->sizeHint().width()));
     placeRight(m_user,userWidth,user&&!overflowUser);
     placeRight(m_settings,dp(36),settings&&!overflowSettings);
     placeRight(m_notifications,dp(36),notifications&&!overflowNotifications);
@@ -375,7 +441,7 @@ void CustomTitleBar::layoutChildren()
     // actions keep the existing compact behavior for global search/user controls.
     const bool withTitle=m_iconPlacement==IconPlacement::WithTitle;
     const bool wantsIcon=m_iconVisible&&!icon().isNull();
-    int left=(!withTitle&&wantsIcon)?dp(44):dp(14);
+    int left=(!withTitle&&wantsIcon)?dp(44):dp(technical?20:14);
     QVector<int> leftActions,visibleActions; QList<QAction*> overflow;
     int actionBudget=qMax(0,right-dp(170)-(search?dp(40):0));
     int leftBudget=centered?qMax(0,width()/2-left-dp(140)):actionBudget;
@@ -390,8 +456,10 @@ void CustomTitleBar::layoutChildren()
         const bool hasIcon=!item.action->icon().isNull();
         item.button->setToolButtonStyle(hasIcon?Qt::ToolButtonIconOnly:Qt::ToolButtonTextOnly);
         item.button->setToolTip(item.action->toolTip().isEmpty()?item.action->text():item.action->toolTip());
-        const int w=hasIcon?dp(36):qBound(dp(36),item.button->sizeHint().width(),dp(160));
         const bool isLeft=side==ActionPosition::Left;
+        const bool cut=technical && isLeft && !hasIcon && !item.action->menu();
+        item.button->setProperty("cutCorner",cut);
+        const int w=hasIcon?dp(36):qBound(dp(cut?92:36),item.button->sizeHint().width(),dp(160));
         const bool fits=isLeft?(width()>=dp(500)&&leftBudget>=w+spacing):!compact;
         if(fits && actionBudget>=w+dp(40)) {
             (isLeft?leftActions:visibleActions).append(i); actionBudget-=w+spacing;
@@ -405,7 +473,10 @@ void CustomTitleBar::layoutChildren()
         m_actions[i].button->setVisible(leftActions.contains(i)||visibleActions.contains(i));
     for(int i:leftActions) {
         auto* button=m_actions[i].button.data(); const int w=button->property("titleActionWidth").toInt();
-        button->setGeometry(left,top,w,actionHeight); button->show(); left+=w+spacing;
+        if(button->property("cutCorner").toBool()) button->setGeometry(left,dp(10),w,dp(28));
+        else button->setGeometry(left,top,w,actionHeight);
+        button->show();
+        left+=w+spacing;
     }
     if(!leftActions.isEmpty())left+=dp(6);
     const auto oldActions=m_moreMenu->actions();
@@ -439,11 +510,12 @@ void CustomTitleBar::layoutChildren()
         const int available=qMax(0,right-left);
         showIcon=wantsIcon&&available>=dp(20);
         const bool hasText=m_titleVisible&&!title().isEmpty();
-        const int iconWidth=showIcon?(hasText?dp(28):dp(20)):0;
+        const int iconSize=dp(technical?26:20);
+        const int iconWidth=showIcon?(hasText?iconSize+dp(8):iconSize):0;
         const int textWidth=hasText?qMin(qMax(0,available-iconWidth),m_titleLabel->fontMetrics().horizontalAdvance(title())+2):0;
         const int groupWidth=qMin(available,iconWidth+textWidth);
         const int x=centered?left+(available-groupWidth)/2:left;
-        m_iconLabel->setGeometry(x,(h-dp(20))/2,dp(20),dp(20));
+        m_iconLabel->setGeometry(x,(h-iconSize)/2,iconSize,iconSize);
         m_titleLabel->setGeometry(x+qMin(iconWidth,groupWidth),0,textWidth,h);
         m_titleLabel->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);
     } else {
@@ -480,6 +552,51 @@ void CustomTitleBar::paintEvent(QPaintEvent*)
         && !property("titleBarBackgroundVisible").toBool()) return;
     auto* t=ThemeTokens::instance(); QPainter painter(this);
     QLinearGradient gradient(0,0,width(),0); gradient.setColorAt(0,t->titleBarBackground()); gradient.setColorAt(1,t->titleBarGradientEnd());
+    if(m_prominent && m_profile==Profile::MainWindow && m_decoration==Decoration::Technical && width()>=UiMetrics::dp(this,900)) {
+        const auto dp=[this](int n){return UiMetrics::dp(this,n);};
+        const int baseline=height()-dp(12);
+        painter.fillRect(rect(),t->bg0());
+        QLinearGradient band(0,0,0,baseline);
+        band.setColorAt(0,t->titleBarBackground());
+        band.setColorAt(.65,t->titleBarBackground());
+        band.setColorAt(1,t->titleBarGradientEnd());
+        painter.fillRect(0,0,width(),baseline,band);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.translate(width()/2.,0);
+        for(int side:{-1,1}) {
+            painter.save();
+            painter.scale(side,1);
+            QLinearGradient glow(0,baseline,0,height());
+            glow.setColorAt(0,t->titleBarGradientEnd());
+            glow.setColorAt(1,t->border());
+            painter.setBrush(glow);
+            painter.setPen(Qt::NoPen);
+            painter.drawPolygon(QPolygon()<<QPoint(0,baseline-1)<<QPoint(dp(148),baseline-1)
+                <<QPoint(dp(125),height())<<QPoint(0,height()));
+            painter.setPen(t->titleBarAccent());
+            painter.drawPolyline(QPolygon()<<QPoint(0,height()-1)<<QPoint(dp(125),height()-1)
+                <<QPoint(dp(147),baseline)<<QPoint(width()/2+1,baseline));
+            painter.drawLine(dp(150),baseline,dp(167),baseline-dp(6));
+            painter.drawLine(dp(167),baseline-dp(6),dp(220),baseline-dp(6));
+            for(int x:{117,157,244,286})
+                painter.fillRect(dp(x),x==117?height()-dp(3):baseline-dp(2),dp(4),dp(4),t->textPrimary());
+            if(width()>=dp(1200) && m_alignment==TitleAlignment::Center && m_titleLabel->width()<dp(216)) {
+                for(int i=0;i<6;++i) {
+                    QColor stripe=t->seriesColor(0);
+                    stripe.setAlpha(225-i*34);
+                    painter.setPen(QPen(stripe,dp(5),Qt::SolidLine,Qt::FlatCap));
+                    painter.drawLine(dp(124+i*11),dp(35),dp(132+i*11),dp(22));
+                }
+                for(int i=0;i<7;++i) {
+                    QColor tick=t->seriesColor(0);
+                    tick.setAlpha(45+30*i);
+                    painter.fillRect(dp(212),dp(15+i*3),dp(6),dp(2),tick);
+                }
+            }
+            painter.restore();
+        }
+        return;
+    }
     painter.fillRect(rect(),gradient);
     painter.setPen(t->borderLight()); painter.drawLine(0,height()-1,width(),height()-1);
     if(m_decoration!=Decoration::Technical || m_profile!=Profile::MainWindow)return;
@@ -488,21 +605,6 @@ void CustomTitleBar::paintEvent(QPaintEvent*)
     // the title's hit area. Narrow windows use a single accent rule.
     QColor accent=t->titleBarAccent(); accent.setAlpha(170); painter.setPen(QPen(accent,1));
     if(width()<700) { painter.drawLine(14,height()-2,width()-14,height()-2); return; }
-    if(m_prominent && m_alignment==TitleAlignment::Center && m_titleLabel->width()<UiMetrics::dp(this,220) && width()>=UiMetrics::dp(this,1200)) {
-        const auto dp=[this](int n){ return UiMetrics::dp(this,n); };
-        for(int side:{-1,1}) {
-            painter.save();
-            painter.translate(width()/2.,height()/2.);
-            painter.scale(side,1);
-            for(int i=0;i<6;++i) {
-                QColor stripe=t->seriesColor(0);
-                stripe.setAlpha(220-i*32);
-                painter.setPen(QPen(stripe,dp(5),Qt::SolidLine,Qt::FlatCap));
-                painter.drawLine(dp(125+i*11),dp(5),dp(133+i*11),-dp(8));
-            }
-            painter.restore();
-        }
-    }
     const qreal center=width()/2.; const qreal half=qBound(75.,m_titleLabel->width()/2.+36.,170.);
     QPainterPath edge; edge.moveTo(0,height()-6); edge.lineTo(center-half-18,height()-6);
     edge.lineTo(center-half,height()-1); edge.lineTo(center+half,height()-1);

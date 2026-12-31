@@ -33,7 +33,8 @@ DashboardPanel* cluster(bool realtime)
     auto* panel=new DashboardPanel(realtime?"实时存储集群状态":"整编存储集群状态");
     auto* body=panel->contentLayout();
     auto* cards=new QHBoxLayout;
-    UiLayout::bindSpacing(cards,16);
+    UiLayout::bindSpacing(cards,24);
+    UiLayout::bindMargins(body,8,12,8,10);
     using Symbol=MetricCard::Symbol;
     auto* ring=new DistributionRing;
     if(realtime) ring->setObjectName("RealtimeDistribution");
@@ -50,12 +51,18 @@ DashboardPanel* cluster(bool realtime)
         cards->addWidget(card,1);
     }
     body->addLayout(cards);
-    body->addWidget(ring,4);
+    body->addWidget(ring,3);
     auto* warning=new StatusBadge("警告：数据量超过10%");
     warning->setTone(FeedbackTone::Danger);
     warning->setVisible(ring->percent()>10);
-    body->addWidget(warning,0,Qt::AlignLeft);
+    auto* alert=new QHBoxLayout;
+    UiLayout::bindMargins(alert,24,0,0,0);
+    UiLayout::bindFixedWidth(warning,236);
+    alert->addWidget(warning);
+    alert->addStretch();
+    body->addLayout(alert);
     auto* usage=new QHBoxLayout;
+    UiLayout::bindMargins(usage,24,18,24,18);
     auto* bar=new ProgressBar;
     bar->setRange(0,100000);
     bar->setValue(qRound(ring->percent()*1000));
@@ -89,7 +96,19 @@ DashboardPanel* cluster(bool realtime)
     auto ticker=QSharedPointer<QCPAxisTickerTime>::create();
     ticker->setTimeFormat("%h:%m");
     plot->xAxis->setTicker(ticker);
-    plot->xAxis->setLabel("时间");
+    plot->xAxis->setLabel({});
+    plot->yAxis->setLabel({});
+    auto* unit=new QCPItemText(plot);
+    unit->setText("带宽 (MB/s)");
+    unit->position->setType(QCPItemPosition::ptAxisRectRatio);
+    unit->position->setCoords(.01,.01);
+    unit->setPositionAlignment(Qt::AlignTop|Qt::AlignLeft);
+    auto* time=new QCPItemText(plot);
+    time->setText("时间");
+    time->position->setType(QCPItemPosition::ptAxisRectRatio);
+    time->position->setCoords(.99,.99);
+    time->setPositionAlignment(Qt::AlignRight|Qt::AlignBottom);
+    ticker->setTickCount(10);
     const QVector<double> samples=realtime?QVector<double>{24,56,21,77,32,47,21,77,32,40,15}
                                           :QVector<double>{48,48,63,20,72,38,49,20,72,32,6};
     const int end=(18*60+53)*60;
@@ -113,7 +132,9 @@ DashboardPanel* cluster(bool realtime)
     for(auto* input:{minutes,scale})
         QObject::connect(input,QOverload<int>::of(&QSpinBox::valueChanged),plot,range);
     plot->setAreaFill(0,true);
-    ThemeTokens::instance()->bind(plot,[plot] {
+    ThemeTokens::instance()->bind(plot,[plot,unit,time] {
+        unit->setColor(ThemeTokens::instance()->textSecondary());
+        time->setColor(ThemeTokens::instance()->textSecondary());
         plot->setBackground(ThemeTokens::instance()->bg1());
         plot->replot();
     });
@@ -150,28 +171,34 @@ QWidget* accountActions(QStandardItemModel* model,QPersistentModelIndex record)
     auto* row=new QHBoxLayout(host);
     row->setContentsMargins(0,0,0,0);
     row->setSpacing(0);
-    auto action=[row](QString text) {
+    auto icon=[](QString name) {
+        return StyleManagerAdapter::instance()->loadThemeAwareSvgIcon(":/styles/themes/common/icons/commands/"+name+".svg");
+    };
+    auto action=[row,icon](QString text,QString glyph) {
         auto* button=new TextActionButton(text);
+        button->setIcon(icon(glyph));
+        UiScaleManager::instance()->bind(button,[button] { button->setIconSize(UiMetrics::size(button,17,17)); });
         row->addWidget(button);
         return button;
     };
     auto enabled=[record]{ return record.sibling(record.row(),2).data().toString()=="启用"; };
-    auto* toggle=action(enabled()?"⊘ 禁用":"✓ 启用");
+    auto* toggle=action(enabled()?"禁用":"启用",enabled()?"disable":"enable");
     QObject::connect(toggle,&QPushButton::clicked,host,[=] {
         if(!record.isValid()) return;
         model->setData(model->index(record.row(),2),enabled()?"禁用":"启用");
-        toggle->setText(enabled()?"⊘ 禁用":"✓ 启用");
+        toggle->setText(enabled()?"禁用":"启用");
+        toggle->setIcon(icon(enabled()?"disable":"enable"));
     });
-    QObject::connect(action("✎ 编辑"),&QPushButton::clicked,host,[=] {
+    QObject::connect(action("编辑","edit"),&QPushButton::clicked,host,[=] {
         bool ok=false;
         const auto name=QInputDialog::getText(host->window(),"编辑用户","用户账号",QLineEdit::Normal,
                                                record.data().toString(),&ok);
         if(record.isValid() && ok && !name.trimmed().isEmpty()) model->setData(record,name.trimmed());
     });
-    QObject::connect(action("重置密码"),&QPushButton::clicked,host,[=] {
+    QObject::connect(action("重置密码","lock"),&QPushButton::clicked,host,[=] {
         QMessageBox::information(host->window(),"重置密码","演示账户 "+record.data().toString()+" 未连接认证服务。");
     });
-    auto* remove=action("× 删除");
+    auto* remove=action("删除","trash");
     ThemeTokens::instance()->bind(remove,[remove] {
         auto palette=remove->palette();
         palette.setColor(QPalette::ButtonText,ThemeTokens::instance()->danger());
@@ -224,13 +251,32 @@ QWidget* createUsersPage()
     auto* reset=new PushButton("重置");
     auto* save=new PushButton("导出");
     search->setIcon(StyleManagerAdapter::instance()->loadThemeAwareSvgIcon(":/styles/themes/common/icons/titlebar/search.svg"));
+    reset->setIcon(StyleManagerAdapter::instance()->loadThemeAwareSvgIcon(":/styles/themes/common/icons/commands/reset.svg"));
     save->setIcon(StyleManagerAdapter::instance()->loadThemeAwareSvgIcon(":/styles/themes/common/icons/commands/export.svg"));
     for(auto* b:{search,reset,save}) filters->actions()->addWidget(b);
+    UiLayout::bindWidthRange(filters,0,1100);
+    UiScaleManager::instance()->bind(filters,[filters] {
+        QFont f=filters->font();
+        f.setPixelSize(UiMetrics::sp(filters,14));
+        filters->setFont(f);
+    });
+    for(auto* b:{search,reset,save}) UiLayout::bindWidthRange(b,64,90);
     layout->addWidget(filters);
+    auto* divider=new QFrame;
+    divider->setFrameShape(QFrame::HLine);
+    divider->setFrameShadow(QFrame::Plain);
+    UiLayout::bindFixedHeight(divider,1);
+    ThemeTokens::instance()->bind(divider,[divider] {
+        auto palette=divider->palette();
+        palette.setColor(QPalette::WindowText,ThemeTokens::instance()->border());
+        divider->setPalette(palette);
+    });
+    layout->addWidget(divider);
     auto* panel=new DashboardPanel;
     layout->addWidget(panel,1);
     auto* table=new AdvancedTable;
     table->setObjectName("AccountTable");
+    UiLayout::bindMargins(panel->layout(),2,4,2,10);
     panel->contentLayout()->addWidget(table);
     auto* source=new QStandardItemModel(219,6,page);
     source->setHorizontalHeaderLabels({"序号","用户账号","账户状态","创建时间","角色列表","操作"});
@@ -251,6 +297,7 @@ QWidget* createUsersPage()
     table->setExportButtonVisible(false);
     table->setPageSizeOptions({"16","32","64"});
     table->setPageSize(16);
+    table->setPaginationConfig({6,2,true});
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     auto* view=table->view();
     view->setAlternatingRowColors(true);
@@ -258,14 +305,23 @@ QWidget* createUsersPage()
     view->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft|Qt::AlignVCenter);
     view->verticalHeader()->hide();
     view->setShowGrid(false);
+    view->setRowSeparatorsVisible(true);
+    ThemeTokens::instance()->bind(view,[view] {
+        auto* tokens=ThemeTokens::instance();
+        auto palette=tokens->palette();
+        palette.setColor(QPalette::Base,tokens->bg2());
+        palette.setColor(QPalette::AlternateBase,tokens->bgCtrl());
+        view->setPalette(palette);
+    });
+    UiLayout::bindFixedHeight(view->horizontalHeader(),40);
     auto* header=view->horizontalHeader();
     header->setStretchLastSection(false);
     for(int col:{1,2,3,4}) header->setSectionResizeMode(col,QHeaderView::Stretch);
     UiScaleManager::instance()->bind(view,[view] {
-        view->horizontalHeader()->setMinimumSectionSize(UiMetrics::dp(view,100));
+        view->horizontalHeader()->setMinimumSectionSize(UiMetrics::dp(view,60));
         view->verticalHeader()->setDefaultSectionSize(UiMetrics::dp(view,46));
         view->setColumnWidth(0,UiMetrics::dp(view,64));
-        view->setColumnWidth(5,UiMetrics::dp(view,340));
+        view->setColumnWidth(5,UiMetrics::dp(view,320));
     });
     TableCellFactory::install(view,2,[](const QPersistentModelIndex& index) {
         auto* host=new QWidget;
@@ -273,6 +329,7 @@ QWidget* createUsersPage()
         row->setContentsMargins(0,0,0,0);
         auto* badge=new StatusBadge(index.data().toString());
         if(badge->text()=="启用") badge->setTone(FeedbackTone::Success);
+        UiLayout::bindFixedSize(badge,80,29);
         row->addWidget(badge,0,Qt::AlignLeft|Qt::AlignVCenter);
         return host;
     });

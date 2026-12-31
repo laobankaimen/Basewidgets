@@ -31,6 +31,8 @@ public:
     int heightForWidth(int width) const override;
     /** 默认关闭。开启后将多余高度平均分给可见行，保留各行的自然高度。 */
     void setStretchRows(bool enabled);
+    // Relative widths apply only at the full column count and when all minima fit.
+    bool setColumnWeights(const QList<int>& weights);
     bool stretchRows() const { return m_stretchRows; }
     /** 恢复逻辑像素列宽，已有的间距绑定保持独立。 */
     void setMinimumColumnWidth(int width);
@@ -41,6 +43,7 @@ public:
 private:
     int columnWidth() const;
     int arrange(const QRect& rect, bool apply) const;
+    QList<int> m_weights;
     QList<QLayoutItem*> m_items;
     int m_columnWidth;
     int m_maxColumns;

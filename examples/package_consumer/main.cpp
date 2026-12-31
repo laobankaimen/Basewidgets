@@ -1,4 +1,5 @@
 #include <basewidgets/Containers/FilterBar.h>
+#include <basewidgets/Containers/DashboardStatusBar.h>
 #include <basewidgets/Containers/DashboardPanel.h>
 #include <QLineEdit>
 #include <QHBoxLayout>
@@ -57,7 +58,12 @@ int main(int argc, char* argv[])
         filters->actions()->addWidget(new basewidgets::PushButton("Apply"));
         panel.contentLayout()->addWidget(filters);
         panel.headerActions()->addWidget(new basewidgets::Label("Demo"));
+        basewidgets::DashboardStatusBar dashboardStatus;
+        dashboardStatus.setUtilization("Memory",50);
         basewidgets::DashboardNavigation nav;
+        nav.setSidebarWidth(193);
+        nav.setCollapsed(true);
+        nav.setCollapsed(false);
         nav.addSection("Metrics");
         nav.addEntry("Overview",42);
         nav.selectEntry(42);

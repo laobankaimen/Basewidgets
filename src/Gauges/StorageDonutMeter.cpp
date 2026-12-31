@@ -42,7 +42,14 @@ void StorageDonutMeter::paintEvent(QPaintEvent*)
     if(diameter<40)return;
     const QRectF ring(wide?4:(width()-diameter)/2.,wide?(height()-diameter)/2.:8,diameter,diameter); const double stroke=qBound(double(dp(8)),diameter*.10,double(dp(18)));
     const QRectF arc=ring.adjusted(stroke/2,stroke/2,-stroke/2,-stroke/2);
-    p.setPen(QPen(t->primaryButton(),stroke)); p.drawEllipse(arc);
+    QLinearGradient track(ring.topLeft(),ring.bottomLeft());
+    track.setColorAt(0,t->seriesColor(0));
+    track.setColorAt(1,t->primaryButton());
+    p.setPen(QPen(track,stroke));
+    p.drawEllipse(arc);
+    p.setPen(t->borderLight());
+    p.drawEllipse(ring.adjusted(-3,-3,3,3));
+    p.drawEllipse(ring.adjusted(stroke+4,stroke+4,-stroke-4,-stroke-4));
     if(m_total&&m_used) {
         p.setPen(QPen(t->primary(),stroke,Qt::SolidLine,Qt::FlatCap));
         p.drawArc(arc,90*16,-qRound(percent()/100.*360*16));
@@ -54,16 +61,21 @@ void StorageDonutMeter::paintEvent(QPaintEvent*)
     p.setFont(font()); p.setPen(t->textSecondary());
     p.drawText(QRectF(inner.left(),ring.center().y()+dp(12),inner.width(),line),Qt::AlignHCenter|Qt::AlignTop,m_total?tr("已用容量"):tr("容量未知"));
     if(wide) {
-        const int x=diameter+dp(16), y=height()/2;
+        const int x=diameter+dp(24), y=height()/2;
         p.setPen(t->border());
         p.drawLine(x,y,width()-4,y);
         for(int i=0;i<2;++i) {
             const int top=y+(i?dp(8):-2*line-dp(8));
+            p.setFont(font());
             p.setPen(t->textSecondary());
             p.drawText(QRect(x,top,width()-x,line),Qt::AlignVCenter,i?tr("总容量"):tr("已用容量"));
             p.setPen(t->textPrimary());
+            const auto text=i?totalText():usedText();
+            auto f=font();
+            f.setPixelSize(dp(20));
+            if(QFontMetrics(f).horizontalAdvance(text)<=width()-x) p.setFont(f);
             p.drawText(QRect(x,top+line,width()-x,line),Qt::AlignVCenter,
-                       fontMetrics().elidedText(i?totalText():usedText(),Qt::ElideRight,width()-x));
+                       p.fontMetrics().elidedText(text,Qt::ElideRight,width()-x));
         }
         return;
     }

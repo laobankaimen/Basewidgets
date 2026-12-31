@@ -49,7 +49,30 @@ void TextActionButton::paintEvent(QPaintEvent*)
     painter.setFont(link);
     painter.setPen(!isEnabled() ? tokens->textDisabled() : isDown() ? tokens->textPrimary()
         : testAttribute(Qt::WA_SetPalette) ? palette().color(QPalette::ButtonText) : tokens->primary());
-    const QRect area=rect().adjusted(4,0,-4,0);
+    QRect area=rect().adjusted(4,0,-4,0);
+    if(!icon().isNull()) {
+        const int side=qMin(area.height(),iconSize().width());
+        const int gap=4;
+        const int total=side+gap+painter.fontMetrics().horizontalAdvance(text());
+        if(area.width()>side+gap) {
+            const int offset=qMax(0,(area.width()-total)/2);
+            area.adjust(offset,0,-offset,0);
+            QRect bounds(area.left(),area.center().y()-side/2,side,side);
+            // Tint the supplied mask with the same semantic color as the action text.
+            const qreal ratio=devicePixelRatioF();
+            QPixmap image(qRound(side*ratio),qRound(side*ratio));
+            image.setDevicePixelRatio(ratio);
+            image.fill(Qt::transparent);
+            QPainter mask(&image);
+            icon().paint(&mask,QRect(0,0,side,side));
+            mask.setCompositionMode(QPainter::CompositionMode_SourceIn);
+            mask.fillRect(QRect(0,0,side,side),painter.pen().color());
+            mask.end();
+            painter.drawPixmap(QStyle::visualRect(layoutDirection(),area,bounds),image);
+            if(layoutDirection()==Qt::RightToLeft) area.adjust(0,0,-side-gap,0);
+            else area.adjust(side+gap,0,0,0);
+        }
+    }
     const QString visible=painter.fontMetrics().elidedText(text(),Qt::ElideRight,qMax(0,area.width()),Qt::TextShowMnemonic);
     const int mnemonic=style()->styleHint(QStyle::SH_UnderlineShortcut,nullptr,this) ? Qt::TextShowMnemonic : Qt::TextHideMnemonic;
     painter.drawText(area,Qt::AlignCenter | Qt::TextSingleLine | mnemonic,visible);

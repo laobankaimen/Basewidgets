@@ -23,7 +23,10 @@ public:
     void setStyleManager(acss::QtAdvancedStylesheet* manager);
     acss::QtAdvancedStylesheet* styleManager() const { return m_manager; }
 
+    void setRowSeparatorsVisible(bool visible);
+    bool rowSeparatorsVisible() const { return m_rowSeparators; }
 protected:
+    void paintEvent(QPaintEvent* event) override;
     void applyStylesheet();
 
 private:
@@ -33,6 +36,7 @@ private slots:
     void onStylesheetChanged();
 
 private:
+    bool m_rowSeparators=false;
     acss::QtAdvancedStylesheet* m_manager = nullptr;
 };
 
