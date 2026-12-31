@@ -10,8 +10,8 @@ bool parseDemoOptions(const QStringList& args, DemoOptions* out, QString* error)
     parser.addOption({"workspace", "展示完整工作区"});
     parser.addOption({"styles-dir", "外部 styles 目录或主题 RCC", "path"});
     parser.addOption({"theme", "主题 XML 名称", "name"});
-    parser.addOption({"dashboard", "总览、居中标题与科技装饰"});
-    parser.addOption({"centered-title", "居中标题"});
+    parser.addOption({"dashboard", "总览与业务分组导航"});
+    parser.addOption({"centered-title", "居中标题（已默认启用，兼容旧命令）"});
     parser.addOption({"smoke-test", "遍历主题与页面后退出"});
     if (!parser.parse(args)) { if(error)*error=parser.errorText(); return false; }
     if (parser.isSet("help")) parser.showHelp();
@@ -22,7 +22,7 @@ bool parseDemoOptions(const QStringList& args, DemoOptions* out, QString* error)
     DemoOptions next;
     next.mode=parser.isSet("catalog")?DemoMode::Catalog:DemoMode::Workspace;
     next.theme=parser.value("theme"); next.stylesDir=parser.value("styles-dir");
-    next.dashboard=parser.isSet("dashboard"); next.centeredTitle=parser.isSet("centered-title");
+    next.dashboard=parser.isSet("dashboard");
     next.smokeTest=parser.isSet("smoke-test");
     *out=next; if(error)error->clear(); return true;
 }

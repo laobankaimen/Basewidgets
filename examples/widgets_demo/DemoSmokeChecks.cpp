@@ -64,7 +64,12 @@
 #include <basewidgets/Views/TreeTable.h>
 #include <basewidgets/Dialogs/DialogUtils.h>
 #include <basewidgets/Views/TreeWidget.h>
-#include <basewidgets/Views/NavigationList.h>
+#include <basewidgets/Views/DashboardNavigation.h>
+#include <basewidgets/Containers/DashboardStatusBar.h>
+#include <basewidgets/Containers/DashboardUsage.h>
+#include <QProgressBar>
+#include <QRubberBand>
+#include <QToolButton>
 #include <QTimer>
 #include <basewidgets/Charts/QCustomplot.h>
 #include <basewidgets/Charts/StyledPlot.h>
@@ -112,13 +117,20 @@ int runDemoSmokeChecks(DemoMainWindow& host, const DemoOptions& options) {
             if (!captureDir.isEmpty()) QDir().mkpath(captureDir);
             bool ok = qApp->styleSheet().isEmpty();
             auto require=[&ok,window,mainTabWidget,&options](bool passed,const char* label) { if(!passed)qWarning()<<"Demo smoke failed"<<int(options.mode)<<StyleManagerAdapter::instance()->currentTheme()<<mainTabWidget->currentIndex()<<window->size()<<label; ok=passed&&ok; };
-            auto* sidebar=window->findChild<NavigationList*>("DemoSidebarNavigation");
+            auto* sidebar=window->findChild<DashboardNavigation*>("DemoSidebarNavigation");
             auto currentSub=[mainTabWidget]() -> int {
                 auto* composite=qobject_cast<CompositePage*>(mainTabWidget->currentWidget());
                 return composite?composite->currentIndex():-1;
             };
+            auto* status=qobject_cast<DashboardStatusBar*>(window->statusBar());
+            auto* usage=status?status->findChild<DashboardUsage*>():nullptr;
+            auto* meter=usage?usage->findChild<QProgressBar*>():nullptr;
+            require(meter && meter->isVisible() && meter->value()==50,"main status bar shows demo usage");
+            auto* heading=window->titleBar();
+            require(heading && heading->prominentTitle() && heading->titleAlignment()==CustomTitleBar::TitleAlignment::Center
+                    && heading->decoration()==CustomTitleBar::Decoration::Technical,"main window uses dashboard title");
             require(mainTabWidget->count()==DemoPage::Count,"all consolidated demo pages are registered");
-            require(sidebar && sidebar->count()==DemoPage::Count+(options.dashboard?5:0),"sidebar navigation matches top-level pages");
+            require(sidebar && sidebar->count()==DemoPage::Count+(options.dashboard?5:1),"sidebar navigation matches top-level pages");
             require(sidebar && sidebar->getCurrentButton()==mainTabWidget->currentIndex(),"sidebar follows page stack");
             require(mainTabWidget->tabBar()->isHidden(),"top-level tab bar is replaced by sidebar");
             require(mainTabWidget->tabText(DemoPage::Common)=="常用组件","views live in the common components tab");
@@ -297,11 +309,32 @@ int runDemoSmokeChecks(DemoMainWindow& host, const DemoOptions& options) {
             } else ok=false;
             for (QWidget* widget : QApplication::allWidgets()) ok = widget->styleSheet().isEmpty() && ok;
             if(options.mode==DemoMode::Catalog) {
+                auto* toggle=window->findChild<QAction*>("WorkspaceSidebarToggle");
+                QToolButton* directory=nullptr;
+                for(auto* button:heading->findChildren<QToolButton*>("TitleBarCustomAction"))
+                    if(button->defaultAction()==toggle) directory=button;
+                require(directory && directory->isVisible(),"catalog has a visible directory action");
+                if(directory && sidebar) {
+                    directory->click();
+                    require(sidebar->isVisible(),"title action reveals the narrow sidebar");
+                    directory->click();
+                    require(!sidebar->isVisible(),"title action hides the narrow sidebar");
+                }
                 require(findComponents(" logindialog ").size()==1,"catalog trims and folds case");
                 require(findComponents("登录").size()==1,"catalog Chinese alias");
                 require(findComponents("表格").size()>1,"catalog multiple matches");
                 require(findComponents("no-such-component").isEmpty(),"catalog missing query");
-                for(const auto& entry:demoCatalog()) require(navigateTo(*window,entry.target),qPrintable(entry.id));
+                for(const auto& entry:demoCatalog()) {
+                    require(navigateTo(*window,entry.target),qPrintable(entry.id));
+                    if(entry.target.part!=WindowPart::None) QApplication::processEvents();
+                }
+                require(usage && usage->findChild<QRubberBand*>(),"catalog marks the live status meter");
+                const int page=mainTabWidget->currentIndex();
+                const auto matches=findComponents("DashboardNavigation");
+                if(sidebar) sidebar->setCollapsed(true);
+                require(matches.size()==1 && navigateTo(*window,matches.first().target)
+                        && sidebar && !sidebar->isCollapsed() && sidebar->isVisible()
+                        && mainTabWidget->currentIndex()==page,"catalog reveals live navigation without switching pages");
                 const int previous=mainTabWidget->currentIndex();
                 require(!navigateTo(*window,{DemoPage::Count,-1,"invalid"}) && previous==mainTabWidget->currentIndex(),"invalid navigation preserves page");
                 auto* table=window->findChild<AdvancedTable*>("RecordingAdvancedTable");

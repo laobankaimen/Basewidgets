@@ -4,6 +4,13 @@
 #include "pages/CompositePage.h"
 #include <basewidgets/Containers/TabWidget.h>
 #include <basewidgets/Core/CustomTitleBar.h>
+#include <basewidgets/Containers/DashboardUsage.h>
+#include <basewidgets/Inputs/DashboardNavButton.h>
+#include <basewidgets/Views/DashboardNavigation.h>
+#include <QAction>
+#include <QRubberBand>
+#include <QStatusBar>
+#include <QToolButton>
 #include <QScrollArea>
 #include <QPointer>
 #include <QTimer>
@@ -27,6 +34,13 @@ const QVector<CatalogEntry>& demoCatalog() {
         {"TableView","基础表格",{},{DemoPage::Common,DemoPage::ViewsSub,"CommonDemoTable"}},
         {"TreeTable","树表",{},{DemoPage::Common,DemoPage::ViewsSub,"CommonDemoTree"}},
         {"AdvancedTable","高级表格",{},{DemoPage::Common,DemoPage::AdvancedTableSub,"RecordingAdvancedTable"}},
+        {"DashboardTitleBar","顶部标题栏",{"桌面框架"},DemoLocation::inWindow(WindowPart::Title)},
+        {"DashboardActionButton","切角按钮",{"组件目录","算法启动"},DemoLocation::inWindow(WindowPart::Action)},
+        {"DashboardNavigation","分组导航",{"侧栏"},DemoLocation::inWindow(WindowPart::Navigation)},
+        {"DashboardNavButton","导航按钮",{"选中项"},DemoLocation::inWindow(WindowPart::Entry)},
+        {"DashboardSidebarHandle","侧栏收放把手",{"折叠按钮"},DemoLocation::inWindow(WindowPart::Handle)},
+        {"DashboardStatusBar","底部状态栏",{"状态条"},DemoLocation::inWindow(WindowPart::Status)},
+        {"DashboardUsage","资源用量",{"内存"},DemoLocation::inWindow(WindowPart::Usage)},
         {"MetricCard","指标卡",{},{DemoPage::Dashboard,-1,"OverviewMetric"}},
         {"ShareRow","占比进度行",{},{DemoPage::Dashboard,-1,"DashboardShares"}},
         {"ActionSummary","任务摘要",{},{DemoPage::Dashboard,-1,"DashboardTasks"}},
@@ -55,7 +69,60 @@ QVector<CatalogEntry> findComponents(const QString& query) {
     QVector<CatalogEntry> result; for(const auto& match:matches)result.append(match.second);
     return result;
 }
+// 窗口部件常驻页面栈之外，定位时保留当前页及其筛选状态。
+static QWidget* windowTarget(DemoMainWindow& window,WindowPart part) {
+    auto* toggle=window.findChild<QAction*>("WorkspaceSidebarToggle");
+    auto* nav=window.findChild<basewidgets::DashboardNavigation*>("DemoSidebarNavigation");
+    switch(part) {
+    case WindowPart::Title: return window.titleBar();
+    case WindowPart::Action:
+        for(auto* button:window.titleBar()->findChildren<QToolButton*>())
+            if(button->isVisible() && button->defaultAction()==toggle) return button;
+        return window.titleBar(); // 窄窗口的命令可能收在更多菜单中
+    case WindowPart::Status: return window.statusBar();
+    case WindowPart::Usage:
+        return window.statusBar()?window.statusBar()->findChild<basewidgets::DashboardUsage*>():nullptr;
+    case WindowPart::Navigation:
+    case WindowPart::Entry:
+    case WindowPart::Handle:
+        if(!toggle || !nav) return nullptr;
+        toggle->setChecked(true);
+        if(part==WindowPart::Handle) return nav->findChild<basewidgets::DashboardSidebarHandle*>();
+        nav->setCollapsed(false);
+        if(part==WindowPart::Entry) {
+            auto* tabs=window.findChild<basewidgets::TabWidget*>("WorkspaceTabs");
+            if(!tabs) return nullptr;
+            nav->selectEntry(tabs->currentIndex());
+        }
+        return nav;
+    case WindowPart::None: return nullptr;
+    }
+    return nullptr;
+}
+
 bool navigateTo(DemoMainWindow& window,const DemoLocation& target) {
+    const int generation=window.property("catalogNavigationGeneration").toInt()+1;
+    if(target.part!=WindowPart::None) {
+        QPointer<QWidget> widget=windowTarget(window,target.part);
+        if(!widget) return false;
+        window.setProperty("catalogNavigationGeneration",generation);
+        // 等待侧栏展开并重新布局后再标出实际区域。
+        QTimer::singleShot(0,&window,[&window,widget,generation,part=target.part] {
+            if(!widget || !widget->isVisible() || generation!=window.property("catalogNavigationGeneration").toInt()) return;
+            if(widget->focusPolicy()!=Qt::NoFocus) widget->setFocus(Qt::ShortcutFocusReason);
+            QRect bounds=widget->rect();
+            if(part==WindowPart::Entry) {
+                auto* nav=qobject_cast<basewidgets::DashboardNavigation*>(widget.data());
+                nav->scrollToItem(nav->currentItem());
+                bounds=nav->visualItemRect(nav->currentItem()).translated(nav->viewport()->pos());
+            }
+            auto* marker=new QRubberBand(QRubberBand::Rectangle,widget);
+            marker->setGeometry(bounds);
+            marker->show();
+            QTimer::singleShot(1000,marker,&QObject::deleteLater);
+        });
+        return true;
+    }
     auto* tabs=window.findChild<basewidgets::TabWidget*>("WorkspaceTabs");
     if(!tabs || target.top<0 || target.top>=tabs->count())return false;
     QWidget* page=tabs->widget(target.top);
@@ -74,7 +141,6 @@ bool navigateTo(DemoMainWindow& window,const DemoLocation& target) {
     }
     tabs->setCurrentIndex(target.top);
     if(composite)composite->setCurrentIndex(target.sub);
-    const int generation=window.property("catalogNavigationGeneration").toInt()+1;
     window.setProperty("catalogNavigationGeneration",generation);
     QPointer<QWidget> expected=page;
     QTimer::singleShot(0,&window,[&window,tabs,composite,target,focus,expected,generation] {

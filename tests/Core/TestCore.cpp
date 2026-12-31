@@ -2,6 +2,7 @@
 #include <QToolTip>
 #include <QHelpEvent>
 #include <basewidgets/Core/MultiScreenWorkspace.h>
+#include <basewidgets/Core/DashboardTitleBar.h>
 #include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Core/UiLayout.h>
 #include <basewidgets/Core/ResponsiveBreakpoint.h>
@@ -13,6 +14,28 @@ class CoreTests : public QObject {
     Q_OBJECT
     QTemporaryDir output;
 private slots:
+    void dashboardTitleUsesFreeSpaceBeforeEliding()
+    {
+        DashboardTitleBar bar;
+        bar.setTitle("水声数据管理中心");
+        bar.setSearchVisible(true);
+        bar.setNotificationsVisible(true);
+        bar.setSettingsVisible(true);
+        bar.addTitleAction(new QAction("分析",&bar),CustomTitleBar::ActionPosition::Left);
+        bar.resize(UiMetrics::size(&bar,640,60));
+        bar.show();
+        QApplication::processEvents();
+        auto* label=bar.findChild<QLabel*>("TitleLabel");
+        auto* icon=bar.findChild<QLabel*>("TitleIcon");
+        QVERIFY(label && icon);
+        QVERIFY(label->width()>=label->fontMetrics().horizontalAdvance(bar.title()));
+        const auto caption=label->geometry().united(icon->geometry());
+        for(auto* button:bar.findChildren<QAbstractButton*>(QString(),Qt::FindDirectChildrenOnly))
+            if(button->isVisible()) QVERIFY(!caption.intersects(button->geometry()));
+        bar.resize(UiMetrics::size(&bar,1200,60));
+        QVERIFY(qAbs(label->geometry().united(icon->geometry()).center().x()-bar.rect().center().x())<=1);
+    }
+
     void titlePopupUsesEditorLimitsAndRealHoverTarget()
     {
         QWidget window; QVBoxLayout layout(&window); CustomTitleBar bar(&window); layout.addWidget(&bar);

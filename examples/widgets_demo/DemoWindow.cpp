@@ -264,22 +264,12 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     });
 
     // 创建状态栏
-    auto* dashboardStatus=options.dashboard?new DashboardStatusBar(window):nullptr;
-    StatusBar* statusBar=dashboardStatus?dashboardStatus:new StatusBar(window);
-    if(dashboardStatus) {
-        dashboardStatus->setVersionText("版本号：V"+QCoreApplication::applicationVersion());
-        dashboardStatus->setUtilization("内存",50);
-        dashboardStatus->setToolTip("演示快照，内存为模拟值");
-        dashboardStatus->addIndicator("运行中",FeedbackTone::Success);
-    } else {
-        statusBar->showMessage("basewidgets 组件展示 - 就绪");
-        statusBar->addIndicator("演示 · 未连接设备",FeedbackTone::Neutral);
-        statusBar->setVersionText("v"+QCoreApplication::applicationVersion());
-    }
+    auto* statusBar=new DashboardStatusBar(window);
+    statusBar->setVersionText("版本号：V"+QCoreApplication::applicationVersion());
+    statusBar->setUtilization("内存",50);
+    statusBar->setToolTip("演示快照，内存为模拟值");
+    statusBar->addIndicator("运行中",FeedbackTone::Success);
     statusBar->setClockVisible(true);
-
-    // 状态栏置于底部
-    // 先占位，稍后在设置中央内容后再添加
 
     // 创建中央控件：左侧目录导航 + 隐藏标签栏的页面栈。
     // 保留 TabWidget 作为稳定的页面容器，现有 setCurrentIndex/currentIndex 自检仍可用。
@@ -335,45 +325,39 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     sidebar->setObjectName("DemoSidebar");
     sidebar->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
     auto* sidebarLayout = new QVBoxLayout(sidebar);
-    UiLayout::bindMargins(sidebarLayout, 6);
-    UiLayout::bindSpacing(sidebarLayout, 6);
-    auto* sidebarTitle = new Label("组件目录", sidebar);
-    UiScaleManager::instance()->bind(sidebarTitle, [sidebarTitle] {
-        sidebarTitle->setContentsMargins(UiMetrics::margins(sidebarTitle, {6,2,6,2}));
-    });
-    sidebarLayout->addWidget(sidebarTitle);
-    auto* sections=options.dashboard?new DashboardNavigation(sidebar):nullptr;
-    NavigationList* navigation=sections?sections:new NavigationList(sidebar);
+    UiLayout::bindMargins(sidebarLayout,0,0,0,16);
+    auto* navigation=new DashboardNavigation(sidebar);
     navigation->setObjectName("DemoSidebarNavigation");
-    navigation->setFrameShape(QFrame::NoFrame);
-    navigation->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    if(sections) {
-        UiLayout::bindMargins(sidebarLayout,0,0,0,16);
-        sections->setSidebarWidth(193);
-    } else UiLayout::bindFixedWidth(navigation,152);
-    navigation->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
-    if(sections) {
-        sidebarTitle->hide();
-        sections->addEntry("首页",DemoPage::Dashboard,icon("home"));
-        sections->addSection("数据管理",icon("database"));
-        sections->addEntry("数据记录",DemoPage::Common,icon("records"));
-        sections->addSection("整编数据",icon("account"));
-        sections->addEntry("领域分析",DemoPage::Domain,icon("bearing"));
-        sections->addSection("权限管理",icon("account"));
-        sections->addEntry("用户管理",DemoPage::Users,icon("file"));
-        sections->addSection("状态监控",icon("display"));
-        sections->addEntry("存储状态",DemoPage::Storage,icon("server"));
-        sections->addEntry("采集模式",DemoPage::Monitoring,icon("monitor"));
-        sections->addSection("组件目录",icon("audit"));
-        sections->addEntry("基础控件",DemoPage::Basic,icon("layout"));
-        sections->addEntry("对话框",DemoPage::Dialogs,icon("open"));
-        sections->selectEntry(mainTabWidget->currentIndex());
+    navigation->setSidebarWidth(193);
+    if(options.dashboard) {
+        navigation->addEntry("首页",DemoPage::Dashboard,icon("home"));
+        navigation->addSection("数据管理",icon("database"));
+        navigation->addEntry("数据记录",DemoPage::Common,icon("records"));
+        navigation->addSection("整编数据",icon("account"));
+        navigation->addEntry("领域分析",DemoPage::Domain,icon("bearing"));
+        navigation->addSection("权限管理",icon("account"));
+        navigation->addEntry("用户管理",DemoPage::Users,icon("file"));
+        navigation->addSection("状态监控",icon("display"));
+        navigation->addEntry("存储状态",DemoPage::Storage,icon("server"));
+        navigation->addEntry("采集模式",DemoPage::Monitoring,icon("monitor"));
+        navigation->addSection("组件目录",icon("audit"));
+        navigation->addEntry("基础控件",DemoPage::Basic,icon("layout"));
+        navigation->addEntry("对话框",DemoPage::Dialogs,icon("open"));
     } else {
-        UiScaleManager::instance()->bind(navigation,[navigation]{ navigation->doItemsLayout(); });
-        for(int i=0;i<mainTabWidget->count();++i)
-            navigation->addButton(mainTabWidget->tabText(i),i);
-        navigation->setCurrentButton(mainTabWidget->currentIndex());
+        auto addPage=[&](DemoPage::Index id,const QString& glyph) {
+            navigation->addEntry(mainTabWidget->tabText(id),id,icon(glyph));
+        };
+        addPage(DemoPage::Dashboard,"home");
+        addPage(DemoPage::Basic,"layout");
+        addPage(DemoPage::Dialogs,"open");
+        addPage(DemoPage::Common,"records");
+        addPage(DemoPage::Monitoring,"monitor");
+        addPage(DemoPage::Domain,"bearing");
+        navigation->addSection("管理示例",icon("database"));
+        addPage(DemoPage::Storage,"server");
+        addPage(DemoPage::Users,"account");
     }
+    navigation->selectEntry(mainTabWidget->currentIndex());
     sidebarLayout->addWidget(navigation, 1);
     contentRow->addWidget(sidebar);
     contentRow->addWidget(mainTabWidget, 1);
@@ -399,14 +383,6 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
         auto* composite = qobject_cast<CompositePage*>(mainTabWidget->currentWidget());
         return composite ? composite->currentIndex() : -1;
     };
-    auto updateStatus = [statusBar, dashboardStatus, mainTabWidget, currentSubIndex] {
-        if(dashboardStatus) return;
-        QString text = mainTabWidget->tabText(mainTabWidget->currentIndex());
-        if (auto* composite = qobject_cast<CompositePage*>(mainTabWidget->currentWidget()))
-            text += " / " + composite->tabWidget()->tabText(composite->currentIndex());
-        statusBar->showMessage("工作区 · " + text);
-    };
-
     // 导航状态只表达当前页面与二级页签，不保留无实际作用的“列表/图标视图”开关。
     auto syncCommands = [actionGroup, currentSubIndex](int index) {
         const int sub = currentSubIndex();
@@ -422,21 +398,18 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
         syncCommands(mainTabWidget->currentIndex()); // clicking the current page must not uncheck it
     });
     QObject::connect(navigation, &NavigationList::buttonActivated, mainTabWidget,
-                     [selectPage,sections](int id, const QString&, int) {
-        selectPage(id,sections && id==DemoPage::Common?DemoPage::AdvancedTableSub:0);
+                     [selectPage,dashboardMode=options.dashboard](int id, const QString&, int) {
+        selectPage(id,dashboardMode && id==DemoPage::Common?DemoPage::AdvancedTableSub:0);
     });
     QObject::connect(mainTabWidget, &QTabWidget::currentChanged, mainTabWidget,
-                     [navigation, sections, syncCommands, updateStatus, mainTabWidget](int index) {
-        if(sections) sections->selectEntry(index);
-        else navigation->setCurrentButton(index);
+                     [navigation, syncCommands](int index) {
+        navigation->selectEntry(index);
         syncCommands(index);
-        updateStatus();
     });
     for (auto* composite : {basic, common, monitoring, domain}) {
         QObject::connect(composite, &CompositePage::currentPageChanged, mainTabWidget,
-                         [syncCommands, updateStatus, mainTabWidget](int) {
+                         [syncCommands, mainTabWidget](int) {
             syncCommands(mainTabWidget->currentIndex());
-            updateStatus();
         });
     }
     QObject::connect(dashboard, &DashboardPage::pageRequested, mainTabWidget,
@@ -527,13 +500,8 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     // 标题栏只发送搜索/操作信号，业务行为由应用实现。
     auto* titleBar=window->titleBar();
     titleBar->setTitle(options.dashboard?"数据管理软件":"水声数据管理中心");
-    // 布局和颜色分别配置；--theme sg-blue --centered-title 可查看设计稿风格。
-    // WithTitle 让图标与标题作为一个整体排列，左右按钮不会改变它的居中基准。
-    if(options.dashboard) DashboardTitleBar::applyTo(*titleBar);
-    else {
-        titleBar->setIconPlacement(CustomTitleBar::IconPlacement::WithTitle);
-        titleBar->setTitleAlignment(options.centeredTitle?CustomTitleBar::TitleAlignment::Center:CustomTitleBar::TitleAlignment::Left);
-    }
+    DashboardTitleBar::applyTo(*titleBar);
+    titleBar->setIcon(icon("orbit"));
     titleBar->setSearchVisible(true); titleBar->setSettingsVisible(true); titleBar->setUserVisible(true);
     titleBar->setSearchPlaceholderText("搜索录音 · Ctrl+K");
     // 标题栏只负责入口；消息模型可同时绑定多个窗口/面板，未读数保持同步。
@@ -563,14 +531,14 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     auto* alignment=titleSettings->addMenu("标题位置"); auto* alignmentGroup=new QActionGroup(titleBar);
     auto* left=alignment->addAction("左侧"); auto* center=alignment->addAction("居中");
     for(auto* action:{left,center}) { action->setCheckable(true); alignmentGroup->addAction(action); }
-    ((options.centeredTitle||options.dashboard)?center:left)->setChecked(true);
+    center->setChecked(true);
     QObject::connect(left,&QAction::triggered,titleBar,[titleBar] { titleBar->setTitleAlignment(CustomTitleBar::TitleAlignment::Left); });
     QObject::connect(center,&QAction::triggered,titleBar,[titleBar] { titleBar->setTitleAlignment(CustomTitleBar::TitleAlignment::Center); });
     auto* followIcon=titleSettings->addAction("图标随标题对齐"); followIcon->setCheckable(true); followIcon->setChecked(true);
     QObject::connect(followIcon,&QAction::toggled,titleBar,[titleBar](bool enabled) {
         titleBar->setIconPlacement(enabled?CustomTitleBar::IconPlacement::WithTitle:CustomTitleBar::IconPlacement::Leading);
     });
-    auto* technical=titleSettings->addAction("科技风标题装饰"); technical->setCheckable(true); technical->setChecked(options.dashboard);
+    auto* technical=titleSettings->addAction("科技风标题装饰"); technical->setCheckable(true); technical->setChecked(true);
     QObject::connect(technical,&QAction::toggled,titleBar,[titleBar](bool enabled) {
         titleBar->setDecoration(enabled?CustomTitleBar::Decoration::Technical:CustomTitleBar::Decoration::Plain);
     });
@@ -613,11 +581,13 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     if(options.mode==DemoMode::Catalog) {
         mainTabWidget->setCurrentIndex(DemoPage::Basic);
         window->setTitle("BaseWidgets 组件目录"); titleBar->setTitle("BaseWidgets 组件目录");
-        menuBar->hide(); toolBar->hide(); statusBar->hide();
+        menuBar->hide(); toolBar->hide();
         openAction->setEnabled(false); exportAction->setEnabled(false);
         titleBar->setSettingsVisible(false); titleBar->setUserVisible(false);
         titleBar->setNotificationsVisible(false); analysisAction->setVisible(false); taskAction->setVisible(false);
         titleBar->setSearchPlaceholderText("搜索组件 · Ctrl+K");
+        sidebarToggle->setIcon(QIcon());
+        sidebarToggle->setText("组件目录");
         titleBar->addTitleAction(sidebarToggle,CustomTitleBar::ActionPosition::Left);
         titleBar->addTitleAction(zoomMenu->menuAction());
         titleBar->addTitleAction(themeAction);
@@ -626,7 +596,6 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
         installCatalogSearch(*window);
     }
     if(options.dashboard) {
-        titleBar->setIcon(icon("orbit"));
         menuBar->hide();
         toolBar->hide();
         searchToggle->setChecked(false);

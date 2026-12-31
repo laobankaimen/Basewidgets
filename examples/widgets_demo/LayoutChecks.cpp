@@ -9,7 +9,8 @@
 #include <basewidgets/Gauges/AcquisitionStatusPanel.h>
 #include <basewidgets/Gauges/SignalQualityMeter.h>
 #include <basewidgets/Views/AdvancedTable.h>
-#include <basewidgets/Views/NavigationList.h>
+#include <basewidgets/Views/DashboardNavigation.h>
+#include <basewidgets/Inputs/DashboardNavButton.h>
 #include <basewidgets/Views/TableView.h>
 #include <QAbstractButton>
 #include <QApplication>
@@ -36,7 +37,7 @@ private:
     qreal recommended=1.;
     QScopedPointer<DemoMainWindow> window;
     TabWidget* tabs=nullptr;
-    NavigationList* nav=nullptr;
+    DashboardNavigation* nav=nullptr;
 
     void click(QWidget* widget,QPoint position)
     {
@@ -136,10 +137,10 @@ private slots:
         QCOMPARE(window->size(),available);
         QCOMPARE(window->devicePixelRatioF(),dpr);
         tabs=window->findChild<TabWidget*>("WorkspaceTabs");
-        nav=window->findChild<NavigationList*>("DemoSidebarNavigation");
+        nav=window->findChild<DashboardNavigation*>("DemoSidebarNavigation");
         QVERIFY(tabs && nav && nav->isVisible());
         QCOMPARE(tabs->count(),int(DemoPage::Count));
-        QCOMPARE(nav->count(),tabs->count());
+        QCOMPARE(nav->count(),tabs->count()+1);
     }
     void sidebarPreference()
     {
@@ -149,7 +150,16 @@ private slots:
         const auto narrow = UiMetrics::size(window.data(), 840, 760);
         window->resize(wide);
         QTRY_VERIFY(nav->isVisible());
-        QCOMPARE(nav->width(), UiMetrics::dp(nav, 152));
+        auto* handle=nav->findChild<DashboardSidebarHandle*>();
+        QVERIFY(handle && handle->isVisible());
+        const int page=tabs->currentIndex();
+        click(handle,handle->rect().center());
+        QTRY_VERIFY(nav->isCollapsed());
+        QCOMPARE(nav->width(),UiMetrics::dp(nav,24));
+        click(handle,handle->rect().center());
+        QTRY_VERIFY(!nav->isCollapsed());
+        QCOMPARE(nav->width(),UiMetrics::dp(nav,193));
+        QCOMPARE(nav->getCurrentButton(),page);
         window->resize(narrow);
         QTRY_VERIFY(!nav->isVisible());
         window->resize(wide);
@@ -169,10 +179,14 @@ private slots:
     {
         const bool stressZoom=nativeSize==QSize(3840,2160) && window->devicePixelRatioF()==2.;
         if (stressZoom) zoomAndVisitTable();
+        auto clickRow=[this](int row) {
+            nav->scrollToItem(nav->item(row));
+            click(nav->viewport(),nav->visualItemRect(nav->item(row)).center());
+        };
         int visited=0;
         for (int i=0;i<tabs->count();++i) {
-            nav->scrollToItem(nav->item(i));
-            click(nav->viewport(),nav->visualItemRect(nav->item(i)).center());
+            if(i==DemoPage::Storage) clickRow(i); // 展开管理示例
+            clickRow(i>=DemoPage::Storage?i+1:i);
             QCOMPARE(tabs->currentIndex(),i);
             QCOMPARE(nav->getCurrentButton(),i);
             auto* composite=qobject_cast<CompositePage*>(tabs->currentWidget());

@@ -100,7 +100,7 @@ bar->setDecoration(basewidgets::CustomTitleBar::Decoration::Technical);
 bar->setDecoration(basewidgets::CustomTitleBar::Decoration::Plain);
 ```
 
-开启 `setProminentTitle(true)` 后，宽屏主窗口采用切角左侧文字入口、方形窗口按钮和两行用户信息。通过 `setIcon()` 提供居中标识，`setUserInfo()` 提供姓名与头像。使用 `Decoration::Technical` 可启用对称线条与渐变底边。窄窗口保留原有折叠逻辑。
+开启 `setProminentTitle(true)` 后，宽屏主窗口采用切角左侧文字入口、方形窗口按钮和两行用户信息。通过 `setIcon()` 提供居中标识，`setUserInfo()` 提供姓名与头像。使用 `Decoration::Technical` 可启用对称线条与渐变底边。窄于 900 个设计单位时，居中的大标题与随行图标会在两侧操作之间尽量靠近窗口中心。对称空间不足时，先利用另一侧空位，再省略文字。
 
 装饰由 QPainter 绘制标题下沿折线和短线，不改变内容布局或拖动命中。默认 `Plain`；仅 MainWindow profile 绘制，子屏和弹窗保持简洁。宽度小于 700 逻辑像素时自动简化为强调线。`sg-blue` 的水平渐变由 `titleBarBackgroundColor` / `titleBarGradientEndColor` 配置，折线颜色来自 `titleBarAccentColor`；其他主题缺项时使用原有纯色背景及主题强调色。
 
@@ -119,7 +119,9 @@ auto* start = new QAction(QObject::tr("算法启动"), heading);
 heading->addTitleAction(start, basewidgets::CustomTitleBar::ActionPosition::Left);
 ```
 
-`--dashboard` 默认选择 sg-blue 并打开数据管理首页，启动工作区时指定 `--theme sg-blue` 也使用该布局。运行中切换配色保留布局。首页启用分组导航、图标/标题整体居中和科技装饰。右侧设置菜单也可随时开关“科技风标题装饰”。
+`widgets_demo` 在 `DemoWindow.cpp` 中为主窗口调用 `DashboardTitleBar::applyTo`，将 `DashboardNavigation` 放在页面栈左侧，通过 `setStatusBar` 安装 `DashboardStatusBar`。工作区和组件目录共用该布局。工作区的设置菜单可切换标题位置和科技装饰。
+
+`--dashboard` 默认选择 sg-blue 并打开数据管理首页，启动工作区时指定 `--theme sg-blue` 也使用该业务分组。运行中切换配色保留布局。
 
 ### 搜索、用户与设置
 

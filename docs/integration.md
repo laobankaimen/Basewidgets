@@ -227,7 +227,7 @@ cmake --build build-tests --parallel 4
 ./build/bin/widgets_demo --catalog --smoke-test
 ```
 
-目录模式按 Ctrl+K 搜索类名、中文名或别名，例如 LoginDialog、登录、多选、表格。Enter 提交，多个结果用上下键和 Enter 选择，Esc 取消。定位只切换页面和滚动，不自动点击或提交。无匹配和空查询保持页面及数据。分页被模式隐藏时定位到模式选择器。工作区继续按录音名称筛选，station_1 对应 200 条合成记录中的 50 条。
+目录模式按 Ctrl+K 搜索类名、中文名或别名，例如 LoginDialog、登录、多选、表格。Enter 提交，多个结果用上下键和 Enter 选择，Esc 取消。搜索 `DashboardTitleBar`、`DashboardNavigation`、`DashboardStatusBar` 等窗口控件会短暂标出其实际位置，保留当前页面。定位导航条目时自动展开侧栏。普通页面组件通过切换页面和滚动定位，不自动点击或提交。无匹配和空查询保持页面及数据。分页被模式隐藏时定位到模式选择器。工作区继续按录音名称筛选，station_1 对应 200 条合成记录中的 50 条。
 
 高级表格的“更多”菜单提供取消固定、清空固定、清空勾选与说明。选中高亮和跨页勾选独立，CSV 仍默认导出筛选结果。窄屏保留全部操作，不压缩字体或行高。
 
@@ -246,6 +246,8 @@ cmake --build build-tests --parallel 4
 | 仪表与监控 | `pages/GaugesPage.cpp`、`pages/DataManagementPage.cpp` | [数值、航向、姿态与阈值](data.md#通用仪表)；[容量、速率、任务和核验质量](data.md#数据管理与采集监控) |
 | 图表与领域 | `pages/AcousticPage.cpp`、`pages/DirectionAnalysisPage.cpp` | [水声分析](charts.md#波形与频谱)；[测向/解调](charts.md#测向与解调) |
 
+普通工作区和组件目录中，展开左侧“管理示例”可进入存储状态、用户管理。数据管理首页的分组见[数据管理示例](data.md#数据管理首页与面板)。
+
 `DemoWindow.cpp` 负责左侧目录、主题、全局命令和主/子屏接线，`DemoPageIds.h` 统一顶层页面与二级页签编号，`CompositePage` 组合现有页面。示例数据不代表设备测量；自动模拟默认关闭，页面隐藏时暂停计时器。水声数据为未校准归一化 ADC 信号，不把 dBFS/Hz 当作声压级。
 
 ### 启动方式
@@ -256,7 +258,7 @@ cmake --build build-tests --parallel 4
 ./build/bin/widgets_demo --styles-dir /path/to/styles --theme ocean
 ```
 
-`--dashboard` 打开总览页，`--centered-title` 使用居中品牌标题。`--styles-dir` 支持外部 styles 目录或 RCC，`--theme` 为不含扩展名的 XML 文件名；省略时使用内嵌默认主题。
+`--dashboard` 打开总览页，主窗口默认居中显示标题，保留 `--centered-title` 以兼容原有命令。`--styles-dir` 支持外部 styles 目录或 RCC，`--theme` 为不含扩展名的 XML 文件名；省略时使用内嵌默认主题。
 
 ### 全局交互
 
@@ -265,7 +267,7 @@ cmake --build build-tests --parallel 4
 - 搜索 Enter 后切换到高级表格并筛选录音，任务中心打开监控页。设置可切换标题对齐、图标/搜索显隐和左侧动作。
 - 标题铃铛与常用组件页共享未读模型；帮助菜单打开 AboutDialog。登录弹框示例支持本地验证码，用 admin/123456 模拟成功，不访问网络或真实认证服务。
 - “修改密码”只演示信号与弹框内提示。验证码错误时清空该输入并换图，验证码正确但账号或密码错误时聚焦密码框并保留验证码。
-- 状态栏显示“演示·未连接设备”、版本和本机时间；本机时钟不表示数据更新时间。
+- 状态栏显示版本号、模拟内存用量（50%）、程序运行状态和本机时间。打开文件、搜索和导出的临时提示结束后会恢复用量显示。
 - 图表支持右键、Shift 框选、双击/Home 复位；表格勾选跨页保留，固定记录遵守筛选。业务处理由调用方接线。
 
 ### 多屏演示

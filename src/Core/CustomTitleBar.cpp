@@ -569,7 +569,10 @@ void CustomTitleBar::layoutChildren()
         focusSearch(); transferSelection(m_searchEdit,m_popupSearchEdit);
     }
     right=qMax(left,right-dp(8));
-    if(centered) {
+    // Compact dashboard captions have no center ornament to align with. Use spare
+    // space on the less crowded side before eliding the title.
+    const bool flexibleCenter=centered && withTitle && extended && m_prominent && !technical;
+    if(centered && !flexibleCenter) {
         const int symmetric=qMax(left,width()-right);
         if(width()-2*symmetric>=dp(72)) { left=symmetric; right=width()-symmetric; }
         // Extremely narrow: use the remaining safe area, with elision if needed.
@@ -583,7 +586,8 @@ void CustomTitleBar::layoutChildren()
         const int iconWidth=showIcon?(hasText?iconSize+dp(8):iconSize):0;
         const int textWidth=hasText?qMin(qMax(0,available-iconWidth),m_titleLabel->fontMetrics().horizontalAdvance(title())+2):0;
         const int groupWidth=qMin(available,iconWidth+textWidth);
-        const int x=centered?left+(available-groupWidth)/2:left;
+        const int x=flexibleCenter?qBound(left,(width()-groupWidth)/2,right-groupWidth)
+                                 :centered?left+(available-groupWidth)/2:left;
         const int lift=technical?dp(4):0;
         m_iconLabel->setGeometry(x,(h-iconSize)/2-lift,iconSize,iconSize);
         m_titleLabel->setGeometry(x+qMin(iconWidth,groupWidth),0,textWidth,h-2*lift);
