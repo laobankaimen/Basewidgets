@@ -106,6 +106,19 @@ bar->setDecoration(basewidgets::CustomTitleBar::Decoration::Plain);
 
 `sg-blue` 使用可选颜色项 `dashboardGlow`、`dashboardNotification`、`dashboardNav`、`dashboardSelected`、`dashboardStatus` 和 `dashboardRunning` 控制标题光效、消息角标、导航背景和状态栏。详细分页使用 `dashboardPage` 和 `dashboardCurrentPage`。未提供这些颜色的主题沿用基础控件配色。
 
+独立标题栏可用 `Core/DashboardTitleBar.h`。它继承 `CustomTitleBar` 的窗口绑定、用户信息、通知和命令接口。已有标题栏的窗口直接调用 `basewidgets::DashboardTitleBar::applyTo(*window->titleBar())`，设置居中、图标随标题、科技装饰和大标题，保留现有命令、标题和图标。独立创建时将控件加入窗口顶部布局，窗口和命令由调用方管理。
+
+```cpp
+#include <basewidgets/Core/DashboardTitleBar.h>
+#include <QAction>
+
+auto* heading = new basewidgets::DashboardTitleBar(parent);
+heading->attachToWindow(parent->window());
+heading->setTitle(QObject::tr("数据管理软件"));
+auto* start = new QAction(QObject::tr("算法启动"), heading);
+heading->addTitleAction(start, basewidgets::CustomTitleBar::ActionPosition::Left);
+```
+
 `--dashboard` 默认选择 sg-blue 并打开数据管理首页，启动工作区时指定 `--theme sg-blue` 也使用该布局。运行中切换配色保留布局。首页启用分组导航、图标/标题整体居中和科技装饰。右侧设置菜单也可随时开关“科技风标题装饰”。
 
 ### 搜索、用户与设置

@@ -18,6 +18,8 @@ set(UI_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/ThemeTokens.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/StyledWidget.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/FramelessDialog.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Core/DashboardTitleBar.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/Inputs/DashboardNavButton.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/CustomTitleBar.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/ScreenWindow.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/Core/MultiScreenWorkspace.cpp

@@ -131,6 +131,7 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent*) override;
 #endif
 private:
+    void paintDashboardBackground(QPainter& painter);
     void initUI();
     void layoutChildren();
     void syncIdentity();

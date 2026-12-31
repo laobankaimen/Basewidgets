@@ -1,3 +1,4 @@
+#include <basewidgets/Containers/DashboardUsage.h>
 #include "../Core/DashboardColors_p.h"
 #include <basewidgets/Containers/DashboardStatusBar.h>
 #include <basewidgets/Core/ThemeTokens.h>
@@ -12,22 +13,9 @@ namespace basewidgets {
 DashboardStatusBar::DashboardStatusBar(QWidget* parent) : StatusBar(parent)
 {
     m_leadingVersion=true;
-    m_clockFormat=QStringLiteral("       ◷  yyyy-MM-dd   HH:mm:ss");
+    m_clockFormat=QStringLiteral("yyyy-MM-dd   HH:mm:ss");
     setSizeGripEnabled(false);
-    m_metric=new QWidget(this);
-    auto* layout=new QHBoxLayout(m_metric);
-    layout->setContentsMargins(0,0,0,0);
-    UiLayout::bindSpacing(layout,7);
-    m_label=new QLabel;
-    m_label->setTextFormat(Qt::PlainText);
-    m_bar=new ProgressBar;
-    UiLayout::bindFixedSize(m_bar,46,6);
-    m_bar->setTextVisible(false);
-    m_value=new QLabel;
-    layout->addWidget(m_label);
-    layout->addWidget(m_bar);
-    layout->addWidget(m_value);
-    m_metric->setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Preferred);
+    m_metric=new DashboardUsage(this);
     addWidget(m_metric);
     m_metric->hide();
     UiScaleManager::instance()->bind(this,[this] {
@@ -39,6 +27,25 @@ DashboardStatusBar::DashboardStatusBar(QWidget* parent) : StatusBar(parent)
         setFont(f);
         setFixedHeight(qMax(UiMetrics::dp(this,28),fontMetrics().height()+8));
     });
+    ThemeTokens::instance()->bind(this,[this]{update();});
+}
+
+DashboardUsage::DashboardUsage(QWidget* parent) : QWidget(parent)
+{
+    auto* layout=new QHBoxLayout(this);
+    layout->setContentsMargins(0,0,0,0);
+    UiLayout::bindSpacing(layout,7);
+    m_label=new QLabel;
+    m_label->setTextFormat(Qt::PlainText);
+    m_bar=new ProgressBar;
+    UiLayout::bindFixedSize(m_bar,46,6);
+    m_bar->setTextVisible(false);
+    m_value=new QLabel;
+    layout->addWidget(m_label);
+    layout->addWidget(m_bar);
+    layout->addWidget(m_value);
+    setSizePolicy(QSizePolicy::Fixed,QSizePolicy::Preferred);
+    setUsage({},0);
     ThemeTokens::instance()->bind(this,[this] {
         auto pal=m_bar->palette();
         pal.setColor(QPalette::Highlight,ThemeTokens::instance()->seriesColor(0));
@@ -50,13 +57,18 @@ DashboardStatusBar::DashboardStatusBar(QWidget* parent) : StatusBar(parent)
 
 void DashboardStatusBar::setUtilization(const QString& label,int percent)
 {
-    if(percent>100) return;
-    m_metric->setVisible(percent>=0);
-    if(percent<0) return;
+    if(percent<0) m_metric->hide();
+    else if(m_metric->setUsage(label,percent)) m_metric->show();
+}
+
+bool DashboardUsage::setUsage(const QString& label,int percent)
+{
+    if(percent<0 || percent>100) return false;
     m_label->setText(label);
     m_bar->setAccessibleName(label);
     m_bar->setValue(percent);
     m_value->setText(QString::number(percent)+"%");
+    return true;
 }
 
 void DashboardStatusBar::paintEvent(QPaintEvent* event)

@@ -1,4 +1,8 @@
+#include <basewidgets/Inputs/DashboardActionButton.h>
 #include <basewidgets/Containers/FilterBar.h>
+#include <basewidgets/Inputs/DashboardNavButton.h>
+#include <basewidgets/Core/DashboardTitleBar.h>
+#include <basewidgets/Containers/DashboardUsage.h>
 #include <basewidgets/Containers/DashboardStatusBar.h>
 #include <basewidgets/Containers/DashboardPanel.h>
 #include <QLineEdit>
@@ -58,6 +62,14 @@ int main(int argc, char* argv[])
         filters->actions()->addWidget(new basewidgets::PushButton("Apply"));
         panel.contentLayout()->addWidget(filters);
         panel.headerActions()->addWidget(new basewidgets::Label("Demo"));
+        basewidgets::DashboardTitleBar heading;
+        basewidgets::DashboardActionButton start;
+        start.setText("Start");
+        basewidgets::DashboardNavButton entry;
+        entry.setKind(basewidgets::DashboardNavButton::Kind::Group);
+        basewidgets::DashboardSidebarHandle handle;
+        basewidgets::DashboardUsage usage;
+        usage.setUsage("CPU",30);
         basewidgets::DashboardStatusBar dashboardStatus;
         dashboardStatus.setUtilization("Memory",50);
         basewidgets::DashboardNavigation nav;

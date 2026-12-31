@@ -24,7 +24,7 @@
 #include <basewidgets/Core/WindowPlacement.h>
 #include <basewidgets/Core/ScreenWindow.h>
 #include <basewidgets/Core/MultiScreenWorkspace.h>
-#include <basewidgets/Core/CustomTitleBar.h>
+#include <basewidgets/Core/DashboardTitleBar.h>
 #include <basewidgets/Views/AdvancedTable.h>
 #include <basewidgets/Views/Pagination.h>
 #include <basewidgets/Inputs/FormField.h>
@@ -267,7 +267,7 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     auto* dashboardStatus=options.dashboard?new DashboardStatusBar(window):nullptr;
     StatusBar* statusBar=dashboardStatus?dashboardStatus:new StatusBar(window);
     if(dashboardStatus) {
-        dashboardStatus->setVersionText("版本号：V"+QCoreApplication::applicationVersion()+"    │   ");
+        dashboardStatus->setVersionText("版本号：V"+QCoreApplication::applicationVersion());
         dashboardStatus->setUtilization("内存",50);
         dashboardStatus->setToolTip("演示快照，内存为模拟值");
         dashboardStatus->addIndicator("运行中",FeedbackTone::Success);
@@ -529,10 +529,11 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     titleBar->setTitle(options.dashboard?"数据管理软件":"水声数据管理中心");
     // 布局和颜色分别配置；--theme sg-blue --centered-title 可查看设计稿风格。
     // WithTitle 让图标与标题作为一个整体排列，左右按钮不会改变它的居中基准。
-    titleBar->setIconPlacement(CustomTitleBar::IconPlacement::WithTitle);
-    titleBar->setTitleAlignment((options.centeredTitle||options.dashboard)
-        ?CustomTitleBar::TitleAlignment::Center:CustomTitleBar::TitleAlignment::Left);
-    if(options.dashboard)titleBar->setDecoration(CustomTitleBar::Decoration::Technical);
+    if(options.dashboard) DashboardTitleBar::applyTo(*titleBar);
+    else {
+        titleBar->setIconPlacement(CustomTitleBar::IconPlacement::WithTitle);
+        titleBar->setTitleAlignment(options.centeredTitle?CustomTitleBar::TitleAlignment::Center:CustomTitleBar::TitleAlignment::Left);
+    }
     titleBar->setSearchVisible(true); titleBar->setSettingsVisible(true); titleBar->setUserVisible(true);
     titleBar->setSearchPlaceholderText("搜索录音 · Ctrl+K");
     // 标题栏只负责入口；消息模型可同时绑定多个窗口/面板，未读数保持同步。
@@ -625,7 +626,6 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
         installCatalogSearch(*window);
     }
     if(options.dashboard) {
-        titleBar->setProminentTitle(true);
         titleBar->setIcon(icon("orbit"));
         menuBar->hide();
         toolBar->hide();

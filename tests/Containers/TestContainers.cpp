@@ -1,3 +1,6 @@
+#include <basewidgets/Inputs/DashboardNavButton.h>
+#include <basewidgets/Core/DashboardTitleBar.h>
+#include <basewidgets/Containers/DashboardUsage.h>
 #include <basewidgets/Containers/ValidationSummary.h>
 #include <basewidgets/Containers/Frame.h>
 #include <basewidgets/Containers/DashboardStatusBar.h>
@@ -13,6 +16,36 @@ class ContainersTests : public QObject {
     Q_OBJECT
     QTemporaryDir output;
 private slots:
+    void standaloneDashboardControls()
+    {
+        DashboardTitleBar bar;
+        QVERIFY(bar.prominentTitle());
+        QCOMPARE(bar.titleAlignment(),CustomTitleBar::TitleAlignment::Center);
+        QCOMPARE(bar.decoration(),CustomTitleBar::Decoration::Technical);
+        bar.setTitle("Test");
+        DashboardTitleBar::applyTo(bar);
+        QCOMPARE(bar.title(),QString("Test"));
+        DashboardNavButton button;
+        button.click();
+        QVERIFY(button.isChecked());
+        button.setKind(DashboardNavButton::Kind::Group);
+        QSignalSpy expanded(&button,&DashboardNavButton::expandedChanged);
+        button.click();
+        QVERIFY(button.isExpanded());
+        QVERIFY(button.isChecked());
+        button.setExpanded(true);
+        QCOMPARE(expanded.count(),1);
+        QTest::keyClick(&button,Qt::Key_Space);
+        QVERIFY(!button.isExpanded());
+        DashboardSidebarHandle handle;
+        handle.click();
+        QVERIFY(handle.isChecked());
+        DashboardUsage usage;
+        QVERIFY(usage.setUsage("CPU",30));
+        QVERIFY(!usage.setUsage("CPU",101));
+        QCOMPARE(usage.findChild<QProgressBar*>()->value(),30);
+    }
+
     void dashboardLayoutAndStatus()
     {
         QWidget host;

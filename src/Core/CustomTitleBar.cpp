@@ -1,3 +1,4 @@
+#include <basewidgets/Inputs/DashboardActionButton.h>
 #include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Core/PopupPlacement.h>
 #include <basewidgets/Core/UiLayout.h>
@@ -37,6 +38,59 @@
 #include <cmath>
 namespace basewidgets {
 namespace {
+void drawDashboardAction(QPainter& p,const QToolButton* button)
+{
+    auto* t=ThemeTokens::instance();
+    const auto dp=[button](int n){return UiMetrics::dp(button,n);};
+    const bool hot=button->underMouse() || button->hasFocus() || button->isChecked();
+    const int w=button->width(),h=button->height(),cut=qMin(w/3,h/2);
+    QLinearGradient fill(0,0,0,h);
+    fill.setColorAt(0,button->isDown()?t->bgPressed():t->bgHover());
+    fill.setColorAt(1,hot?t->bgPressed():t->primaryButton());
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setBrush(fill);
+    p.setPen(t->primary());
+    p.drawPolygon(QPolygon()<<QPoint(1,1)<<QPoint(w-cut,1)<<QPoint(w-1,cut)
+        <<QPoint(w-1,h-1)<<QPoint(1,h-1));
+    p.drawLine(dp(3),dp(3),dp(7),dp(3));
+    p.drawLine(dp(9),dp(3),dp(11),dp(3));
+    p.drawLine(dp(13),dp(3),w-cut,dp(3));
+    auto label=button->font();
+    label.setPixelSize(UiMetrics::sp(button,14));
+    label.setWeight(QFont::Medium);
+    p.setFont(label);
+    p.setPen(t->textPrimary());
+    p.drawText(button->rect(),Qt::AlignCenter,p.fontMetrics().elidedText(button->text(),Qt::ElideRight,qMax(0,w-cut)));
+    if(button->hasFocus()) {
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(t->primary(),1,Qt::DashLine));
+        p.drawRect(button->rect().adjusted(3,4,-cut,-4));
+    }
+}
+}
+
+// Keep icon and menu actions compatible with the normal tool button.
+DashboardActionButton::DashboardActionButton(QWidget* parent) : ToolButton(parent)
+{
+    setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    setFocusPolicy(Qt::StrongFocus);
+    ThemeTokens::instance()->bind(this,[this]{update();});
+    UiScaleManager::instance()->bind(this,[this]{updateGeometry();update();});
+}
+QSize DashboardActionButton::sizeHint() const
+{
+    if(!icon().isNull() || menu()) return ToolButton::sizeHint();
+    return UiMetrics::size(this,92,28).expandedTo(QSize(fontMetrics().horizontalAdvance(text())+
+        UiMetrics::dp(this,24),fontMetrics().height()+4));
+}
+void DashboardActionButton::paintEvent(QPaintEvent* event)
+{
+    if(!isEnabled() || !icon().isNull() || menu()) return ToolButton::paintEvent(event);
+    QPainter painter(this);
+    drawDashboardAction(painter,this);
+}
+
+namespace {
 // Compact title actions use their glyph as the menu affordance (gear/avatar/ellipsis).
 // Keep QToolButton's native keyboard/menu behavior; suppress only the redundant arrow
 // for InstantPopup icon-only buttons so it cannot consume the whole icon area.
@@ -58,26 +112,7 @@ protected:
                 painter.drawRect(QRectF(rect()).adjusted(.5,.5,-.5,-.5));
                 option.palette.setColor(QPalette::ButtonText,t->textPrimary());
             } else if(property("cutCorner").toBool()) {
-                const int cut=height()/2;
-                QLinearGradient fill(0,0,0,height());
-                fill.setColorAt(0,isDown()?t->bgPressed():t->bgHover());
-                fill.setColorAt(1,highlight?t->bgPressed():t->primaryButton());
-                painter.setBrush(fill);
-                painter.setPen(t->primary());
-                painter.drawPolygon(QPolygon()<<QPoint(1,1)<<QPoint(width()-cut,1)
-                    <<QPoint(width()-1,cut)<<QPoint(width()-1,height()-1)<<QPoint(1,height()-1));
-                painter.drawLine(4,3,width()-cut,3);
-                painter.setPen(t->textPrimary());
-                auto label=font();
-                label.setPixelSize(UiMetrics::sp(this,14));
-                label.setWeight(QFont::Medium);
-                painter.setFont(label);
-                painter.drawText(rect(),Qt::AlignCenter,painter.fontMetrics().elidedText(text(),Qt::ElideRight,width()-cut));
-                if(hasFocus()) {
-                    painter.setBrush(Qt::NoBrush);
-                    painter.setPen(QPen(t->primary(),1,Qt::DashLine));
-                    painter.drawRect(rect().adjusted(3,4,-cut,-4));
-                }
+                drawDashboardAction(painter,this);
                 return;
             } else if(this==title->userButton() && toolButtonStyle()==Qt::ToolButtonTextBesideIcon) {
                 const int side=height()-6;
@@ -588,73 +623,7 @@ void CustomTitleBar::paintEvent(QPaintEvent*)
     auto* t=ThemeTokens::instance(); QPainter painter(this);
     QLinearGradient gradient(0,0,width(),0); gradient.setColorAt(0,t->titleBarBackground()); gradient.setColorAt(1,t->titleBarGradientEnd());
     if(m_prominent && m_profile==Profile::MainWindow && m_decoration==Decoration::Technical && width()>=UiMetrics::dp(this,900)) {
-        const auto dp=[this](int n){return UiMetrics::dp(this,n);};
-        const int baseline=height()-dp(12);
-        painter.fillRect(rect(),t->bg0());
-        QLinearGradient band(0,0,0,baseline);
-        band.setColorAt(0,t->titleBarBackground());
-        band.setColorAt(dashboardColor("dashboardGlow").isValid()?.46:.65,t->titleBarBackground());
-        band.setColorAt(1,t->titleBarGradientEnd());
-        painter.fillRect(0,0,width(),baseline,band);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.translate(width()/2.,0);
-        const QColor light=dashboardColor("dashboardGlow");
-        for(int side:{-1,1}) {
-            painter.save();
-            painter.scale(side,1);
-            if(light.isValid()) {
-                painter.save();
-                painter.translate(width()*.31,baseline);
-                painter.scale(width()*.22,dp(17));
-                QRadialGradient flare(0,0,1);
-                flare.setColorAt(0,light);
-                flare.setColorAt(.32,QColor(light.red(),light.green(),light.blue(),95));
-                flare.setColorAt(1,Qt::transparent);
-                painter.fillRect(QRectF(-1,-1,2,1),flare);
-                painter.restore();
-                painter.setPen(t->border());
-                painter.drawLine(dp(165),baseline-dp(6),width()/2,baseline-dp(6));
-            }
-            QLinearGradient glow(0,baseline,0,height());
-            glow.setColorAt(0,t->titleBarGradientEnd());
-            glow.setColorAt(1,t->border());
-            painter.setBrush(glow);
-            painter.setPen(Qt::NoPen);
-            painter.drawPolygon(QPolygon()<<QPoint(0,baseline-1)<<QPoint(dp(148),baseline-1)
-                <<QPoint(dp(125),height())<<QPoint(0,height()));
-            if(light.isValid()) {
-                QLinearGradient beam(0,baseline-dp(9),0,height());
-                beam.setColorAt(0,t->bg0());
-                beam.setColorAt(.78,t->border());
-                beam.setColorAt(1,t->titleBarAccent());
-                painter.setBrush(beam);
-                painter.drawPolygon(QPolygon()<<QPoint(0,baseline-dp(9))
-                    <<QPoint(dp(110),height())<<QPoint(0,height()));
-                painter.fillRect(0,height()-dp(2),dp(119),dp(2),t->titleBarAccent());
-                painter.fillRect(dp(185),baseline-dp(7),dp(35),dp(2),t->titleBarAccent());
-            }
-            painter.setPen(t->titleBarAccent());
-            painter.drawPolyline(QPolygon()<<QPoint(0,height()-1)<<QPoint(dp(125),height()-1)
-                <<QPoint(dp(147),baseline)<<QPoint(width()/2+1,baseline));
-            painter.drawLine(dp(150),baseline,dp(167),baseline-dp(6));
-            painter.drawLine(dp(167),baseline-dp(6),dp(220),baseline-dp(6));
-            for(int x:{117,157,244,286})
-                painter.fillRect(dp(x),x==117?height()-dp(3):baseline-dp(2),dp(4),dp(4),t->textPrimary());
-            if(width()>=dp(1200) && m_alignment==TitleAlignment::Center && m_titleLabel->width()<dp(216)) {
-                for(int i=0;i<6;++i) {
-                    QColor stripe=t->seriesColor(0);
-                    stripe.setAlpha(225-i*34);
-                    painter.setPen(QPen(stripe,dp(5),Qt::SolidLine,Qt::FlatCap));
-                    painter.drawLine(dp(122+i*11),dp(35),dp(130+i*11),dp(22));
-                }
-                for(int i=0;i<7;++i) {
-                    QColor tick=t->seriesColor(0);
-                    tick.setAlpha(45+30*i);
-                    painter.fillRect(dp(212),dp(15+i*3),dp(6),dp(2),tick);
-                }
-            }
-            painter.restore();
-        }
+        paintDashboardBackground(painter);
         return;
     }
     painter.fillRect(rect(),gradient);

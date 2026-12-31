@@ -142,6 +142,9 @@ NativeStyle 为有边框且未设置文字边距的单行输入框增加水平�
 
 - TableView/ListView/TreeView 保留 Qt model/view 接口；需要表格筛选、分页和勾选时使用 [AdvancedTable](data.md#高级表格)。树形聚合使用 TreeTable。
 - `Containers/FilterBar.h` 将标签、输入框和操作组按可用宽度排成最多四列。用 `addField(title, editor)` 依次加入输入控件，再通过 `actions()->addWidget(button)` 放入查询、重置等按钮。布局接管子控件，返回的布局指针由筛选栏持有。查询条件、日期校验和重置值由调用方决定。
+- `Inputs/DashboardActionButton.h` 中的 `DashboardActionButton` 提供与大标题左侧命令相同的切角按钮。用 `setText` 或 `setDefaultAction` 指定文字和操作，带图标或菜单时使用标准工具按钮布局。
+- `Inputs/DashboardNavButton.h` 中的 `DashboardNavButton` 可单独摆放，和分组侧栏共用绘制逻辑。默认 `Kind::Entry` 为普通选项，`Kind::Child` 为缩进选项，两者点击后切换选中状态，多个互斥项可放入同一个 `QButtonGroup`。使用 `setText`、`setIcon` 和 `setChecked` 设置内容及高亮。分组标题 `Kind::Group` 点击后只改变展开状态，调用方可以独立设置标题高亮。`setExpanded` 仅在值改变时发出 `expandedChanged(bool)`，不自动创建子项。
+- 同一头文件的 `DashboardSidebarHandle` 提供双箭头收放按钮，默认展开，`isChecked()` 为真表示收起。用 `toggled(bool)` 控制外部面板显隐，把手需放在被隐藏的面板之外。
 - `Views/DashboardNavigation.h` 提供分组侧栏。按显示顺序用 `addEntry(title, id, icon)` 添加首页，用 `addSection(title, icon)` 开始一个折叠组，随后添加组内条目。使用唯一非负 ID，组标题也占列表行。单击或 Enter、Space 展开和收起分组，条目通过 `buttonActivated` 报告选择。`selectEntry(id)` 同步高亮及展开状态，不触发业务信号。调用 `setSidebarWidth(193)` 开启侧边收放按钮，宽度按设计像素缩放，低于 48 的输入无效。按钮可用鼠标或空格键操作。`setCollapsed(true)` 仅收起侧栏，不清除当前页和分组状态，`isCollapsed()` 可读回。
 - `Views/TableCellFactory.h` 用于小型分页视图。在设置模型后为每个目标列调用一次 `TableCellFactory::install(view, column, create)`。工厂接收视图的 `QPersistentModelIndex`，返回新控件交由视图管理。该列使用专属委托隐藏原文字和图标。模型重置、排序、行增删和列数据变化在下一轮事件循环重建控件。回调在 GUI 线程执行，保持模型和列结构固定，避免在创建控件时修改模型。操作前用 `AdvancedTable::mapToSource` 逐级映射代理索引，跨页不要缓存行号。示例见 `examples/widgets_demo/pages/ManagementPages.cpp`。
 - NavigationList 的 `buttonActivated(id, title, row)` 在单击或 Enter/Space 激活可用项时发送一次。方向键移动当前项以及 `setCurrentButton` 只定位，程序调整不发送激活信号。业务 ID 与行号分别使用，重复显式 ID/空标题被忽略。
@@ -598,13 +601,15 @@ dialog->show();
 
 #### 状态栏 StatusBar
 
+单独显示用量时可以创建 `Containers/DashboardUsage.h` 中的 `DashboardUsage`，调用 `setUsage("CPU", 35)`。输入超出 0～100 时返回 false 并保留原值。组件不采集数据。
+
 数据管理工作区可使用 `Containers/DashboardStatusBar.h`。版本号和利用率在左侧，状态徽标和本机时钟在右侧。常规提示由 `showMessage` 临时覆盖左侧信息。利用率由调用方提供，取值 0～100，负数隐藏，大于 100 保留上一次显示。示例中的 50% 是模拟数据，“运行中”指示例程序自身。
 
 ```cpp
 #include <basewidgets/Containers/DashboardStatusBar.h>
 
 auto* bar = new basewidgets::DashboardStatusBar(parent);
-bar->setVersionText("v1.2");
+bar->setVersionText(QObject::tr("版本号：V1.2"));
 bar->setUtilization(QObject::tr("内存"), 50);
 bar->addIndicator(QObject::tr("运行中"), basewidgets::FeedbackTone::Success);
 bar->setClockVisible(true);
