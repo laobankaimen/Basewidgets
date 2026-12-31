@@ -22,11 +22,11 @@ PagedTablePage::PagedTablePage(QWidget* parent) : StyledWidget(parent)
     auto* row=new QHBoxLayout;
     auto* mode=new ComboBox(this); mode->setObjectName("DemoTableMode"); mode->addItems({"基础表格","筛选 / 不分页","筛选 / 分页"}); mode->setCurrentIndex(2);
     row->addWidget(new Label("模式",this)); row->addWidget(mode);
-    auto* top=new PushButton("固定选中",this); row->addWidget(top);
+    auto* top=new PushButton("固定高亮行",this); row->addWidget(top);
     auto* checkedCount=new Label("已勾选 0 条",this); row->addWidget(checkedCount); row->addStretch();
     auto* more=new ToolButton(this); more->setText("更多"); more->setAccessibleName("表格更多操作"); more->setPopupMode(QToolButton::InstantPopup);
     auto* menu=new QMenu(more); more->setMenu(menu); row->addWidget(more); outer->addLayout(row);
-    auto* unpin=menu->addAction("取消固定"); auto* clear=menu->addAction("清空固定");
+    auto* unpin=menu->addAction("取消高亮行固定"); auto* clear=menu->addAction("清空固定");
     menu->addSeparator(); auto* clearChecks=menu->addAction("清空勾选");
     auto* help=menu->addAction("显示 / 隐藏说明");
     auto* feedback=new Label(this); feedback->setWordWrap(true); feedback->hide(); outer->addWidget(feedback);

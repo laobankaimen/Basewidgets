@@ -4,6 +4,7 @@
  */
 
 #include <basewidgets/Dialogs/DialogUtils.h>
+#include <QPointer>
 #include <basewidgets/Core/FramelessDialog.h>
 
 #include <QDoubleSpinBox>
@@ -66,10 +67,10 @@ QString DialogUtils::inputText(QWidget* parent, const QString& title, const QStr
 QString DialogUtils::inputText(QWidget* parent, const QString& title, const QString& label, const QString& text, bool* accepted)
 {
     if (accepted) *accepted = false;
-    FramelessDialog dlg(true, parent);
-    dlg.setTitle(title);
+    QPointer<FramelessDialog> dlg=new FramelessDialog(true,parent);
+    dlg->setTitle(title);
 
-    auto* body = createInputBody(&dlg);
+    auto* body = createInputBody(dlg);
     auto* layout = new QVBoxLayout(body);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(8);
@@ -79,15 +80,17 @@ QString DialogUtils::inputText(QWidget* parent, const QString& title, const QStr
     layout->addWidget(wrapInputLabel(lbl, body));
     layout->addWidget(edit);
 
-    dlg.setContentWidget(body);
-    dlg.setCustomDialogBtn(true, true);
-    QObject::connect(&dlg, &FramelessDialog::okButtonClicked, &dlg, &QDialog::accept);
-    QObject::connect(&dlg, &FramelessDialog::cancelButtonClicked, &dlg, &QDialog::reject);
+    dlg->setContentWidget(body);
+    dlg->setCustomDialogBtn(true, true);
+    QObject::connect(dlg, &FramelessDialog::okButtonClicked, dlg, &QDialog::accept);
+    QObject::connect(dlg, &FramelessDialog::cancelButtonClicked, dlg, &QDialog::reject);
     edit->setFocus(Qt::OtherFocusReason);
     edit->selectAll();
-    const bool submitted = dlg.exec() == QDialog::Accepted;
+    const bool submitted = dlg->exec() == QDialog::Accepted && dlg;
     if (accepted) *accepted = submitted;
-    return submitted ? edit->text() : QString();
+    const auto result = submitted ? edit->text() : QString();
+    delete dlg.data();
+    return result;
 }
 
 int DialogUtils::inputInt(QWidget* parent, const QString& title, const QString& label, int value, int min, int max, int step)
@@ -98,10 +101,10 @@ int DialogUtils::inputInt(QWidget* parent, const QString& title, const QString& 
 int DialogUtils::inputInt(QWidget* parent, const QString& title, const QString& label, int value, int min, int max, int step, bool* accepted)
 {
     if (accepted) *accepted = false;
-    FramelessDialog dlg(true, parent);
-    dlg.setTitle(title);
+    QPointer<FramelessDialog> dlg=new FramelessDialog(true,parent);
+    dlg->setTitle(title);
 
-    auto* body = createInputBody(&dlg);
+    auto* body = createInputBody(dlg);
     auto* layout = new QVBoxLayout(body);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(8);
@@ -114,15 +117,17 @@ int DialogUtils::inputInt(QWidget* parent, const QString& title, const QString& 
     layout->addWidget(wrapInputLabel(lbl, body));
     layout->addWidget(spin);
 
-    dlg.setContentWidget(body);
-    dlg.setCustomDialogBtn(true, true);
-    QObject::connect(&dlg, &FramelessDialog::okButtonClicked, &dlg, &QDialog::accept);
-    QObject::connect(&dlg, &FramelessDialog::cancelButtonClicked, &dlg, &QDialog::reject);
+    dlg->setContentWidget(body);
+    dlg->setCustomDialogBtn(true, true);
+    QObject::connect(dlg, &FramelessDialog::okButtonClicked, dlg, &QDialog::accept);
+    QObject::connect(dlg, &FramelessDialog::cancelButtonClicked, dlg, &QDialog::reject);
     spin->setFocus(Qt::OtherFocusReason);
     spin->selectAll();
-    const bool submitted = dlg.exec() == QDialog::Accepted;
+    const bool submitted = dlg->exec() == QDialog::Accepted && dlg;
     if (accepted) *accepted = submitted;
-    return submitted ? spin->value() : value;
+    const auto result = submitted ? spin->value() : value;
+    delete dlg.data();
+    return result;
 }
 
 double DialogUtils::inputDouble(QWidget* parent, const QString& title, const QString& label, double value, double min, double max, int decimals)
@@ -133,10 +138,10 @@ double DialogUtils::inputDouble(QWidget* parent, const QString& title, const QSt
 double DialogUtils::inputDouble(QWidget* parent, const QString& title, const QString& label, double value, double min, double max, int decimals, bool* accepted)
 {
     if (accepted) *accepted = false;
-    FramelessDialog dlg(true, parent);
-    dlg.setTitle(title);
+    QPointer<FramelessDialog> dlg=new FramelessDialog(true,parent);
+    dlg->setTitle(title);
 
-    auto* body = createInputBody(&dlg);
+    auto* body = createInputBody(dlg);
     auto* layout = new QVBoxLayout(body);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(8);
@@ -149,15 +154,17 @@ double DialogUtils::inputDouble(QWidget* parent, const QString& title, const QSt
     layout->addWidget(wrapInputLabel(lbl, body));
     layout->addWidget(spin);
 
-    dlg.setContentWidget(body);
-    dlg.setCustomDialogBtn(true, true);
-    QObject::connect(&dlg, &FramelessDialog::okButtonClicked, &dlg, &QDialog::accept);
-    QObject::connect(&dlg, &FramelessDialog::cancelButtonClicked, &dlg, &QDialog::reject);
+    dlg->setContentWidget(body);
+    dlg->setCustomDialogBtn(true, true);
+    QObject::connect(dlg, &FramelessDialog::okButtonClicked, dlg, &QDialog::accept);
+    QObject::connect(dlg, &FramelessDialog::cancelButtonClicked, dlg, &QDialog::reject);
     spin->setFocus(Qt::OtherFocusReason);
     spin->selectAll();
-    const bool submitted = dlg.exec() == QDialog::Accepted;
+    const bool submitted = dlg->exec() == QDialog::Accepted && dlg;
     if (accepted) *accepted = submitted;
-    return submitted ? spin->value() : value;
+    const auto result = submitted ? spin->value() : value;
+    delete dlg.data();
+    return result;
 }
 
 } // namespace basewidgets

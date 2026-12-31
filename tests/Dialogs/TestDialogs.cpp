@@ -1,3 +1,6 @@
+#include <QProcess>
+#include <QSplitter>
+#include <basewidgets/Core/UiScaleManager.h>
 #include <QFontDialog>
 #include <QSlider>
 #include "../support/TestSupport.h"
@@ -7,6 +10,102 @@ class DialogsTests : public QObject {
     Q_OBJECT
     QTemporaryDir output;
 private slots:
+    void fileAddressNavigatesWithoutSubmitting()
+    {
+        QTemporaryDir dir; QVERIFY(dir.isValid()); QVERIFY(QDir(dir.path()).mkdir("中文gy"));
+        const auto target=dir.filePath("中文gy");
+        QFile file(target+"/sample.txt"); QVERIFY(file.open(QIODevice::WriteOnly)); file.close();
+        for (int mode=0;mode<3;++mode) {
+            bool stayed=false;
+            QTimer::singleShot(30,[&] {
+                auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget()); if (!dialog) return;
+                auto* address=dialog->findChild<QLineEdit*>("FilePickerAddress");
+                auto* name=dialog->findChild<QLineEdit*>("FilePickerName");
+                name->setText(mode==1 ? "next.txt" : "");
+                address->setText(dir.filePath("missing")); QTest::keyClick(address,Qt::Key_Return);
+                if (!dialog->isVisible() || !dialog->findChild<QLabel*>("FilePickerStatus")->text().contains("missing")) {
+                    dialog->reject(); return;
+                }
+                address->setText(target); QTest::keyClick(address,Qt::Key_Enter);
+                stayed=dialog->isVisible(); if (!stayed) return;
+                if (!mode) QTest::keyClicks(name,"sample.txt");
+                dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+                if (dialog->isVisible()) dialog->reject();
+            });
+            const auto path=mode==0 ? DialogUtils::openFile(nullptr,{},dir.path())
+                : mode==1 ? DialogUtils::saveFile(nullptr,{},dir.path()) : DialogUtils::openDirectory(nullptr,{},dir.path());
+            QVERIFY(stayed); QCOMPARE(path,mode==0 ? file.fileName() : mode==1 ? target+"/next.txt" : target);
+        }
+    }
+    void fileDeselectionAndDynamicScale()
+    {
+        QTemporaryDir dir; QVERIFY(dir.isValid()); QFile file(dir.filePath("sample.txt"));
+        QVERIFY(file.open(QIODevice::WriteOnly)); file.close();
+        struct Restore { ~Restore() { UiScaleManager::instance()->resetScale(); } } restore;
+        bool valid=true;
+        QTimer::singleShot(50,[&] {
+            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget()); if (!dialog) return;
+            auto* name=dialog->findChild<QLineEdit*>("FilePickerName");
+            auto* address=dialog->findChild<QLineEdit*>("FilePickerAddress");
+            auto* type=dialog->findChild<QComboBox*>("FilePickerFilter");
+            auto* ok=dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+            auto* list=dialog->findChild<QTreeView*>("FilePickerList");
+            auto* grid=dialog->findChild<QListView*>("FilePickerGrid");
+            for (auto* view:QList<QAbstractItemView*>{list,grid}) {
+                if (view==grid) dialog->findChild<QToolButton*>("FilePickerViewMode")->click();
+                for (int i=0;i<50 && view->model()->rowCount(view->rootIndex())==0;++i) QTest::qWait(10);
+                QTest::qWait(15);
+                const auto point=view->visualRect(view->model()->index(0,0,view->rootIndex())).center();
+                QTest::mouseClick(view->viewport(),Qt::LeftButton,{},point); valid&=name->text()=="sample.txt";
+                QTest::mouseClick(view->viewport(),Qt::LeftButton,Qt::ControlModifier,point);
+                ok->click(); valid&=name->text().isEmpty() && dialog->isVisible();
+                if (!dialog->isVisible()) return;
+            }
+            for (double factor:{1.,1.5,2.,1.}) {
+                UiScaleManager::instance()->setScaleFactor(factor); dialog->resize(1310,810); QTest::qWait(25);
+                for (auto* w:QList<QWidget*>{address,name,type}) valid&=w->height()>=w->minimumSizeHint().height();
+            }
+            auto* splitter=dialog->findChild<QSplitter*>(); splitter->setSizes({280,900});
+            const int before=splitter->sizes().first(); dialog->resize(1260,800); QApplication::processEvents();
+            valid&=before>200 && qAbs(splitter->sizes().first()-before)<10;
+            QTest::keyClicks(name,"sample.txt"); ok->click(); if (dialog->isVisible()) dialog->reject();
+        });
+        QCOMPARE(DialogUtils::openFiles(nullptr,{},dir.path()),QStringList{file.fileName()}); QVERIFY(valid);
+    }
+    void hexValidationAndScreenPickerCleanup()
+    {
+        const auto last=DialogUtils::getLastPickedColor(); bool blocked=false;
+        QTimer::singleShot(20,[&] {
+            auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget()); if (!dialog) return;
+            dialog->findChild<QComboBox*>()->setCurrentIndex(1);
+            auto* hex=dialog->findChild<QLineEdit*>("ColorPickerHex");
+            auto* ok=dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok);
+            hex->setText("#12gggg"); ok->click();
+            blocked=dialog->isVisible() && !hex->accessibleDescription().isEmpty() && last==DialogUtils::getLastPickedColor();
+            hex->setText("#123456"); ok->click(); if (dialog->isVisible()) dialog->reject();
+        });
+        QCOMPARE(DialogUtils::pickColor(nullptr,Qt::red),QColor("#123456")); QVERIFY(blocked);
+        QCOMPARE(DialogUtils::getLastPickedColor(),QColor("#123456"));
+        const QColor original(17,147,203,128);
+        QTimer::singleShot(20,[] {
+            QApplication::activeModalWidget()->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        });
+        QCOMPARE(DialogUtils::pickColor(nullptr,original),original);
+        QCOMPARE(DialogUtils::getLastPickedColor(),original);
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        struct Restore { ~Restore() { QApplication::restoreOverrideCursor(); } } restore;
+        QScopedPointer<QWidget> body(makeColorPickerBody(nullptr,Qt::red,nullptr)); body->show();
+        auto* button=body->findChild<QPushButton*>("ColorPickerScreen"); QVERIFY(button);
+        for (int i=0;i<4;++i) {
+            body->show(); button->click(); button->click(); QCOMPARE(QApplication::overrideCursor()->shape(),Qt::CrossCursor);
+            if (i==0) QTest::keyClick(body.data(),Qt::Key_Escape);
+            if (i==1) QTest::mouseClick(body.data(),Qt::RightButton);
+            if (i==2) body->hide();
+            if (i==3) body.reset();
+            QCOMPARE(QApplication::overrideCursor()->shape(),Qt::WaitCursor);
+            if (body) for (auto* timer:body->findChildren<QTimer*>()) if (timer->interval()==50) QVERIFY(!timer->isActive());
+        }
+    }
     void initTestCase()
     {
         // Access tokens before lazy manager initialization: must not recurse.
@@ -17,6 +116,50 @@ private slots:
         QVERIFY(qobject_cast<NativeStyle*>(qApp->style()));
         QVERIFY(qApp->styleSheet().isEmpty());
         StyleManagerAdapter::instance()->setOutputDirPath(output.path());
+    }
+    void modalHostLifetime()
+    {
+        if (!QCoreApplication::arguments().contains("--dialog-host-test")) {
+            QProcess child;
+            child.start(QCoreApplication::applicationFilePath(),QStringList{"--dialog-host-test"});
+            QVERIFY(child.waitForFinished(20000));
+            const QByteArray log=child.readAllStandardOutput()+child.readAllStandardError();
+            QVERIFY2(child.exitStatus()==QProcess::NormalExit && child.exitCode()==0,log.constData());
+            return;
+        }
+        QPointer<QWidget> host;
+        auto transient=[&]() -> QWidget* {
+            host=new QWidget;
+            QTimer::singleShot(15,host,&QObject::deleteLater);
+            return host;
+        };
+        DialogUtils::messageInfo(transient(),"Title","Info");
+        QVERIFY(!host);
+        DialogUtils::messageError(transient(),{},{});
+        DialogUtils::messageSuccess(transient(),{},{});
+        DialogUtils::messageWarning(transient(),{},{});
+        QVERIFY(!DialogUtils::askQuestion(transient(),{},{}));
+        QVERIFY(DialogUtils::openFile(transient(),{},output.path()).isEmpty());
+        QVERIFY(DialogUtils::openFiles(transient(),{},output.path()).isEmpty());
+        QVERIFY(DialogUtils::openDirectory(transient(),{},output.path()).isEmpty());
+        bool ok=true;
+        QVERIFY(DialogUtils::inputText(transient(),{},{},"draft",&ok).isEmpty()); QVERIFY(!ok);
+        ok=true; QCOMPARE(DialogUtils::inputInt(transient(),{},{},7,0,10,1,&ok),7); QVERIFY(!ok);
+        ok=true; QCOMPARE(DialogUtils::inputDouble(transient(),{},{},3.5,0,10,2,&ok),3.5); QVERIFY(!ok);
+        ok=true; QCOMPARE(DialogUtils::pickFont(transient(),QFont(),&ok),QFont()); QVERIFY(!ok);
+        const auto last=DialogUtils::getLastPickedColor();
+        QCOMPARE(DialogUtils::pickColor(transient(),Qt::red),QColor(Qt::red));
+        QCOMPARE(DialogUtils::getLastPickedColor(),last);
+        QFile file(output.filePath("existing.csv")); QVERIFY(file.open(QIODevice::WriteOnly)); file.close();
+        host=new QWidget;
+        QTimer::singleShot(20,host,[&] {
+            auto* dlg=QApplication::activeModalWidget();
+            dlg->findChild<QLineEdit*>("FilePickerName")->setText("existing.csv");
+            QTimer::singleShot(20,host,&QObject::deleteLater);
+            dlg->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+        });
+        QVERIFY(DialogUtils::saveFile(host,{},output.path()).isEmpty());
+        QVERIFY(!host); QVERIFY(!QApplication::activeModalWidget());
     }
     void primaryAndDialogButtonsHaveVisibleHoverFeedback()
     {
@@ -1219,5 +1362,12 @@ private slots:
     }
 
 };
+int runDialogHostTest()
+{
+    DialogsTests checks;
+    char name[]="basewidgets.Dialogs", test[]="modalHostLifetime";
+    char* args[]={name,test,nullptr};
+    return QTest::qExec(&checks,2,args);
+}
 int runDialogsTests() { DialogsTests checks; char name[]="basewidgets.Dialogs"; char* args[]={name,nullptr}; return QTest::qExec(&checks,1,args); }
 #include "TestDialogs.moc"

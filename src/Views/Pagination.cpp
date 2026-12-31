@@ -8,6 +8,7 @@
 #include <basewidgets/Inputs/SpinBox.h>
 #include <QApplication>
 #include <QEvent>
+#include <QKeyEvent>
 #include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QPalette>
@@ -17,6 +18,19 @@
 #include <QTextDocument>
 
 namespace basewidgets {
+namespace {
+class PageJumpBox final : public SpinBox {
+public:
+    using SpinBox::SpinBox;
+protected:
+    void keyPressEvent(QKeyEvent* event) override
+    {
+        SpinBox::keyPressEvent(event);
+        if (event->key()==Qt::Key_Return || event->key()==Qt::Key_Enter) event->accept();
+    }
+};
+}
+
 Pagination::Pagination(QWidget* parent) : StyledWidget(parent)
 {
     init();
@@ -95,7 +109,7 @@ void Pagination::init()
 
     m_jumpLabel = new Label(tr("跳转"), this);
     m_jumpLabel->setObjectName("PaginationJumpLabel");
-    m_jump = new SpinBox(this);
+    m_jump = new PageJumpBox(this);
     m_jump->setObjectName("PageJump");
     m_jump->setAccessibleName(tr("跳转到页码"));
     m_jump->setMinimum(1);

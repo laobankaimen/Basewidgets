@@ -129,7 +129,12 @@ void ColorPickerWidget::setupUi(const QColor& initial)
     hexLayout->addWidget(m_hexEdit);
 
     
+    m_hexEdit->setObjectName("ColorPickerHex");
     inputLayout->addWidget(m_hexWidget);
+    m_hexError=new QLabel(tr("请输入有效的十六进制颜色，例如 #26A69A。"),this);
+    m_hexError->setWordWrap(true);
+    m_hexError->hide();
+    inputLayout->addWidget(m_hexError);
     m_hexWidget->setVisible(false);
 
     modeLayout->addStretch();
@@ -203,35 +208,27 @@ void ColorPickerWidget::setupUi(const QColor& initial)
     });
 
     connect(btnAdd, &QToolButton::clicked, [this](){
-        addRecentColor(m_color);
+        if (validateInput()) addRecentColor(m_color);
     });
 
     // Screen pick logic - System API Based
-    connect(screenPickBtn, &QPushButton::clicked, [this](){
-        auto* picker = new ScreenPicker(this);
-        connect(picker, &ScreenPicker::colorPicked, this, [this, picker](const QColor& c){
-             m_color = c;
-             m_h = c.hue(); if(m_h < 0) m_h = 0;
-             m_s = c.saturation();
-             m_v = c.value();
-             
-             QSignalBlocker b1(m_hueSlider), b2(m_svArea);
-             m_hueSlider->setValue(m_h);
-             m_svArea->setHue(m_h);
-             m_svArea->setSV(m_s, m_v);
-             
-             updateInputs();
-             emit colorChanged(m_color);
-             
-             picker->deleteLater();
-        });
-        
-        // Change cursor to crosshair globally
-        QApplication::setOverrideCursor(Qt::CrossCursor);
-        picker->start();
+    auto* picker=new ScreenPicker(this);
+    screenPickBtn->setObjectName("ColorPickerScreen");
+    screenPickBtn->setAutoDefault(false);
+    connect(screenPickBtn,&QPushButton::clicked,picker,&ScreenPicker::start);
+    connect(picker,&ScreenPicker::colorPicked,this,[this](const QColor& c) {
+        m_color=c;
+        m_h=qMax(0,c.hue()); m_s=c.saturation(); m_v=c.value();
+        QSignalBlocker b1(m_hueSlider), b2(m_svArea);
+        m_hueSlider->setValue(m_h);
+        m_svArea->setHue(m_h);
+        m_svArea->setSV(m_s,m_v);
+        updateInputs();
+        emit colorChanged(m_color);
     });
 
-    // Initial State
+    // 初始化滑块时不能把原色经 HSV 取整后写回。
+    const QSignalBlocker hue(m_hueSlider), area(m_svArea);
     m_h = initial.hue(); if(m_h < 0) m_h = 0;
     m_s = initial.saturation();
     m_v = initial.value();
@@ -306,17 +303,30 @@ void ColorPickerWidget::updateFromRGB()
         }
         
         if (m_modeCombo->currentIndex() == 1) {
-             m_hexEdit->setText(m_color.name().toUpper());
+             m_hexEdit->setText(m_color.name(m_color.alpha()==255 ? QColor::HexRgb : QColor::HexArgb).toUpper());
         }
         
         emit colorChanged(m_color);
     }
 }
 
+bool ColorPickerWidget::validateInput()
+{
+    if (m_modeCombo->currentIndex()!=1) return true;
+    updateFromHex();
+    if (m_hexError->isHidden()) return true;
+    m_hexEdit->setFocus();
+    return false;
+}
+
 void ColorPickerWidget::updateFromHex()
 {
-    QColor c(m_hexEdit->text());
-    if (c.isValid()) {
+    const QString text=m_hexEdit->text();
+    const QColor c(text);
+    const bool valid=text.startsWith('#') && c.isValid();
+    m_hexError->setVisible(!valid);
+    m_hexEdit->setAccessibleDescription(valid ? QString() : m_hexError->text());
+    if (valid && c.rgba()!=m_color.rgba()) {
         m_color = c;
         m_h = c.hue(); if(m_h < 0) m_h = 0;
         m_s = c.saturation();
@@ -348,11 +358,13 @@ void ColorPickerWidget::updateFromHex()
 
 void ColorPickerWidget::updateInputs()
 {
+    m_hexError->hide();
+    m_hexEdit->setAccessibleDescription({});
     QSignalBlocker b1(m_rSpin), b2(m_gSpin), b3(m_bSpin), b4(m_hexEdit);
     m_rSpin->setValue(m_color.red());
     m_gSpin->setValue(m_color.green());
     m_bSpin->setValue(m_color.blue());
-    m_hexEdit->setText(m_color.name().toUpper());
+    m_hexEdit->setText(m_color.name(m_color.alpha()==255 ? QColor::HexRgb : QColor::HexArgb).toUpper());
 }
 
 void ColorPickerWidget::addRecentColor(const QColor& c)

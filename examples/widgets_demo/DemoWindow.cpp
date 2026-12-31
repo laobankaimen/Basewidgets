@@ -138,7 +138,7 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
     auto* openAction=new QAction(icon("open"),"打开录音",window);
     openAction->setObjectName("WorkspaceOpenAction"); openAction->setShortcut(QKeySequence::Open);
     openAction->setToolTip("选择录音文件 · Ctrl+O"); fileMenu->addAction(openAction);
-    auto* exportAction=new QAction(icon("export"),"导出 CSV",window);
+    auto* exportAction=new QAction(icon("export"),"导出筛选结果",window);
     exportAction->setObjectName("WorkspaceExportAction"); exportAction->setToolTip("导出当前筛选后的录音记录"); fileMenu->addAction(exportAction);
     fileMenu->addSeparator();
     fileMenu->addAction("退出(&X)",window,&QWidget::close);
@@ -421,12 +421,14 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
         selectPage(DemoPage::Records, DemoPage::AdvancedTableSub);
         statusBar->showMessage("已选择 "+QFileInfo(path).fileName()+" · 示例接入点，未执行文件解析",8000);
     });
-    QObject::connect(exportAction,&QAction::triggered,window,[window,statusBar] {
-        const auto* table=window->findChild<AdvancedTable*>("RecordingAdvancedTable"); if(!table)return;
-        const QString path=DialogUtils::saveFile(window,"导出录音列表",QString(),"CSV (*.csv)"); if(path.isEmpty())return;
-        QString error; AdvancedTable::CsvExportOptions options; options.filePath=path;
-        const bool ok=table->exportCsv(options,&error);
-        statusBar->showMessage(ok?"已导出录音列表："+QFileInfo(path).fileName():"导出失败："+error,8000);
+    auto* recordingsTable=common->findChild<AdvancedTable*>("RecordingAdvancedTable");
+    if (options.mode==DemoMode::Workspace) recordingsTable->setExportButtonVisible(false);
+    QObject::connect(exportAction,&QAction::triggered,recordingsTable,&AdvancedTable::exportFilteredCsv);
+    QObject::connect(recordingsTable,&AdvancedTable::exportCompleted,statusBar,[statusBar](const QString& path,int rows) {
+        statusBar->showMessage(QString("已导出 %1 条记录至 %2").arg(rows).arg(QFileInfo(path).fileName()),8000);
+    });
+    QObject::connect(recordingsTable,&AdvancedTable::exportFailed,statusBar,[statusBar](const QString&,const QString& error) {
+        statusBar->showMessage("导出失败："+error,8000);
     });
     QObject::connect(saveLayout,&QAction::triggered,window,[window,statusBar] {
         QSettings settings; settings.setValue("mainWindow/placement",WindowPlacement::save(window)); statusBar->showMessage("当前窗口布局已保存",4000);
@@ -467,7 +469,7 @@ DemoMainWindow* createDemoWindow(QApplication& app, const DemoOptions& options)
 
     // 子屏有自己的标题栏和状态栏，无主控的账户/全局搜索/菜单/工具栏。
     // 各屏可以同时打开不同分析页面；共享录音列表直接复用主屏源模型，不复制数据。
-    QPointer<QAbstractItemModel> recordings=window->findChild<AdvancedTable*>("RecordingAdvancedTable")->sourceModel();
+    QPointer<QAbstractItemModel> recordings=recordingsTable->sourceModel();
     QObject::connect(workspace,&MultiScreenWorkspace::windowCreated,window,[recordings,workspace](const QString& id,ScreenWindow* secondary) {
         auto* pages=new TabWidget;
         pages->addTab(new DirectionAnalysisPage(pages),"测向监视");

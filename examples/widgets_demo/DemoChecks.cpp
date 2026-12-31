@@ -26,6 +26,40 @@ class DemoTests : public QObject {
     Q_OBJECT
     QTemporaryDir output;
 private slots:
+    void workspaceExportsFilteredRowsToConfirmedPath()
+    {
+        DemoOptions options; options.smokeTest=true;
+        QScopedPointer<DemoMainWindow> window(createDemoWindow(*qApp,options));
+        auto* action=window->findChild<QAction*>("WorkspaceExportAction");
+        auto* table=window->findChild<AdvancedTable*>("RecordingAdvancedTable"); QVERIFY(action && table);
+        QVERIFY(table->findChild<QPushButton*>("ExportCsvBtn")->isHidden());
+        table->setFilterText("station_1_"); const int rows=table->pager()->totalRows(); QVERIFY(rows>20);
+        QSignalSpy done(table,&AdvancedTable::exportCompleted),failed(table,&AdvancedTable::exportFailed);
+        QTemporaryDir dir; QVERIFY(dir.isValid()); QFile file(dir.filePath("result.csv"));
+        QVERIFY(file.open(QIODevice::WriteOnly)); file.write("original"); file.close();
+        for (int i=0;i<3;++i) {
+            bool confirmed=false;
+            QTimer::singleShot(30,window.data(),[&] {
+                auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget()); if (!dialog) return;
+                if (i==0) { dialog->reject(); return; }
+                dialog->findChild<QLineEdit*>("FilePickerName")->setText(dir.filePath("result"));
+                QTimer::singleShot(20,dialog,[&] {
+                    auto* confirm=qobject_cast<QDialog*>(QApplication::activeModalWidget()); if (!confirm) return;
+                    auto* msg=confirm->findChild<QScrollArea*>("DialogMessageScroll");
+                    confirmed=msg && msg->accessibleName().contains(file.fileName());
+                    if (i==1) table->setSourceModel(nullptr);
+                    confirm->accept();
+                });
+                dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+            });
+            auto* source=table->sourceModel(); action->trigger(); QCOMPARE(confirmed,i!=0);
+            QCOMPARE(done.count(),i==2 ? 1 : 0); QCOMPARE(failed.count(),i==0 ? 0 : 1);
+            QVERIFY(file.open(QIODevice::ReadOnly)); const auto bytes=file.readAll(); file.close();
+            if (i<2) QCOMPARE(bytes,QByteArray("original"));
+            else { QCOMPARE(bytes.count('\n'),rows+1); QCOMPARE(done.first().first().toString(),file.fileName()); QCOMPARE(done.first().last().toInt(),rows); }
+            if (i==1) table->setSourceModel(source);
+        }
+    }
     void dashboardZoomAndStretch()
     {
         DemoOptions options; options.smokeTest=true;
@@ -182,6 +216,15 @@ private slots:
         auto* clear=inputs.findChild<TextActionButton*>("DemoTextAction");
         QVERIFY(summary && validate && clear);
         validate->click(); QCOMPARE(summary->errorCount(),2);
+        auto* token=inputs.findChild<FormField*>("DemoTokenField"); QVERIFY(token);
+        auto* email=inputs.findChild<FormField*>("DemoEmailField"); QVERIFY(email);
+        auto* scroll=inputs.findChild<QScrollArea*>(); QVERIFY(scroll);
+        token->setError("路径 /"+QString(180,'M')); QTest::qWait(30);
+        QCOMPARE(scroll->horizontalScrollBar()->maximum(),0);
+        summary->findChildren<TextActionButton*>().last()->click(); QCOMPARE(scroll->horizontalScrollBar()->value(),0);
+        QTest::keyClicks(token->field(),"abcdefghijkl"); QCOMPARE(summary->errorCount(),1); QVERIFY(email->hasError());
+        QTest::keyClicks(email->field(),"demo@example.com"); QCOMPARE(summary->errorCount(),0);
+        token->setError("Error");
         clear->click(); QVERIFY(summary->isHidden());
         CommonWidgetsPage page; page.resize(1100,760); page.show();
         auto* choice=page.findChild<QComboBox*>("DemoResultState");

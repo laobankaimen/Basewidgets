@@ -23,7 +23,16 @@ enum Preset { Today, Yesterday, LastWeek, LastMonth, ThisWeek, ThisMonth, Previo
 QDateTime wallClock(const QDate& date, const QTime& time, const QTimeZone& zone)
 {
     const QDateTime result(date,time,zone);
-    return result.date()==date && result.time()==time ? result : QDateTime();
+    if (!result.isValid() || result.date()!=date || result.time()!=time) return {};
+    // 手动输入没有 UTC 偏移。检查切换前后是否有另一个时刻对应相同当地时间。
+    for (int day:{-1,1}) {
+        const int other=zone.offsetFromUtc(result.toUTC().addDays(day));
+        const int delta=result.offsetFromUtc()-other;
+        if (!delta) continue;
+        const auto alternate=result.addSecs(delta);
+        if (alternate.date()==date && alternate.time()==time) return {};
+    }
+    return result;
 }
 
 bool validRange(const QPair<QDateTime,QDateTime>& range)
@@ -138,6 +147,7 @@ void DateRangePicker::setTimeZone(const QTimeZone& zone)
         return;
     }
     m_zone = zone;
+    m_committed=selected;
     syncZoneCombo();
     setRangeError(false);
     emit rangeChanged(selected.first,selected.second);
@@ -145,13 +155,19 @@ void DateRangePicker::setTimeZone(const QTimeZone& zone)
 
 QPair<QDateTime,QDateTime> DateRangePicker::rangeInZone(const QTimeZone& zone) const
 {
-    return {wallClock(m_start->date(),m_includeTime ? m_startTime->time() : QTime(0,0),zone),
-            wallClock(m_end->date(),m_includeTime ? m_endTime->time() : QTime(0,0),zone)};
+    auto endpoint=[&](const QDate& date,const QTime& time,const QDateTime& previous) {
+        const auto local=m_includeTime ? time : QTime(0,0);
+        if (previous.isValid() && zone==previous.timeZone() && date==previous.date() && local==previous.time())
+            return previous;
+        return wallClock(date,local,zone);
+    };
+    return {endpoint(m_start->date(),m_startTime->time(),m_committed.first),
+            endpoint(m_end->date(),m_endTime->time(),m_committed.second)};
 }
 
 QPair<QDateTime,QDateTime> DateRangePicker::range() const
 {
-    return rangeInZone(m_zone);
+    return m_committed;
 }
 
 void DateRangePicker::rememberRange(int preset)
@@ -181,18 +197,21 @@ void DateRangePicker::setRange(const QDateTime& start, const QDateTime& end)
     const QSignalBlocker a(m_start), b(m_end), c(m_startTime), d(m_endTime);
     m_start->setDate(first.date()); m_end->setDate(last.date());
     m_startTime->setTime(first.time()); m_endTime->setTime(last.time());
-    const auto selected = range();
-    if (!validRange(selected) || m_start->date()!=first.date() || m_end->date()!=last.date()) {
+    const auto selected=m_includeTime ? qMakePair(first,last) : rangeInZone(m_zone);
+    if (!validRange(selected) || selected.second<selected.first
+        || (m_includeTime && (m_startTime->time()!=first.time() || m_endTime->time()!=last.time()))
+        || m_start->date()!=first.date() || m_end->date()!=last.date()) {
         restoreEditors();
         return;
     }
+    m_committed=selected;
     rememberRange(Custom);
     emit rangeChanged(selected.first,selected.second);
 }
 
 void DateRangePicker::notifyRangeChanged(bool startEdited)
 {
-    const auto selected = range();
+    const auto selected = rangeInZone(m_zone);
     if (!validRange(selected)) {
         restoreEditors();
         return;
@@ -201,6 +220,7 @@ void DateRangePicker::notifyRangeChanged(bool startEdited)
         const auto endpoint = startEdited ? selected.first : selected.second;
         setRange(endpoint,endpoint);
     } else {
+        m_committed=selected;
         rememberRange(Custom);
         emit rangeChanged(selected.first,selected.second);
     }
@@ -258,6 +278,7 @@ void DateRangePicker::applyPreset(int presetKey)
     const QSignalBlocker a(m_start), b(m_end), c(m_startTime), d(m_endTime);
     m_start->setDate(startDate); m_end->setDate(endDate);
     m_startTime->setTime(QTime(0,0)); m_endTime->setTime(QTime(0,0));
+    m_committed={first,last};
     rememberRange(presetKey);
     const auto selected=range();
     emit rangeChanged(selected.first,selected.second);
@@ -271,8 +292,8 @@ void DateRangePicker::setIncludeTime(bool enabled)
         return;
     }
     m_includeTime=enabled;
-    const auto selected=range();
-    if (!validRange(selected)) {
+    const auto selected=rangeInZone(m_zone);
+    if (!validRange(selected) || selected.second<selected.first) {
         m_includeTime=!enabled;
         setRangeError(true);
         return;
@@ -284,7 +305,7 @@ void DateRangePicker::setIncludeTime(bool enabled)
 
 void DateRangePicker::setRangeError(bool error)
 {
-    const QString text=error ? tr("所选时区中不存在该当地时间，请调整日期或时间。") : QString();
+    const QString text=error ? tr("当地时间不存在、重复或范围无效，请调整日期或时间。") : QString();
     m_error->setText(text);
     m_error->setVisible(error);
     m_start->setAccessibleDescription(text); m_end->setAccessibleDescription(text);

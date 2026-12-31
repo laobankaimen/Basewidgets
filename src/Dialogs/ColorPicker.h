@@ -32,6 +32,7 @@ class ColorPickerWidget : public QWidget
 public:
     explicit ColorPickerWidget(QWidget* parent = nullptr, const QColor& initial = Qt::white);
     QColor currentColor() const;
+    bool validateInput();
 
 signals:
     void colorChanged(const QColor& c);
@@ -58,6 +59,7 @@ private:
     
     // Hex Input
     QWidget* m_hexWidget = nullptr;
+    QLabel* m_hexError=nullptr;
     QLineEdit* m_hexEdit = nullptr;
     
     // Recent & Preset

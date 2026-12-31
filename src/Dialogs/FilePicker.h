@@ -53,6 +53,8 @@ signals:
 protected:
     void resizeEvent(QResizeEvent*) override;
 private:
+    void sizeSidebar();
+    bool m_sidebarAdjusted=false, m_sidebarInitialized=false;
     void connectModelSignals();
     void reloadDirectory();
     void setupUi(const QString& initialDir, const QString& filter);

@@ -52,7 +52,7 @@ QObject::connect(details, &QPushButton::clicked, parent, [] { /* 打开详情 */
 
 ### 日期范围与输入
 
-DateRangePicker 默认“今天”，可选择时间和时区。`setRange` 无效输入保持原值，反序规范为 start≤end，批量更新只发一次 rangeChanged。改变时区按显示的当地墙钟时间解释；当地时间不存在时恢复上一有效状态并显示行内说明，不发 rangeChanged。日期、时间、预设和时区按视觉顺序访问；翻译切换保留当前范围和预设。`includeTime=false` 返回午夜时间，不代表自动覆盖一整天的结束边界。
+DateRangePicker 默认“今天”，可选择时间和时区。`setRange` 无效输入保持原值，反序规范为 start≤end，批量更新只发一次 rangeChanged。开启时间后，`setRange()` 保留两个绝对时刻，夏令时回拨时重复的当地时间也保留各自的 UTC 偏移。手动切换时区保留显示的当地时间。若手动输入或时区切换产生不存在、无法区分的当地时间或无序范围，控件恢复上次有效范围并提示，不发 `rangeChanged`。日期、时间、预设和时区按视觉顺序访问；翻译切换保留当前范围和预设。`includeTime=false` 返回午夜时间，不代表自动覆盖一整天的结束边界。
 
 LineEdit、TextEdit、PlainTextEdit、ComboBox、SpinBox 等沿用 Qt 输入/编辑行为；不要再为局部控件注入 QSS。
 
@@ -74,7 +74,7 @@ else field->clearError();
 
 - 错误文本优先于帮助文本显示，使用危险色；`clearError()` 后恢复原帮助文本。重复设置相同错误不重复发 `errorChanged`。
 - 容器接管字段控件：`setField()` 会隐藏并 `deleteLater()` 旧字段；传入 `nullptr` 表示暂无字段。不要在外部再次删除字段。
-- 标签、帮助和错误采用纯文本，帮助与错误可选择复制。标签自动成为输入控件的 buddy，按助记符规则生成字段名称（`&&` 表示字面 `&`）；清空标签时清除自动生成的 `accessibleName`，保留调用方设置的名称。错误同时写入 `accessibleDescription`，清除后恢复原描述。
+- 标签、帮助和错误采用纯文本，优先按单词换行，过长的路径和标识符可在词内折行。帮助与错误可选择复制，复制内容保留原文。标签自动成为输入控件的 buddy，按助记符规则生成字段名称（`&&` 表示字面 `&`）；清空标签时清除自动生成的 `accessibleName`，保留调用方设置的名称。错误同时写入 `accessibleDescription`，清除后恢复原描述。
 - `setLabelVisible(false)` 只隐藏标签行，不影响字段和错误；`setRequired()` 只显示标记，不阻止提交。
 - 已禁用时标签、必填标记和提示使用禁用色。主题切换后自动更新颜色。
 
@@ -96,7 +96,7 @@ connect(station, &basewidgets::SearchableComboBox::inputRejected,
 - 默认“包含”过滤、不区分大小写；`setFilterMode(StartsWith)` 和 `setCaseSensitive(true)` 可调整。只影响候选弹层，不改变项目顺序或数据。
 - 点击候选或 Enter 确认高亮候选时按模型索引提交，重名项的 `currentData` 不混淆；没有高亮候选时，Enter 先保留精确匹配的当前项，再按唯一精确匹配、唯一前缀匹配顺序提交；歧义需明确选择候选。用户提交跳过禁用或不可选项，默认不向模型插入新文字；Esc 恢复最后一次提交的选项。
 - 只有真正离开控件时才处理失焦：点击下拉箭头、候选弹层或切回编辑框不会把正在输入的文字提前恢复。焦点进入弹层时沿用用户随后点选的结果。
-- 严格模式（默认）下，仍无匹配或失焦时恢复原选项并发 `inputRejected`；`setRestoreOnInvalidInput(false)` 保留输入，此时 `inputMatchesSelection()` 为 `false`，由业务自行处理。
+- Tab、Shift+Tab 或点击其他输入框离开时，按与回车相同的规则检查手动输入。严格模式（默认）下，禁用项、不可选项、未消歧的重名或无匹配输入会恢复原选项并发 `inputRejected`，不改变 `currentData`；`setRestoreOnInvalidInput(false)` 保留输入，此时 `inputMatchesSelection()` 为 `false`，由业务自行处理。
 - `setEditable(false→true)` 会重建编辑框；组件会重新挂接事件过滤和候选模型，不需要重新创建控件。
 - 组件始终以可编辑形式使用；`setClearButtonVisible()` 控制编辑框清除按钮，`setPlaceholderText()` 在 Qt 5.11 上同样可用。
 - 弹出候选使用 `ListView`，随主题更新；模型由调用方持有，`setModel()` / `setModelColumn()` 同步候选绑定，进入焦点或打开列表时也会重新检查绑定。
@@ -185,7 +185,7 @@ QObject::connect(breakpoint, &ResponsiveBreakpoint::compactChanged, details, ada
 
 ### 标准对话框入口
 
-文件、颜色、字体和消息对话框的公共入口位于 `Dialogs/DialogUtils.h`。文件选择器的具体实现由库内部管理。
+文件、颜色、字体和消息对话框的公共入口位于 `Dialogs/DialogUtils.h`。模态交互期间宿主可能销毁。此时按取消处理，文件和文本返回空，数值和颜色沿用原取消值，字体返回默认构造的 `QFont`，接受标志为假。调用方若要在返回后更新宿主，请先用 `QPointer` 检查其是否仍存在。
 
 ```cpp
 #include <basewidgets/Dialogs/DialogUtils.h>
@@ -225,13 +225,15 @@ Escape、取消按钮、标题关闭均返回 `accepted=false`；标签按纯文
 
 可嵌入颜色选择器使用公开 `Dialogs/ColorPicker.h` 的 `makeColorPickerBody(parent, initial, currentOut)`，返回 QWidget，父对象管理生命周期。`currentOut` 可为空；非空时先写入初始颜色，再随编辑实时更新，存储必须活到控件销毁以后。颜色可能以 RGB/HSV 形式返回，比较显示色时使用 `rgba()`/`toRgb()`；这是实时预览，不提供确认/取消，回滚由调用方负责。
 
+HEX 输入接受 `#` 开头的有效十六进制颜色。无效草稿会显示提示，不能确认或添加到最近颜色。屏幕取色一次只允许一个会话，Esc、右键、隐藏或销毁控件都会停止取色并恢复光标。
+
 最近颜色与颜色历史保留在进程内静态状态，不自动持久化到下一次启动。需要跨启动保存时由应用负责。
 
 色板和色相条可用 Tab 切换焦点，获得焦点时不显示外框。圆环和滑块分别指示当前取色位置和色相。
 
 色板只响应鼠标左键，也可以用方向键逐步调整饱和度和明度，Shift 加快步进，Home/End 调到饱和度边界，PageUp/PageDown 调到明度边界。色板四角覆盖完整取值范围。RGB 输入及色块布局随可用宽度换行，色块和通道有辅助名称。
 
-文件选择会验证路径、遵循调用方的文件类型过滤器；保存已存在的文件时要求确认覆盖，选择文件夹时可直接确认当前目录。同目录刷新时按路径恢复仍可选的条目、当前项与滚动位置，保存时保留手动输入的文件名；刷新期间切换目录、过滤或选择会使旧恢复请求失效。窗口按屏幕空间调整尺寸，窄屏隐藏侧栏和次要列，优先保留文件列表。路径选择只返回结果，不执行文件解析或保存。
+地址栏的 Return 和小键盘 Enter 只导航，目录无效时就地提示。列表和网格共用选区，取消最后一项会清除由选区回填的名称。手动输入的文件名独立生效。过滤器限制列表内容，手动输入会校验路径，不强制匹配扩展名。固定格式导出可用 `saveFileWithSuffix()`。保存已存在的文件时要求确认覆盖，选择文件夹时可直接确认当前目录。同目录刷新时按路径恢复仍可选的条目、当前项与滚动位置，保存时保留手动输入的文件名；刷新期间切换目录、过滤或选择会使旧恢复请求失效。窗口按屏幕空间调整尺寸，窄屏隐藏侧栏和次要列，优先保留文件列表。路径选择只返回结果，不执行文件解析或保存。
 
 ![文件选择窗口](images/file-picker.png)
 
@@ -333,7 +335,7 @@ connect(search, &basewidgets::SearchEdit::searchRequested, receiver,
         [](const QString& query) { /* 更新代理模型或提交异步查询。 */ });
 ```
 
-空字符串可用于清空筛选，不隐式 trim。输入法预编辑不提交；有 validator 时只提交可接受值。Escape 清空可编辑内容，沿用延迟提交规则。禁用会取消待发请求，重新启用不会自动补发；`cancelPendingSearch()` 只取消控件尚未发出的请求，已经发起的异步查询由业务取消/处理乱序结果。`requestSearch()` 可显式提交一次。
+空字符串可用于清空筛选，不隐式 trim。输入法预编辑期间暂停待发请求，替换选区不会先发送空查询。组词提交后只对最终文本计时，有 validator 时只提交可接受值。Escape 清空可编辑内容，沿用延迟提交规则。禁用会取消待发请求，重新启用不会自动补发；`cancelPendingSearch()` 只取消控件尚未发出的请求，已经发起的异步查询由业务取消/处理乱序结果。`requestSearch()` 可显式提交一次。
 
 ### 一键复制 CopyField
 
@@ -412,7 +414,7 @@ QObject::connect(chip, &basewidgets::FilterChip::removeRequested, parent, [chip]
 });
 ```
 
-Space/Enter 切换，Delete 请求移除。右侧 × 可独立 Tab 聚焦，Enter/Space 发出一次移除请求，辅助名称包含条件全文。removeRequested 只通知业务，不自动隐藏或删除，也不切换选中状态；接收者可以立即删除对象。启用/隐藏/移除后，业务可把焦点移到适当的相邻条件或筛选入口。
+`FilterChip` 将 `R&D` 等筛选值原样显示，`&` 不注册助记键。显式 `setShortcut()` 设置的快捷键在更新文字后保留。Space/Enter 切换，Delete 请求移除。右侧 × 可独立 Tab 聚焦，Enter/Space 发出一次移除请求，辅助名称包含条件全文。removeRequested 只通知业务，不自动隐藏或删除，也不切换选中状态；接收者可以立即删除对象。启用/隐藏/移除后，业务可把焦点移到适当的相邻条件或筛选入口。
 
 `setTone(FeedbackTone::Success)` 等语义色来自主题。正文保持可读颜色，选中线、勾与浅底色表达状态；不靠大面积实色区分条件。
 

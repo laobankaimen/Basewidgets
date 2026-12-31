@@ -78,6 +78,7 @@ void AdvancedTable::setSourceModel(QAbstractItemModel* source)
     }
     for (const auto& connection : m_sourceConnections) disconnect(connection);
     invalidateColumnActions(true);
+    const bool hadPins=!m_topPins.isEmpty() || !m_bottomPins.isEmpty();
     m_sourceConnections.clear(); m_topPins.clear(); m_bottomPins.clear();
     clearCheckedRows();
     m_paged->setPinnedIndexes({},{});
@@ -85,29 +86,79 @@ void AdvancedTable::setSourceModel(QAbstractItemModel* source)
     m_sortFilter->setSourceModel(source);
     if (source) {
         auto invalidate=[this] { invalidateColumnActions(true); };
-        auto refresh=[this] { scheduleColumnRefresh(); };
-        m_sourceConnections << connect(source,&QAbstractItemModel::rowsInserted,this,[this] { refreshCheckedRows(); })
-            << connect(source,&QAbstractItemModel::rowsRemoved,this,[this] { refreshCheckedRows(); })
-            << connect(source,&QAbstractItemModel::layoutChanged,this,[this] { refreshCheckedRows(); })
-            << connect(source,&QAbstractItemModel::rowsMoved,this,[this] { refreshCheckedRows(); })
-            << connect(source,&QAbstractItemModel::columnsAboutToBeInserted,this,invalidate)
-            << connect(source,&QAbstractItemModel::columnsAboutToBeRemoved,this,invalidate)
-            << connect(source,&QAbstractItemModel::columnsAboutToBeMoved,this,invalidate)
+        auto refreshRows=[this] {
+            const int count=m_topPins.size()+m_bottomPins.size();
+            const auto top=pinnedSourceRows(PinPosition::Top), bottom=pinnedSourceRows(PinPosition::Bottom);
+            if (count!=top.size()+bottom.size()) commitPins(top,bottom);
+            refreshCheckedRows();
+        };
+        auto resetRows=[this] {
+            const bool changed=!m_topPins.isEmpty() || !m_bottomPins.isEmpty();
+            m_topPins.clear(); m_bottomPins.clear();
+            invalidateColumnActions(true);
+            refreshCheckedRows();
+            scheduleColumnRefresh();
+            if (changed) emit pinnedRowsChanged();
+        };
+        auto beforeColumns=[this,invalidate](const QModelIndex& parent) {
+            if (parent.isValid()) return;
+            m_previousFilterColumn=m_sortFilter->filterKeyColumn();
+            invalidate();
+        };
+        auto refreshColumns=[this,refreshRows](const std::function<int(int)>& map) {
+            const int draft=qMax(-1,m_columnCombo->currentIndex()-1);
+            const int column=map(m_previousFilterColumn);
+            const bool removed=(column<0 && m_previousFilterColumn>=0) || (draft>=0 && map(draft)<0);
+            rebuildColumnUi();
+            {
+                const QSignalBlocker block(m_columnCombo);
+                m_columnCombo->setCurrentIndex(removed ? 0 : map(draft)+1);
+            }
+            if (removed) setFilterText({});
+            else m_sortFilter->setFilterKeyColumn(column);
+            refreshRows();
+            m_paged->setPinnedIndexes(pinnedSourceRows(PinPosition::Top),pinnedSourceRows(PinPosition::Bottom));
+            updatePageInfo();
+        };
+        m_sourceConnections << connect(source,&QAbstractItemModel::rowsInserted,this,refreshRows)
+            << connect(source,&QAbstractItemModel::rowsRemoved,this,refreshRows)
+            << connect(source,&QAbstractItemModel::layoutChanged,this,refreshRows)
+            << connect(source,&QAbstractItemModel::rowsMoved,this,refreshRows)
+            << connect(source,&QAbstractItemModel::columnsAboutToBeInserted,this,beforeColumns)
+            << connect(source,&QAbstractItemModel::columnsAboutToBeRemoved,this,[this,beforeColumns](const QModelIndex& parent,int first,int last) {
+                beforeColumns(parent);
+                if (parent.isValid()) return;
+                // 删除作为记录锚点的列前，先把持久索引移到仍然存在的列。
+                const int keep=first>0 ? 0 : last+1;
+                if (keep>=m_source->columnCount()) return;
+                for (auto* rows:{&m_topPins,&m_bottomPins,&m_checkedRows})
+                    for (auto& row:*rows) if (row.isValid()) row=row.sibling(row.row(),keep);
+            })
+            << connect(source,&QAbstractItemModel::columnsAboutToBeMoved,this,beforeColumns)
             << connect(source,&QAbstractItemModel::modelAboutToBeReset,this,invalidate)
-            << connect(source,&QAbstractItemModel::columnsInserted,this,refresh)
-            << connect(source,&QAbstractItemModel::columnsRemoved,this,refresh)
-            << connect(source,&QAbstractItemModel::columnsMoved,this,refresh)
+            << connect(source,&QAbstractItemModel::columnsInserted,this,[refreshColumns](const QModelIndex& parent,int first,int last) {
+                if (!parent.isValid()) refreshColumns([=](int c) { return c<first ? c : c+last-first+1; });
+            })
+            << connect(source,&QAbstractItemModel::columnsRemoved,this,[refreshColumns](const QModelIndex& parent,int first,int last) {
+                if (!parent.isValid()) refreshColumns([=](int c) { return c<first ? c : c<=last ? -1 : c-(last-first+1); });
+            })
+            << connect(source,&QAbstractItemModel::columnsMoved,this,[refreshColumns](const QModelIndex& parent,int first,int last,const QModelIndex& to,int dest) {
+                if (parent.isValid() || to.isValid()) return;
+                refreshColumns([=](int c) {
+                    const int count=last-first+1;
+                    if (c>=first && c<=last) return dest+(c-first)-(dest>last ? count : 0);
+                    if (c>=dest && c<first) return c+count;
+                    if (c>last && c<dest) return c-count;
+                    return c;
+                });
+            })
             << connect(source,&QAbstractItemModel::headerDataChanged,this,[this](Qt::Orientation orientation) {
                 if (orientation==Qt::Horizontal) scheduleColumnRefresh();
             })
-            << connect(source,&QAbstractItemModel::modelReset,this,[this] {
-                m_topPins.clear(); m_bottomPins.clear(); invalidateColumnActions(true); refreshCheckedRows(); scheduleColumnRefresh(); emit pinnedRowsChanged();
-            })
-            << connect(source,&QObject::destroyed,this,[this] {
-                m_topPins.clear(); m_bottomPins.clear(); invalidateColumnActions(true); refreshCheckedRows(); scheduleColumnRefresh(); emit pinnedRowsChanged();
-            });
+            << connect(source,&QAbstractItemModel::modelReset,this,resetRows)
+            << connect(source,&QObject::destroyed,this,resetRows);
     }
-    rebuildColumnUi(); updatePageInfo(); refreshCheckedRows(); emit pinnedRowsChanged();
+    rebuildColumnUi(); updatePageInfo(); refreshCheckedRows(); if (hadPins) emit pinnedRowsChanged();
 }
 
 void AdvancedTable::scheduleColumnRefresh()
@@ -304,8 +355,10 @@ void AdvancedTable::updateFilterStatus()
     else if (!m_filterError.isEmpty()) status=tr("筛选无效：%1。表格仍显示上次筛选结果。").arg(m_filterError);
     else if (!m_source || m_source->rowCount()==0) status=tr("暂无数据");
     else if (m_sortFilter->rowCount()==0) status=tr("无匹配记录");
-    m_filterStatus->setText(status);
-    m_filterStatus->setVisible(!status.isEmpty());
+    m_filterLabel->setText(m_filterPending ? tr("待应用") : tr("过滤："));
+    m_filterLabel->setToolTip(m_filterPending ? status : QString());
+    m_filterStatus->setText(m_filterPending ? QString() : status);
+    m_filterStatus->setVisible(!m_filterPending && !status.isEmpty());
     m_filterEdit->setAccessibleDescription(status);
     m_filterEdit->setToolTip(status);
     m_exportBtn->setEnabled(!m_filterPending && m_filterError.isEmpty() && m_source && m_source->columnCount()>0);
@@ -522,8 +575,22 @@ bool AdvancedTable::exportCsv(const CsvExportOptions& options, QString* error) c
         return false;
     }
 
-    if (!m_sortFilter || !m_paged) {
+    if (!m_source || m_sortFilter->sourceModel()!=m_source || m_paged->sourceModel()!=m_sortFilter) {
         if (error) *error = tr("模型未初始化");
+        return false;
+    }
+
+    QList<int> cols = options.columns;
+    const int colCount = m_sortFilter->columnCount();
+    if (cols.isEmpty()) {
+        cols.reserve(colCount);
+        for (int c = 0; c < colCount; ++c) cols.append(c);
+    } else {
+        cols.erase(std::remove_if(cols.begin(), cols.end(), [colCount](int c){ return c < 0 || c >= colCount; }), cols.end());
+    }
+
+    if (cols.isEmpty()) {
+        if (error) *error=tr("没有可导出的列");
         return false;
     }
 
@@ -545,15 +612,6 @@ bool AdvancedTable::exportCsv(const CsvExportOptions& options, QString* error) c
 #endif
 
     const QString delimiter = options.delimiter.isEmpty() ? m_exportDelimiter : options.delimiter;
-
-    QList<int> cols = options.columns;
-    const int colCount = m_sortFilter->columnCount();
-    if (cols.isEmpty()) {
-        cols.reserve(colCount);
-        for (int c = 0; c < colCount; ++c) cols.append(c);
-    } else {
-        cols.erase(std::remove_if(cols.begin(), cols.end(), [colCount](int c){ return c < 0 || c >= colCount; }), cols.end());
-    }
 
     if (options.includeHeader) {
         const QStringList headers = currentHeaderLabels();
@@ -822,11 +880,13 @@ QModelIndexList AdvancedTable::selectedSourceRows() const
 QModelIndexList AdvancedTable::pinnedSourceRows(PinPosition position) const
 {
     QModelIndexList result;
-    for (const auto& pin:position==PinPosition::Top?m_topPins:m_bottomPins) if (pin.isValid()) result.append(pin);
+    for (const auto& pin:position==PinPosition::Top?m_topPins:m_bottomPins) if (pin.isValid()) result.append(pin.sibling(pin.row(),0));
     return result;
 }
 bool AdvancedTable::commitPins(const QModelIndexList& top,const QModelIndexList& bottom)
 {
+    if (top.size()==m_topPins.size() && bottom.size()==m_bottomPins.size()
+        && top==pinnedSourceRows(PinPosition::Top) && bottom==pinnedSourceRows(PinPosition::Bottom)) return true;
     if (!m_paged->setPinnedIndexes(top,bottom)) return false;
     m_topPins.clear(); m_bottomPins.clear();
     for (const auto& index:top) m_topPins.append(index);
@@ -867,7 +927,8 @@ void AdvancedTable::clearPinnedRows() { commitPins({},{}); }
 void AdvancedTable::showContextMenu(const QPoint& pos)
 {
     const auto clicked=m_tableView->indexAt(pos);
-    if (clicked.isValid() && !m_tableView->selectionModel()->isSelected(clicked))
+    const auto mode=m_tableView->selectionMode();
+    if (mode!=QAbstractItemView::NoSelection && clicked.isValid() && !m_tableView->selectionModel()->isSelected(clicked))
         m_tableView->selectionModel()->setCurrentIndex(clicked,QItemSelectionModel::ClearAndSelect |
             (m_tableView->selectionBehavior()==QAbstractItemView::SelectRows?QItemSelectionModel::Rows:QItemSelectionModel::NoUpdate));
     const QPersistentModelIndex source=mapToSource(clicked);
@@ -901,6 +962,8 @@ void AdvancedTable::showContextMenu(const QPoint& pos)
         auto* cell=menu->addAction(tr("复制单元格")); cell->setEnabled(source.isValid());
         connect(cell,&QAction::triggered,this,[source] { if(source.isValid()) QApplication::clipboard()->setText(source.data().toString()); });
         auto* all=menu->addAction(tr("选择当前页"));
+        all->setObjectName("selectPage");
+        all->setEnabled(mode!=QAbstractItemView::SingleSelection && mode!=QAbstractItemView::NoSelection && m_paged->rowCount()>0);
         connect(all,&QAction::triggered,m_tableView,&QTableView::selectAll);
         menu->addSeparator();
         for (const auto order:{Qt::AscendingOrder,Qt::DescendingOrder}) {

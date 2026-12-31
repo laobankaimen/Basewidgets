@@ -89,6 +89,7 @@ private:
     QGridLayout* m_layout = nullptr;
     QLabel* m_error = nullptr;
     QStringList m_zoneIds;
+    QPair<QDateTime,QDateTime> m_committed;
     QDate m_validStartDate, m_validEndDate;
     QTime m_validStartTime, m_validEndTime;
     int m_validPreset = 0;

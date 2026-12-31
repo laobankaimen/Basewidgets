@@ -4,6 +4,7 @@
  */
 
 #include <basewidgets/Dialogs/DialogUtils.h>
+#include <QPointer>
 #include <basewidgets/Core/FramelessDialog.h>
 
 #include <QCheckBox>
@@ -95,10 +96,10 @@ private:
 
 QFont DialogUtils::pickFont(QWidget* parent, const QFont& initial, bool* okOut, const QString& title)
 {
-    FramelessDialog dlg(true, parent);
-    dlg.setTitle(title.isEmpty() ? QObject::tr("选择字体") : title);
+    QPointer<FramelessDialog> dlg=new FramelessDialog(true,parent);
+    dlg->setTitle(title.isEmpty() ? QObject::tr("选择字体") : title);
 
-    auto* fd = new QFontDialog(initial, &dlg);
+    auto* fd = new QFontDialog(initial, dlg);
     fd->setProperty("bwMsgContent", QVariant(true));
     fd->setProperty("msgContent", QVariant(true));
     fd->setOption(QFontDialog::DontUseNativeDialog, true);
@@ -106,17 +107,19 @@ QFont DialogUtils::pickFont(QWidget* parent, const QFont& initial, bool* okOut, 
     fd->setWindowFlags(Qt::Widget);
     fd->installEventFilter(new FontDialogLocalizer(fd));
 
-    dlg.setContentWidget(fd);
-    dlg.setCustomDialogBtn(true, true, true);
-    QObject::connect(&dlg, &FramelessDialog::okButtonClicked, &dlg, &QDialog::accept);
-    QObject::connect(&dlg, &FramelessDialog::cancelButtonClicked, &dlg, &QDialog::reject);
+    dlg->setContentWidget(fd);
+    dlg->setCustomDialogBtn(true, true, true);
+    QObject::connect(dlg, &FramelessDialog::okButtonClicked, dlg, &QDialog::accept);
+    QObject::connect(dlg, &FramelessDialog::cancelButtonClicked, dlg, &QDialog::reject);
 
-    const bool ok = (dlg.exec() == QDialog::Accepted);
+    const bool ok = (dlg->exec() == QDialog::Accepted && dlg);
     if (okOut) *okOut = ok;
     // The embedded dialog has no native button box. `selectedFont()` is only
     // updated by QFontDialog's own accept path, while the preview and
     // `currentFont()` already reflect changes made by the user.
-    return ok ? fd->currentFont() : QFont();
+    const auto result = ok ? fd->currentFont() : QFont();
+    delete dlg.data();
+    return result;
 }
 
 } // namespace basewidgets

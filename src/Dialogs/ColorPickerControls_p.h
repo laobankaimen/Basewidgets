@@ -274,16 +274,24 @@ public:
 
     void start()
     {
-#ifdef Q_OS_WIN
-        m_isPicking = true;
+        if (m_isPicking) return;
+        if (active()) active()->stop();
+        active()=this;
+        m_isPicking=true;
+        QApplication::setOverrideCursor(Qt::CrossCursor);
+        qApp->installEventFilter(this);
         m_timer->start();
-#else
-        // Linux/Mac fallback: Use Qt's cursor tracking (simplified)
-        // For strict system API requirements on Linux, X11/XCB calls would be needed,
-        // but this provides a functional fallback using Qt's abstraction.
-        m_isPicking = true;
-        m_timer->start();
-#endif
+    }
+
+    bool eventFilter(QObject* watched,QEvent* event) override
+    {
+        if (event->type()==QEvent::Hide && watched==parent()) stop();
+        if ((event->type()==QEvent::KeyPress && static_cast<QKeyEvent*>(event)->key()==Qt::Key_Escape)
+            || (event->type()==QEvent::MouseButtonPress && static_cast<QMouseEvent*>(event)->button()==Qt::RightButton)) {
+            stop();
+            return true;
+        }
+        return false;
     }
 
     void stop()
@@ -292,6 +300,8 @@ public:
             return;
         }
         m_isPicking = false;
+        active()=nullptr;
+        qApp->removeEventFilter(this);
         m_timer->stop();
         if (QApplication::overrideCursor()) {
             QApplication::restoreOverrideCursor();
@@ -332,8 +342,8 @@ private slots:
                 // Note: This might pass the click through to the underlying window.
                 if (GetAsyncKeyState(VK_LBUTTON) & 0x8000) {
                     QColor c(GetRValue(color), GetGValue(color), GetBValue(color));
-                    emit colorPicked(c);
                     stop();
+                    emit colorPicked(c);
 
                     // Consume the click? Hard without hooks.
                     // We accept that it might click the window below.
@@ -341,12 +351,6 @@ private slots:
             }
         }
 #else
-        // Linux/Generic Qt Implementation
-        // Uses Qt to poll global cursor position and grab pixel
-
-        // Check for Esc key (requires window focus usually, so this is a limitation of polling)
-        // But we can check mouse buttons via Qt::GuiApplication if supported
-
         QPoint pos = QCursor::pos();
         QScreen* screen = QGuiApplication::screenAt(pos);
         if (!screen) screen = QGuiApplication::primaryScreen();
@@ -357,15 +361,9 @@ private slots:
             if (!px.isNull()) {
                 QColor c = px.toImage().pixelColor(0, 0);
 
-                // Detect click - In generic Qt without a window grab, it's hard to detect global clicks.
-                // We'll rely on a "hover to pick, click to confirm" strategy?
-                // Or simply: On Linux, we might MUST use the invisible window approach.
-                // But user asked for System API.
-                // Since we are on Windows env now, we provide this placeholder.
-
                 if (QGuiApplication::mouseButtons() & Qt::LeftButton) {
-                    emit colorPicked(c);
                     stop();
+                    emit colorPicked(c);
                 }
             }
         }
@@ -373,6 +371,10 @@ private slots:
     }
 
 private:
+    static ScreenPicker*& active() {
+        static ScreenPicker* session=nullptr;
+        return session;
+    }
     QTimer* m_timer;
     bool m_isPicking = false;
 };

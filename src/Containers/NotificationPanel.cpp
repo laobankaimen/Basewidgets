@@ -323,7 +323,11 @@ void NotificationPanel::refresh()
     if(!m_current.isEmpty()) {
         const auto item=m_model->message(m_current); if(item.id.isEmpty()) { showList(); return; }
         m_detailTitle->setText(item.title); m_time->setText(notificationSummary(item,QLocale())); m_time->setVisible(true);
-        if(m_body->toPlainText()!=item.body)m_body->setPlainText(item.body);
+        if (m_body->toPlainText()!=item.body) {
+            const int scroll=m_body->verticalScrollBar()->value();
+            m_body->setPlainText(item.body);
+            m_body->verticalScrollBar()->setValue(scroll);
+        }
         m_action->setText(item.actionText); m_action->setAccessibleName(item.actionText);
         m_action->setToolTip(Qt::convertFromPlainText(item.actionText)); m_action->setVisible(!item.actionText.isEmpty());
     }
@@ -341,7 +345,13 @@ void NotificationPanel::openMessage(const QString& id)
     m_returnScroll=m_list->verticalScrollBar()->value();
     m_current=id; const QPointer<NotificationPanel> self(this); m_model->markRead(id); if(!self)return;
     if(m_current!=id||!m_model||m_model->message(id).id.isEmpty())return;
-    m_stack->setCurrentWidget(m_detailPage); refresh(); m_body->setFocus(Qt::OtherFocusReason); emit messageActivated(id);
+    m_stack->setCurrentWidget(m_detailPage);
+    refresh();
+    m_body->setTextCursor(QTextCursor(m_body->document()));
+    m_body->verticalScrollBar()->setValue(0);
+    m_detailPage->findChild<QScrollArea*>("NotificationDetailScroll")->verticalScrollBar()->setValue(0);
+    m_body->setFocus(Qt::OtherFocusReason);
+    emit messageActivated(id);
 }
 void NotificationPanel::showList()
 {

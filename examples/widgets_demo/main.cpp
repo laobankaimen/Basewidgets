@@ -18,6 +18,10 @@ int main(int argc, char* argv[])
     QCoreApplication::setApplicationVersion(BASEWIDGETS_DEMO_VERSION);
     QGuiApplication::setDesktopFileName("org.basewidgets.demo");
 #ifdef UI_DEMO_CHECKS
+    if (app.arguments().value(1)=="--dialog-host-test") {
+        extern int runDialogHostTest();
+        return runDialogHostTest();
+    }
     if (app.arguments().value(1)=="--check-layout") {
         extern int runLayoutChecks(const QSize&);
         return runLayoutChecks(QSize(app.arguments().value(2).toInt(),app.arguments().value(3).toInt()));

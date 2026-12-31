@@ -5,9 +5,98 @@
 #include <QHBoxLayout>
 #include <QPalette>
 #include <QVBoxLayout>
+#include <QPainter>
+#include <QStyle>
+#include <QTextLayout>
+#include <QMouseEvent>
+#include <QtMath>
 
 namespace basewidgets {
 namespace {
+// QLabel 的 WordWrap 会以最长单词为最小宽度。保留其原始文本、buddy 和复制接口，
+// 在宽度不足时用同一份行布局计算高度、绘制和定位鼠标选区。
+class FieldLabel final : public Label {
+public:
+    explicit FieldLabel(QWidget* parent) : Label(parent) {}
+    QSize minimumSizeHint() const override { return {0,fontMetrics().height()}; }
+    QSize sizeHint() const override {
+        const int w=qMin(Label::sizeHint().width(),fontMetrics().averageCharWidth()*48);
+        return {w,heightForWidth(w)};
+    }
+    int heightForWidth(int w) const override {
+        if (!needsWrap(w)) return Label::heightForWidth(w);
+        QTextLayout lines;
+        return layoutText(lines,w);
+    }
+protected:
+    void paintEvent(QPaintEvent* event) override {
+        if (!needsWrap(width())) { Label::paintEvent(event); return; }
+        QPainter painter(this);
+        painter.setPen(palette().color(QPalette::WindowText));
+        QTextLayout lines;
+        layoutText(lines,width());
+        QVector<QTextLayout::FormatRange> selection;
+        if (hasSelectedText()) {
+            QTextCharFormat format;
+            format.setForeground(palette().highlightedText()); format.setBackground(palette().highlight());
+            selection.append({selectionStart(),selectedText().size(),format});
+        }
+        lines.draw(&painter,{},selection);
+    }
+    void mousePressEvent(QMouseEvent* e) override {
+        if (!needsWrap(width()) || e->button()!=Qt::LeftButton || !(textInteractionFlags()&Qt::TextSelectableByMouse)) {
+            Label::mousePressEvent(e); return;
+        }
+        m_anchor=cursorAt(e->pos()); setSelection(m_anchor,0);
+    }
+    void mouseMoveEvent(QMouseEvent* e) override {
+        if (m_anchor<0) { Label::mouseMoveEvent(e); return; }
+        const int pos=cursorAt(e->pos()); setSelection(qMin(m_anchor,pos),qAbs(pos-m_anchor));
+    }
+    void mouseReleaseEvent(QMouseEvent* e) override {
+        if (m_anchor<0) Label::mouseReleaseEvent(e);
+        m_anchor=-1;
+    }
+private:
+    bool needsWrap(int w) const { return w<Label::minimumSizeHint().width(); }
+    int layoutText(QTextLayout& lines,int w) const {
+        QString value=text(); value.replace('\n',QChar::LineSeparator);
+        if (buddy()) {
+            // 显示文本去掉助记键标记，QLabel 仍负责注册快捷键。
+            QVector<QTextLayout::FormatRange> shortcuts;
+            for (int i=0;i+1<value.size();++i) {
+                if (value[i]!='&') continue;
+                value.remove(i,1);
+                if (value[i]=='&' || !style()->styleHint(QStyle::SH_UnderlineShortcut,nullptr,this)) continue;
+                QTextCharFormat underline; underline.setFontUnderline(true);
+                shortcuts.append({i,1,underline});
+            }
+            lines.setFormats(shortcuts);
+        }
+        lines.setText(value); lines.setFont(font());
+        QTextOption option; option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+        option.setTextDirection(layoutDirection()); option.setAlignment(Qt::AlignLeading);
+        lines.setTextOption(option);
+        qreal y=0;
+        lines.beginLayout();
+        for (;;) {
+            auto line=lines.createLine(); if (!line.isValid()) break;
+            line.setLineWidth(qMax(1,w)); line.setPosition({0,y}); y+=line.height();
+        }
+        lines.endLayout();
+        return qMax(fontMetrics().height(),qCeil(y));
+    }
+    int cursorAt(const QPoint& point) const {
+        QTextLayout lines; layoutText(lines,width());
+        for (int i=0;i<lines.lineCount();++i) {
+            const auto line=lines.lineAt(i);
+            if (point.y()<line.y()+line.height()) return line.xToCursor(point.x());
+        }
+        return text().size();
+    }
+    int m_anchor=-1;
+};
+
 void setTextColor(QWidget* widget, const QColor& color)
 {
     if (!widget) return;
@@ -45,7 +134,7 @@ void FormField::init()
     auto* header = new QHBoxLayout;
     header->setContentsMargins(0, 0, 0, 0);
     header->setSpacing(4);
-    m_label = new Label(this);
+    m_label = new FieldLabel(this);
     m_label->setObjectName("FormFieldLabel");
     m_label->setTextFormat(Qt::PlainText);
     m_label->setWordWrap(true);
@@ -65,7 +154,7 @@ void FormField::init()
     fieldLayout->setSpacing(0);
     root->addWidget(m_fieldHost);
 
-    m_hint = new Label(this);
+    m_hint = new FieldLabel(this);
     m_hint->setObjectName("FormFieldHint");
     m_hint->setTextFormat(Qt::PlainText);
     m_hint->setWordWrap(true);

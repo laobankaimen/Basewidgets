@@ -1,3 +1,6 @@
+#include <QTimer>
+#include "../Inputs/SubmitLineEdit_p.h"
+#include <basewidgets/Core/UiScaleManager.h>
 #include "FilePickerHelpers_p.h"
 /*
  * Author: zhoutao@zkhx.com
@@ -63,7 +66,7 @@ QString FilePickerWidget::selectedPath() const
             && QFileInfo(name).fileName()!=".." && !name.endsWith("/") && !name.endsWith("\\")
             && !name.endsWith("."+m_suffix,Qt::CaseInsensitive)) name+="."+m_suffix;
     }
-    if (name.isEmpty()) return m_mode==OpenDirectory?m_model->rootPath():m_selectedPath;
+    if (name.isEmpty()) return m_mode==OpenDirectory?m_model->rootPath():QString();
     
     QFileInfo fi(name);
     if (fi.isAbsolute()) return name;
@@ -93,7 +96,6 @@ void FilePickerWidget::setupUi(const QString& initialDir, const QString& filter)
     // The top bar contains navigation buttons (Back, Forward, Up, Home) and address bar
     m_topBar = new QFrame(this);
     m_topBar->setObjectName("FilePickerTopBar");
-    m_topBar->setFixedHeight(qMax(40,fontMetrics().height()+16));
 
     auto* topLayout = new QHBoxLayout(m_topBar);
     topLayout->setContentsMargins(5, 5, 5, 5);
@@ -126,10 +128,9 @@ void FilePickerWidget::setupUi(const QString& initialDir, const QString& filter)
     btnRefresh->setObjectName("FilePickerRefresh");
 
     // Address Bar
-    addrEdit = new QLineEdit(this);
+    addrEdit = new SubmitLineEdit(this);
     addrEdit->setObjectName("FilePickerAddress");
     addrEdit->setPlaceholderText(tr("输入文件夹路径…"));
-    addrEdit->setFixedHeight(30);
     addrEdit->setMinimumWidth(80);
 
     btnGo = createNavBtn("跳转", "arrow_right");
@@ -158,7 +159,7 @@ void FilePickerWidget::setupUi(const QString& initialDir, const QString& filter)
     // Sidebar
     m_sidebar = new QListWidget(m_splitter);
     m_sidebar->setFrameShape(QFrame::NoFrame);
-    m_sidebar->setFixedWidth(136);
+    m_sidebar->setObjectName("FilePickerPlaces");
     m_sidebar->setIconSize(QSize(20, 20));
 
     // Views
@@ -189,6 +190,7 @@ void FilePickerWidget::setupUi(const QString& initialDir, const QString& filter)
     
     // Icon View (Grid Mode)
     m_iconView = new QListView(m_viewStack);
+    m_iconView->setObjectName("FilePickerGrid");
     m_iconView->setModel(m_model);
     m_iconView->setViewMode(QListView::IconMode);
     m_iconView->setFrameShape(QFrame::NoFrame);
@@ -233,14 +235,12 @@ void FilePickerWidget::setupUi(const QString& initialDir, const QString& filter)
     m_nameEdit = new QLineEdit(this);
     m_nameEdit->setObjectName("FilePickerName");
     lblName->setBuddy(m_nameEdit);
-    m_nameEdit->setFixedHeight(qMax(28,fontMetrics().height()+8));
 
     QLabel* lblType = new QLabel(tr("文件类型:"), this);
 
     m_filterCombo = new QComboBox(this);
     m_filterCombo->setObjectName("FilePickerFilter");
     lblType->setBuddy(m_filterCombo);
-    m_filterCombo->setFixedHeight(qMax(28,fontMetrics().height()+8));
     // Remove fixed width constraints to let it expand in grid
     m_filterCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 
@@ -274,8 +274,9 @@ void FilePickerWidget::setupUi(const QString& initialDir, const QString& filter)
     m_filterCombo->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
     
     m_statusLabel = new QLabel(this);
+    m_statusLabel->setTextFormat(Qt::PlainText);
+    m_statusLabel->setObjectName("FilePickerStatus");
     m_statusLabel->setSizePolicy(QSizePolicy::Ignored,QSizePolicy::Fixed);
-    m_statusLabel->setFixedHeight(fontMetrics().height()+4);
     bottomLayout->addWidget(m_statusLabel, 1, 0, 1, 3);
 
     if (m_mode == OpenDirectory) {
@@ -315,12 +316,7 @@ void FilePickerWidget::setupUi(const QString& initialDir, const QString& filter)
     connect(btnRefresh, &QToolButton::clicked, [this](){
         reloadDirectory();
     });
-    connect(btnGo, &QToolButton::clicked, [this](){
-        QString p = addrEdit->text();
-        if (QFileInfo::exists(p) && QFileInfo(p).isDir()) {
-            onPathChanged(p);
-        }
-    });
+    connect(btnGo,&QToolButton::clicked,this,[this] { onPathChanged(addrEdit->text()); });
     connect(addrEdit, &QLineEdit::returnPressed, btnGo, &QToolButton::click);
     
     connect(btnViewMode, &QToolButton::toggled, [this](bool checked){
@@ -337,9 +333,7 @@ void FilePickerWidget::setupUi(const QString& initialDir, const QString& filter)
 
     // Views
     connect(m_treeView, &QTreeView::doubleClicked, this, &FilePickerWidget::onViewDoubleClicked);
-    connect(m_treeView, &QTreeView::clicked, this, &FilePickerWidget::onViewClicked);
     connect(m_iconView, &QListView::doubleClicked, this, &FilePickerWidget::onViewDoubleClicked);
-    connect(m_iconView, &QListView::clicked, this, &FilePickerWidget::onViewClicked);
 
     // Filter
     connect(m_filterCombo, &QComboBox::currentTextChanged, this, [this](const QString& text){
@@ -382,6 +376,11 @@ void FilePickerWidget::setupUi(const QString& initialDir, const QString& filter)
     // Avoid synchronous mountedVolumes(): disconnected/network mounts can block
     // the GUI for seconds. Drives remain reachable through the editable location.
     addPlace(tr("文件系统"),QDir::rootPath(),QStyle::SP_DriveHDIcon);
+    // 仅首次布局和字体缩放时计算建议宽度，普通窗口调整保留用户分配。
+    connect(m_splitter,&QSplitter::splitterMoved,this,[this] { m_sidebarAdjusted=true; });
+    UiScaleManager::instance()->bind(this,[this] {
+        QTimer::singleShot(0,this,[this] { sizeSidebar(); });
+    });
     connectModelSignals();
     connect(m_nameEdit,&QLineEdit::textEdited,this,[this](const QString& text) {
         ++m_refreshGeneration;
@@ -410,12 +409,21 @@ void FilePickerWidget::setupUi(const QString& initialDir, const QString& filter)
 void FilePickerWidget::connectModelSignals()
 {
     connect(m_model,&QFileSystemModel::directoryLoaded,this,[this](const QString& path) {
-        if(path==m_model->rootPath())m_statusLabel->setText(tr("%1 个项目").arg(m_model->rowCount(m_treeView->rootIndex())));
+        if(path==m_model->rootPath() && addrEdit->text()==path)m_statusLabel->setText(tr("%1 个项目").arg(m_model->rowCount(m_treeView->rootIndex())));
     });
     connect(m_treeView->selectionModel(),&QItemSelectionModel::selectionChanged,this,[this] {
         ++m_refreshGeneration;
-        const auto rows=m_treeView->selectionModel()->selectedRows(0);
-        if(rows.isEmpty()) { m_selectedPaths.clear(); m_selectedPath.clear(); if(m_mode!=SaveFile)m_nameEdit->clear(); return; }
+        // 网格只选择第一列，clicked 也会在 Ctrl 取消选择后发出。只读实际选区。
+        QModelIndexList rows;
+        for (const auto& index:m_treeView->selectionModel()->selectedIndexes())
+            if (index.column()==0) rows.append(index);
+        if (rows.isEmpty()) {
+            if (!m_selectedPath.isEmpty() && m_nameEdit->text()==QFileInfo(m_selectedPath).fileName())
+                m_nameEdit->clear();
+            m_selectedPaths.clear(); m_selectedPath.clear();
+            return;
+        }
+        for (const auto& row:rows) if (!m_model->isDir(row)) { onViewClicked(row); return; }
         onViewClicked(rows.first());
     });
 }
@@ -431,7 +439,8 @@ void FilePickerWidget::reloadDirectory()
     auto* oldModel=m_model;
     auto* oldSelection=m_treeView->selectionModel();
     QSet<QString> selectedPaths;
-    for (const auto& index:oldSelection->selectedRows(0)) selectedPaths.insert(oldModel->filePath(index));
+    for (const auto& index:oldSelection->selectedIndexes())
+        if (index.column()==0) selectedPaths.insert(oldModel->filePath(index));
     const QString currentPath=oldModel->filePath(oldSelection->currentIndex());
     const int listScroll=m_treeView->verticalScrollBar()->value();
     const int iconScroll=m_iconView->verticalScrollBar()->value();
@@ -482,7 +491,7 @@ void FilePickerWidget::onPathChanged(const QString& path)
 {
     // Normalize path separators to native format (e.g., backslashes on Windows)
     const QFileInfo target(path);
-    if(!target.exists()||!target.isDir()) { m_statusLabel->setText(tr("文件夹不存在：%1").arg(path)); return; }
+    if(path.trimmed().isEmpty()||!target.exists()||!target.isDir()) { m_statusLabel->setText(tr("文件夹不存在：%1").arg(path)); return; }
     QString cleanPath = QDir::cleanPath(target.absoluteFilePath());
     
     // Check if we are navigating to the current path; if so, just refresh without adding to history
@@ -594,12 +603,21 @@ void FilePickerWidget::onViewClicked(const QModelIndex& index)
     }
 }
 
+void FilePickerWidget::sizeSidebar()
+{
+    if (m_sidebarAdjusted || width()<600) return;
+    const int wanted=qMax(UiMetrics::dp(this,136),m_sidebar->sizeHintForColumn(0)+24);
+    const int side=qMin(width()/3,wanted);
+    m_splitter->setSizes({side,width()-side-m_splitter->handleWidth()});
+    m_sidebarInitialized=true;
+}
+
 void FilePickerWidget::resizeEvent(QResizeEvent* event)
 {
     QWidget::resizeEvent(event);
     const bool compact=width()<600;
     m_sidebar->setVisible(!compact);
-    m_splitter->setSizes({compact?0:136,qMax(1,width()-(compact?0:137))});
+    if (!compact && !m_sidebarInitialized) sizeSidebar();
     btnHome->setVisible(!compact); btnForward->setVisible(!compact);
     btnViewMode->setVisible(width()>=450);
     m_treeView->setColumnHidden(2,width()<700);

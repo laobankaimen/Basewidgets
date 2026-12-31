@@ -158,6 +158,12 @@ InputsPage::InputsPage(QWidget* parent) : StyledWidget(parent)
     connect(clear,&QPushButton::clicked,tokenField,&FormField::clearError);
     fieldLayout->addStretch();
     // 控件只展示调用方给出的校验结果，不自行读取或校验业务数据。
+    connect(token,&QLineEdit::textChanged,tokenField,[tokenField](const QString& value) {
+        if (tokenField->hasError() && value.size()>=12) tokenField->clearError();
+    });
+    connect(recipient,&QLineEdit::textChanged,recipientField,[recipientField](const QString& value) {
+        if (recipientField->hasError() && !value.trimmed().isEmpty()) recipientField->clearError();
+    });
     connect(validate, &QPushButton::clicked, tokenField, [tokenField, token,recipientField,recipient] {
         recipientField->setError(recipient->text().trimmed().isEmpty() ? QString("请输入通知邮箱。") : QString());
         tokenField->setError(token->text().size() >= 12 ? QString() : QString("访问令牌至少需要 12 个字符。"));

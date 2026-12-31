@@ -16,6 +16,93 @@ class InputsTests : public QObject {
     Q_OBJECT
     QTemporaryDir output;
 private slots:
+    void chipTextDoesNotAssignMnemonic()
+    {
+        FilterChip chip("R&D"); chip.show(); chip.activateWindow(); QTest::qWait(10);
+        QCOMPARE(chip.text(),QString("R&D")); QVERIFY(chip.shortcut().isEmpty());
+        QTest::keyClick(&chip,Qt::Key_D,Qt::AltModifier); QTest::qWait(120); QVERIFY(!chip.isChecked());
+        chip.setShortcut(QKeySequence("Alt+S")); chip.setText("A&B"); QCOMPARE(chip.shortcut(),QKeySequence("Alt+S"));
+        QTest::keyClick(&chip,Qt::Key_S,Qt::AltModifier); QTRY_VERIFY(chip.isChecked());
+    }
+    void searchableFocusCommitRejectsAmbiguousAndDisabled()
+    {
+        QWidget host; QVBoxLayout layout(&host);
+        SearchableComboBox combo; QLineEdit other;
+        layout.addWidget(&combo); layout.addWidget(&other);
+        for (auto text:{"Alpha","Charlie","Station","Station","Delta"}) combo.addItem(text,combo.count()+10);
+        auto* model=qobject_cast<QStandardItemModel*>(combo.model()); QVERIFY(model);
+        model->item(1)->setEnabled(false); model->item(4)->setSelectable(false);
+        host.show(); host.activateWindow(); QTest::qWait(10);
+        QSignalSpy activated(&combo,QOverload<int>::of(&QComboBox::activated));
+        QSignalSpy changed(&combo,QOverload<int>::of(&QComboBox::currentIndexChanged));
+        QSignalSpy rejected(&combo,&SearchableComboBox::inputRejected);
+        for (auto text:{"Charlie","Station","Delta"}) {
+            for (int way=0;way<3;++way) {
+                host.activateWindow(); QTest::qWait(10); combo.setFocus(); QVERIFY(combo.hasFocus());
+                combo.lineEdit()->selectAll(); QTest::keyClicks(combo.lineEdit(),text); QTest::qWait(15);
+                if (way==2) QTest::mouseClick(&other,Qt::LeftButton);
+                else QTest::keyClick(QApplication::focusWindow(),Qt::Key_Tab,way ? Qt::ShiftModifier : Qt::NoModifier);
+                QTest::qWait(20);
+                QVERIFY2(other.hasFocus(),qPrintable(QString("%1 method %2").arg(text).arg(way)));
+                QCOMPARE(combo.currentText(),QString("Alpha")); QCOMPARE(combo.currentData().toInt(),10);
+                QCOMPARE(changed.count(),0); QCOMPARE(activated.count(),0);
+            }
+        }
+        QCOMPARE(rejected.count(),9);
+        host.activateWindow(); QTest::qWait(10); combo.setRestoreOnInvalidInput(false); combo.setFocus(); combo.setEditText("Charlie"); other.setFocus();
+        QApplication::processEvents(); QCOMPARE(combo.currentText(),QString("Charlie")); QCOMPARE(combo.currentData().toInt(),10);
+    }
+    void imeDefersSearchAcrossSelectionReplacement()
+    {
+        SearchEdit edit; edit.setDebounceInterval(30); edit.show(); edit.setFocus();
+        QSignalSpy requests(&edit,&SearchEdit::searchRequested);
+        edit.setText("old"); edit.selectAll();
+        QInputMethodEvent preedit("zh",{}); QApplication::sendEvent(&edit,&preedit);
+        QTest::qWait(70); QCOMPARE(requests.size(),0);
+        QInputMethodEvent commit; commit.setCommitString("中"); QApplication::sendEvent(&edit,&commit);
+        QTest::qWait(70); QCOMPARE(requests.count(),1); QCOMPARE(requests.takeFirst().first().toString(),QString("中"));
+        QInputMethodEvent next("guo",{}),cancel; QApplication::sendEvent(&edit,&next); QApplication::sendEvent(&edit,&cancel);
+        QTest::qWait(70); QCOMPARE(requests.count(),0);
+        edit.setText("old"); edit.selectAll();
+        QApplication::sendEvent(&edit,&preedit); QApplication::sendEvent(&edit,&cancel);
+        QTest::qWait(70); QCOMPARE(requests.count(),0);
+        edit.setText("clear me");
+        edit.clear(); QTRY_COMPARE(requests.count(),1); QCOMPARE(requests.first().first().toString(),QString());
+    }
+    void formBreaksLongWordsAndPreservesCopy()
+    {
+        QScrollArea scroll; scroll.setWidgetResizable(true); scroll.resize(450,420);
+        auto* field=new FormField("&Name",new QLineEdit); scroll.setWidget(field); scroll.show();
+        const auto path=QString("路径 /data/")+QString(180,'M')+"/end";
+        for (int pixels:{16,24}) {
+            auto font=field->font(); font.setPixelSize(pixels); field->setFont(font);
+            field->setLabel("&Name "+path); field->setHelpText(path); field->setError("错误 "+path);
+            QApplication::processEvents();
+            auto* hint=field->findChild<QLabel*>("FormFieldHint"); auto* label=field->findChild<QLabel*>("FormFieldLabel");
+            QCOMPARE(label->buddy(),field->field()); QCOMPARE(scroll.horizontalScrollBar()->maximum(),0);
+            QVERIFY(label->height()>=label->heightForWidth(label->width()));
+            QVERIFY(hint->height()>=hint->heightForWidth(hint->width()));
+            QVERIFY(label->heightForWidth(400)>3*pixels); QVERIFY(hint->heightForWidth(400)>3*pixels);
+            hint->setSelection(0,hint->text().size()); QCOMPARE(hint->selectedText(),field->error());
+            QCOMPARE(field->field()->accessibleDescription(),field->error()); field->clearError();
+            QCOMPARE(hint->text(),path); QCOMPARE(scroll.horizontalScrollBar()->maximum(),0);
+        }
+    }
+    void repeatedLocalHourKeepsAbsoluteEndpoints()
+    {
+        const QTimeZone zone("America/New_York"); if (!zone.isValid()) QSKIP("Missing New York time zone");
+        DateRangePicker picker; picker.setIncludeTime(true); picker.setTimeZone(zone);
+        const QDate date(2025,11,2);
+        const QDateTime start(date,QTime(5,45),Qt::UTC),end(date,QTime(6,15),Qt::UTC);
+        QSignalSpy changed(&picker,&DateRangePicker::rangeChanged);
+        picker.setRange(end,start); QCOMPARE(changed.count(),1);
+        const auto range=picker.range(); QCOMPARE(range.first.toUTC(),start); QCOMPARE(range.second.toUTC(),end);
+        QCOMPARE(range.first.offsetFromUtc(),-14400); QCOMPARE(range.second.offsetFromUtc(),-18000);
+        QCOMPARE(changed.first()[0].toDateTime(),range.first); QCOMPARE(changed.first()[1].toDateTime(),range.second);
+        picker.setTimeZone(QTimeZone("UTC")); QCOMPARE(picker.range(),range); QCOMPARE(changed.count(),1);
+        auto* time=picker.findChildren<QTimeEdit*>(QString(),Qt::FindDirectChildrenOnly).first();
+        time->setTime(QTime(1,30)); QCOMPARE(picker.range(),range); QVERIFY(!time->accessibleDescription().isEmpty());
+    }
     void lineEditCompatibilityEntryKeepsOwnershipAndText()
     {
         class CompatibleEdit : public LineEdit { public: using LineEdit::applyStylesheet; };

@@ -22,9 +22,12 @@ signals:
     void searchRequested(const QString& text);
 protected:
     void keyPressEvent(QKeyEvent*) override; ///< Escape 清空可编辑内容，沿用同一延迟提交规则。
+    void inputMethodEvent(QInputMethodEvent*) override;
     void changeEvent(QEvent*) override;
 private:
     void updateIcon();
+    bool m_composing=false;
+    bool m_resumeSearch=false;
     QTimer* m_timer=nullptr;
     QAction* m_searchAction=nullptr;
 };

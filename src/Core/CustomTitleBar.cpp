@@ -10,6 +10,9 @@
 #include <basewidgets/Inputs/LineEdit.h>
 #include <basewidgets/Inputs/ElidedLabel.h>
 #include <QLabel>
+#include <QHelpEvent>
+#include <QTextDocument>
+#include <QToolTip>
 #include <QMouseEvent>
 #include <QKeyEvent>
 #include <QApplication>
@@ -181,13 +184,15 @@ void CustomTitleBar::setSearchText(const QString& text) { syncSearch(text); }
 QString CustomTitleBar::searchText() const { return m_searchEdit->text(); }
 void CustomTitleBar::syncSearch(const QString& text)
 {
-    const bool changed=m_searchEdit->text()!=text || m_popupSearchEdit->text()!=text;
-    QLineEdit* source = qobject_cast<QLineEdit*>(sender());
-    { const QSignalBlocker a(m_searchEdit),b(m_popupSearchEdit);
-      if (source != m_searchEdit && m_searchEdit->text()!=text) m_searchEdit->setText(text);
-      if (source != m_popupSearchEdit && m_popupSearchEdit->text()!=text) m_popupSearchEdit->setText(text);
+    const QString value=text.left(m_searchEdit->maxLength());
+    const bool changed=m_searchEdit->text()!=value || m_popupSearchEdit->text()!=value;
+    {
+        const QSignalBlocker a(m_searchEdit),b(m_popupSearchEdit);
+        m_popupSearchEdit->setMaxLength(m_searchEdit->maxLength());
+        if (m_searchEdit->text()!=value) m_searchEdit->setText(value);
+        if (m_popupSearchEdit->text()!=value) m_popupSearchEdit->setText(value);
     }
-    if(changed)emit searchTextChanged(text);
+    if (changed) emit searchTextChanged(value);
 }
 void CustomTitleBar::setUserInfo(const QString& name,const QPixmap& avatar,const QString& detail)
 {
@@ -331,7 +336,10 @@ void CustomTitleBar::layoutChildren()
     const bool overflowSettings=settings && (width()<dp(500) || (centered&&width()<dp(800)));
     const bool overflowUser=user && (width()<dp(360) || (centered&&width()<dp(700)));
     const bool overflowSearch=search && (width()<dp(300) || (centered&&width()<dp(500)));
-    m_searchOverflow->setEnabled(m_searchButton->isEnabled());
+    const bool searchEnabled=m_searchEdit->isEnabled() && m_searchButton->isEnabled();
+    m_searchOverflow->setEnabled(searchEnabled);
+    m_popupSearchEdit->setEnabled(searchEnabled);
+    if (!searchEnabled) m_searchPopup->hide();
     m_settingsOverflow->setMenu(m_settings->menu()); m_settingsOverflow->setEnabled(m_settings->isEnabled());
     m_userOverflow->setMenu(m_user->menu()); m_userOverflow->setEnabled(m_user->isEnabled());
     m_userOverflow->setText(m_userName.isEmpty()?tr("用户"):tr("用户：%1").arg(m_userName));
@@ -391,7 +399,7 @@ void CustomTitleBar::layoutChildren()
     placeRight(m_searchEdit,qMin(dp(220),qMax(dp(160),right-left-dp(286))),inlineSearch);
     placeRight(m_searchButton,dp(36),search&&!inlineSearch&&!overflowSearch);
     if(!search)m_searchPopup->hide();
-    m_searchShortcut->setEnabled(search&&m_searchButton->isEnabled()&&!m_searchShortcut->key().isEmpty());
+    m_searchShortcut->setEnabled(search&&searchEnabled&&!m_searchShortcut->key().isEmpty());
     if (search && editingPopup && inlineSearch) {
         transferSelection(m_popupSearchEdit,m_searchEdit);
         m_searchPopup->hide(); m_searchEdit->setFocus(Qt::OtherFocusReason);
@@ -427,9 +435,11 @@ void CustomTitleBar::layoutChildren()
 }
 void CustomTitleBar::focusSearch()
 {
-    if(!m_searchVisible || m_profile!=Profile::MainWindow || !isVisible() || !isEnabled() || !m_searchButton->isEnabled())return;
+    if(!m_searchVisible || m_profile!=Profile::MainWindow || !isVisible() || !isEnabled() || !m_searchButton->isEnabled() || !m_searchEdit->isEnabled())return;
     if(!m_searchEdit->isHidden()) { m_searchEdit->setFocus(Qt::ShortcutFocusReason); m_searchEdit->selectAll(); return; }
     QWidget* anchor=m_searchButton->isHidden()?static_cast<QWidget*>(m_more):static_cast<QWidget*>(m_searchButton);
+    m_popupSearchEdit->setMaxLength(m_searchEdit->maxLength());
+    m_popupSearchEdit->setReadOnly(m_searchEdit->isReadOnly());
     PopupPlacement::attach(m_searchPopup, anchor, {{360, 0}, Qt::AlignRight, 4});
     m_searchPopup->show(); m_popupSearchEdit->setFocus(Qt::ShortcutFocusReason); m_popupSearchEdit->selectAll();
 }
@@ -468,7 +478,9 @@ void CustomTitleBar::paintEvent(QPaintEvent*)
 }
 bool CustomTitleBar::eventFilter(QObject* watched,QEvent* event)
 {
-    if((watched==m_notifications || watched==m_settings || watched==m_user || watched==m_searchButton)
+    if (watched==m_searchEdit && event->type()==QEvent::EnabledChange && m_searchButton)
+        m_searchButton->setEnabled(m_searchEdit->isEnabled());
+    if((watched==m_searchEdit || watched==m_notifications || watched==m_settings || watched==m_user || watched==m_searchButton)
        && event->type()==QEvent::EnabledChange) layoutChildren();
     if ((watched==m_popupSearchEdit || watched==m_searchEdit) && event->type()==QEvent::KeyPress) {
         auto* key=static_cast<QKeyEvent*>(event);
@@ -484,6 +496,14 @@ bool CustomTitleBar::eventFilter(QObject* watched,QEvent* event)
 }
 bool CustomTitleBar::event(QEvent* event)
 {
+    if (event->type()==QEvent::ToolTip && m_titleLabel && m_titleLabel->isVisible()) {
+        auto* help=static_cast<QHelpEvent*>(event);
+        const auto area=m_titleLabel->geometry();
+        if (area.contains(help->pos()) && m_titleLabel->fontMetrics().horizontalAdvance(title())>area.width()) {
+            QToolTip::showText(help->globalPos(),Qt::convertFromPlainText(title()),this,area);
+            return true;
+        }
+    }
     // Compositors can consume the release during native move. Do not leave the
     // fallback drag active after a grab is cancelled, the window deactivates or hides.
     if (event->type()==QEvent::UngrabMouse || event->type()==QEvent::WindowDeactivate

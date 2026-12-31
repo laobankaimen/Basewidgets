@@ -34,6 +34,7 @@ void NotificationPopup::popup(QWidget* anchor)
     reposition();
     m_panel->showList();
     show();
+    if (!isVisible()) return;
     if(auto* button=qobject_cast<QAbstractButton*>(anchor))button->setDown(true);
     m_panel->setFocus(Qt::PopupFocusReason);
 }

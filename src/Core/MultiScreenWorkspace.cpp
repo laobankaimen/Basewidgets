@@ -173,7 +173,8 @@ void MultiScreenWorkspace::synchronizeScreens()
 void MultiScreenWorkspace::activatePrimary()
 {
     if(!m_primary||m_stopped)return;
-    if(m_primary->isMinimized())m_primary->showNormal(); else m_primary->show();
+    if (m_primary->isMinimized()) m_primary->setWindowState(m_primary->windowState() & ~Qt::WindowMinimized);
+    m_primary->show();
     m_primary->raise(); m_primary->activateWindow();
 }
 }

@@ -1,3 +1,4 @@
+#include <QPointer>
 #include <basewidgets/Charts/HistoryHeatmapPlot.h>
 #include <basewidgets/Core/FramelessDialog.h>
 #include <QDoubleSpinBox>
@@ -185,18 +186,19 @@ void HistoryHeatmapPlot::extendContextMenu(QMenu* menu,const QPointF& point)
 }
 void HistoryHeatmapPlot::editColors()
 {
-    FramelessDialog dialog(true,this); dialog.setTitle(tr("色标与显示门限"));
+    QPointer<FramelessDialog> dialog=new FramelessDialog(true,this); dialog->setTitle(tr("色标与显示门限"));
     auto* body=new QWidget; auto* form=new QFormLayout(body);
     auto make=[&](double value) { auto* spin=new QDoubleSpinBox(body); spin->setDecimals(3); spin->setRange(-1e12,1e12); spin->setValue(value); return spin; };
     auto* lower=make(m_lower); auto* upper=make(m_upper); auto* threshold=make(m_threshold);
     auto* enabled=new QCheckBox(tr("隐藏低于门限的单元格（不修改原始值）"),body); enabled->setChecked(m_thresholdEnabled);
     auto* error=new QLabel(body); error->setWordWrap(true);
     form->addRow(tr("色标下限"),lower); form->addRow(tr("色标上限"),upper); form->addRow(tr("显示门限"),threshold); form->addRow(enabled); form->addRow(error);
-    dialog.setContentWidget(body);
-    connect(&dialog,&FramelessDialog::okButtonClicked,&dialog,[&] {
+    dialog->setContentWidget(body);
+    connect(dialog,&FramelessDialog::okButtonClicked,dialog,[&] {
         if(lower->value()>=upper->value()) { error->setText(tr("色标上限必须大于下限")); return; }
-        setLevelRange(lower->value(),upper->value()); setDisplayThreshold(threshold->value(),enabled->isChecked()); dialog.accept();
+        setLevelRange(lower->value(),upper->value()); setDisplayThreshold(threshold->value(),enabled->isChecked()); dialog->accept();
     });
-    connect(&dialog,&FramelessDialog::cancelButtonClicked,&dialog,&QDialog::reject); dialog.exec();
+    connect(dialog,&FramelessDialog::cancelButtonClicked,dialog,&QDialog::reject); dialog->exec();
+    delete dialog.data();
 }
 }

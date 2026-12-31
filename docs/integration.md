@@ -110,6 +110,8 @@ cmake --build build --parallel 4
 | `BASEWIDGETS_HOST_RESOURCE_BUILDER` | 空 | 交叉编译时指定宿主资源生成器 |
 | `BASEWIDGETS_INSTALL_TO_SYSTEM_PREFIX` | OFF | 允许配置默认系统安装前缀；默认改用构建目录安装树 |
 
+更新共享库时请使用同一安装前缀下配套的头文件和库重新编译消费端。源码接口兼容不保证跨版本二进制布局兼容。
+
 导出目标传播 `cxx_std_14`，消费端自动继承所需语言标准。安装包要求不低于构建库时的 Qt 版本，并拒绝不兼容的预加载 Qt Core target；源码支持 5.11 不表示用 5.15 编译的二进制可运行于 5.11。
 
 BaseWidgets 构建为共享库。示例自检 `UI_DEMO_CHECKS` 要求 `UI_BUILD_EXAMPLES=ON`。仅验证库行为时可关闭示例并开启 `UI_BUILD_TESTS`。可选 `UI_ENABLE_PLUGIN_RELEASE` 依赖仓库外的插件发布工程，常规接入保持 OFF。

@@ -125,7 +125,10 @@ protected:
                && rowChecks->isCheckable(currentIndex().row()) && rowChecks->toggle)rowChecks->toggle(currentIndex().row());
             event->accept(); return;
         }
+        const bool activate=(event->key()==Qt::Key_Return || event->key()==Qt::Key_Enter)
+            && currentIndex().isValid() && (currentIndex().flags() & Qt::ItemIsEnabled);
         TableView::keyPressEvent(event);
+        if (activate) event->accept();
     }
 private:
     struct ColumnWidth { int measured=0, applied=0; };

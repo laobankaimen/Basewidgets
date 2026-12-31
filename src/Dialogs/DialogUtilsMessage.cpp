@@ -92,44 +92,35 @@ QWidget* createMessageBody(QWidget* parent, const QString& text, const QString& 
 
 } // namespace
 
+static void showMessage(QWidget* parent, const QString& title, const QString& text, const QString& shape)
+{
+    QPointer<FramelessDialog> dlg=new FramelessDialog(true,parent);
+    dlg->setTitle(title);
+    dlg->setContentWidget(createMessageBody(dlg, text, shape));
+    dlg->setCustomDialogBtn(true, false);
+    QObject::connect(dlg, &FramelessDialog::okButtonClicked, dlg, &QDialog::accept);
+    dlg->exec();
+    delete dlg.data();
+}
+
 void DialogUtils::messageInfo(QWidget* parent, const QString& title, const QString& text)
 {
-    FramelessDialog dlg(true, parent);
-    dlg.setTitle(title);
-    dlg.setContentWidget(createMessageBody(&dlg, text, "info"));
-    dlg.setCustomDialogBtn(true, false);
-    QObject::connect(&dlg, &FramelessDialog::okButtonClicked, &dlg, &QDialog::accept);
-    dlg.exec();
+    showMessage(parent,title,text,"info");
 }
 
 void DialogUtils::messageWarning(QWidget* parent, const QString& title, const QString& text)
 {
-    FramelessDialog dlg(true, parent);
-    dlg.setTitle(title);
-    dlg.setContentWidget(createMessageBody(&dlg, text, "warning"));
-    dlg.setCustomDialogBtn(true, false);
-    QObject::connect(&dlg, &FramelessDialog::okButtonClicked, &dlg, &QDialog::accept);
-    dlg.exec();
+    showMessage(parent,title,text,"warning");
 }
 
 void DialogUtils::messageError(QWidget* parent, const QString& title, const QString& text)
 {
-    FramelessDialog dlg(true, parent);
-    dlg.setTitle(title);
-    dlg.setContentWidget(createMessageBody(&dlg, text, "cross"));
-    dlg.setCustomDialogBtn(true, false);
-    QObject::connect(&dlg, &FramelessDialog::okButtonClicked, &dlg, &QDialog::accept);
-    dlg.exec();
+    showMessage(parent,title,text,"cross");
 }
 
 void DialogUtils::messageSuccess(QWidget* parent, const QString& title, const QString& text)
 {
-    FramelessDialog dlg(true, parent);
-    dlg.setTitle(title);
-    dlg.setContentWidget(createMessageBody(&dlg, text, "check"));
-    dlg.setCustomDialogBtn(true, false);
-    QObject::connect(&dlg, &FramelessDialog::okButtonClicked, &dlg, &QDialog::accept);
-    dlg.exec();
+    showMessage(parent,title,text,"check");
 }
 
 bool DialogUtils::askQuestion(QWidget* parent, const QString& title, const QString& text)

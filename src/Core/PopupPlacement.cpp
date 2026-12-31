@@ -95,7 +95,15 @@ private:
     void place()
     {
         if (!m_anchor) return;
-        const QRect rect(m_anchor->mapToGlobal(QPoint()), m_anchor->size());
+        QRect rect(m_anchor->mapToGlobal(QPoint()),m_anchor->size());
+        for (const auto& ancestor:m_ancestors) {
+            if (!ancestor) return;
+            rect=rect.intersected(QRect(ancestor->mapToGlobal(QPoint()),ancestor->size()));
+        }
+        if (rect.isEmpty()) {
+            if (m_popup->isVisible()) m_popup->hide();
+            return;
+        }
         auto* screen = QGuiApplication::screenAt(rect.center());
         if (!screen) screen = WindowPlacement::screenFor(m_anchor);
         if (!screen) return;

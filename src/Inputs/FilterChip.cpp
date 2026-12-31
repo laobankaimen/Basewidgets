@@ -15,7 +15,10 @@ FilterChip::FilterChip(const QString& label,QWidget* parent) : QAbstractButton(p
 }
 void FilterChip::setText(const QString& label)
 {
+    const auto explicitShortcut=shortcut();
     QAbstractButton::setText(label);
+    // 数据文本中的 & 应原样显示，保留调用方显式指定的快捷键。
+    setShortcut(explicitShortcut);
     const QString removeLabel = tr("移除筛选条件：%1").arg(label);
     m_remove->setAccessibleName(removeLabel);
     m_remove->setToolTip(removeLabel);

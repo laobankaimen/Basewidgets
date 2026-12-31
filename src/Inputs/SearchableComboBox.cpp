@@ -9,7 +9,6 @@
 #include <QEvent>
 #include <QKeyEvent>
 #include <QLineEdit>
-#include <QTimer>
 
 namespace basewidgets {
 
@@ -54,6 +53,11 @@ SearchableComboBox::SearchableComboBox(QWidget* parent) : ComboBox(parent)
     setObjectName("SearchableComboBox");
     setEditable(true);
     setInsertPolicy(QComboBox::NoInsert);
+    // 补全框可能已经接收了编辑器的 FocusOut，等实际焦点转移后再校验一次。
+    connect(qApp,&QApplication::focusChanged,this,[this](QWidget* from,QWidget* to) {
+        if ((from==this || from==m_edit) && to && to!=this && !isAncestorOf(to))
+            commitTypedText(false);
+    });
     ensureCompleter();
 }
 
@@ -65,6 +69,8 @@ void SearchableComboBox::ensureCompleter()
     if (!edit) return;
     if (m_edit != edit) {
         // setEditable(false→true) 会重建编辑框：旧连接随对象销毁，重新挂接。
+        // QComboBox 的默认 editingFinished 会先按文本选中首个匹配项，跳过 flags 与重名校验。
+        disconnect(edit,&QLineEdit::editingFinished,this,nullptr);
         m_edit = edit;
         m_editingConnected = false;
         m_edit->installEventFilter(this);
@@ -247,7 +253,8 @@ void SearchableComboBox::commitTypedText(bool force)
         // 失焦可能只是切换到候选弹层、下拉箭头或编辑框自身：
         // 此时不要抢先恢复文字，等用户完成选择。
         QWidget* focus = QApplication::focusWidget();
-        if (QApplication::activePopupWidget()) return;
+        if (focus && m_completer->popup() && (focus==m_completer->popup() || m_completer->popup()->isAncestorOf(focus))) return;
+        if (!focus && QApplication::activePopupWidget()) return;
         if (focus == this || (focus && isAncestorOf(focus))) return;
     }
     const QString typed = m_edit->text();
@@ -263,16 +270,18 @@ void SearchableComboBox::commitTypedText(bool force)
         && QString::compare(typed, itemText(currentIndex()), sensitivity) == 0) selected = current;
     for (int pass=0; pass<2 && !selected.isValid(); ++pass) {
         QModelIndex match;
-        bool ambiguous=false;
+        bool ambiguous=false, exactExists=false;
         for (int row=0; row<count(); ++row) {
             const auto candidate=model()->index(row,modelColumn(),rootModelIndex());
             const bool matches=pass==0 ? QString::compare(itemText(row),typed,sensitivity)==0
                 : !typed.isEmpty() && itemText(row).startsWith(typed,sensitivity);
-            if (!matches || !isSelectable(candidate)) continue;
+            if (!matches) continue;
+            if (pass==0) exactExists=true;
+            if (!isSelectable(candidate)) continue;
             if (match.isValid()) { ambiguous=true; break; }
             match=candidate;
         }
-        if (ambiguous) break;
+        if (ambiguous || (exactExists && !match.isValid())) break;
         selected=match;
     }
     if (m_completer->popup()) m_completer->popup()->hide();
@@ -298,9 +307,8 @@ bool SearchableComboBox::eventFilter(QObject* watched, QEvent* event)
     if (m_completer && watched == m_completer->popup() && event->type() == QEvent::KeyPress) {
         auto* key = static_cast<QKeyEvent*>(event);
         if (key->key() == Qt::Key_Tab || key->key()==Qt::Key_Backtab) {
-            commitTypedText(false);
             m_completer->popup()->hide();
-            return false;
+            return focusNextPrevChild(key->key()==Qt::Key_Tab && !(key->modifiers() & Qt::ShiftModifier));
         }
         if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
             commitTypedText(true);
@@ -314,9 +322,6 @@ bool SearchableComboBox::eventFilter(QObject* watched, QEvent* event)
     }
     if (watched == m_edit) {
         switch (event->type()) {
-        case QEvent::FocusOut:
-            QTimer::singleShot(0,this,[this] { commitTypedText(false); });
-            break;
         case QEvent::FocusIn:
             ensureCompleter();
             break;
@@ -329,6 +334,7 @@ bool SearchableComboBox::eventFilter(QObject* watched, QEvent* event)
             }
             if (key->key()==Qt::Key_Tab || key->key()==Qt::Key_Backtab) {
                 if (m_completer->popup()) m_completer->popup()->hide();
+                return focusNextPrevChild(key->key()==Qt::Key_Tab && !(key->modifiers() & Qt::ShiftModifier));
             }
             if (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) {
                 commitTypedText(true);

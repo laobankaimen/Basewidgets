@@ -47,7 +47,7 @@ table->setPinnedRows({0, 3}, {10});
 - 固定记录遵守筛选；被过滤的记录暂时隐藏，清空筛选后重新出现。
 - 固定记录在每页重复，`pageSize` 只计算普通记录。例如每页 50 条普通记录加 3 条固定记录，视图显示 53 条。
 - 最多固定 64 条，越界、重复或不同模型的索引使原子设置返回 `false`，保留原配置。
-- 删除固定记录后自动移除其显示；源模型 `reset` / 替换会失去持久索引，调用者应按自己的稳定业务 ID 重新查找并设置固定行。库不猜测哪列是主键。
+- 插入、移动或删除部分列时，固定和勾选仍跟随源记录。删除记录导致集合变化时，`pinnedRowsChanged()` 和 `checkedRowsChanged()` 分别只通知一次。源模型 `reset` / 替换会失去持久索引，调用者应按自己的稳定业务 ID 重新查找并设置固定行。库不猜测哪列是主键。
 - `pinRows(selectedSourceRows(), Top/Bottom)` 可增量固定；`unpinRows` / `clearPinnedRows` 解除。行头的 ↑ / ↓ 表示固定位置；`PagedProxyModel::PinPositionRole` 便于自定义委托识别。
 - 无普通记录但存在固定记录时仍有一页；完全空结果为 0 页；删行导致页码越界时自动收敛。
 
@@ -93,7 +93,7 @@ QObject::connect(result, &basewidgets::ResultState::clearFilterRequested,
 
 数值排序应给源模型存数值类型，或通过 `setSortRole` 指定一个数值 role；录音 ID 等字符串不自动强制转数值。`view()`、`header()`、`sortFilterProxy()` 支持 Qt 既有委托、表头调整、排序 role、单元格编辑等扩展。纯单元格数据更新只转发 `dataChanged`，不再整表 reset；结构/排序变化后恢复仍在当前页的源记录选择。
 
-内置右键菜单提供复制单元格/选中行 CSV、选择当前页、升降序、顶部/底部固定、解除固定、列宽自适应、显隐列与清空筛选。空白处也能打开菜单。`setDefaultContextMenuEnabled(false)` 可只保留业务菜单。
+禁选模式下右键不更改选区。单选和禁选模式下“选择当前页”不可用，这些限制不影响独立的跨页勾选。内置右键菜单提供复制单元格/选中行 CSV、选择当前页、升降序、顶部/底部固定、解除固定、列宽自适应、显隐列与清空筛选。空白处也能打开菜单。`setDefaultContextMenuEnabled(false)` 可只保留业务菜单。
 
 ```cpp
 #include <QMenu>
@@ -117,13 +117,15 @@ connect(table, &AdvancedTable::prepareContextMenu, table,
 
 菜单非阻塞，关闭后销毁。请在 `prepareContextMenu` 的同步槽中添加动作，不保留裸 `QMenu*`。如果 `contextMenuRequested` 或 `prepareContextMenu` 的同步槽销毁了表格或菜单，本次弹出流程立即结束。`contextMenuRequested` / `sourceActivated` 输出源索引，`mapToSource` / `mapFromSource` 显式跨两层代理映射。普通记录不在当前页或已过滤时，`mapFromSource` 返回无效索引。
 
-输入筛选文本后等待 250 ms 自动应用。在筛选框中按 Return 或小键盘 Enter 会立即应用筛选并取消待发操作，保留 `returnPressed` 信号，且不会触发外层对话框的默认按钮。无效正则通过 `filterRejected` 报错，表格保留上次有效的表达式和列。工具栏下方提示待应用、非法筛选、无数据及无匹配四种状态，辅助描述同步更新。待应用或无效筛选期间，导出按钮不可用，`exportCsv()` 也返回 `false`。CSV 的选区导出支持单元格选择，以所属行去重；过滤结果导出每条记录仅一次，当前页导出包含该页固定记录。使用 `QSaveFile` 提交，写入/提交失败返回 `false`，避免留下半个目标文件。
+输入筛选文本后等待 250 ms 自动应用。在筛选框中按 Return 或小键盘 Enter 会立即应用筛选并取消待发操作，保留 `returnPressed` 信号，且不会触发外层对话框的默认按钮。无效正则通过 `filterRejected` 报错，表格保留上次有效的表达式和列。等待期间筛选栏显示“待应用”，表头位置保持不变。工具栏下方显示非法筛选、无数据和无匹配提示，辅助描述同步更新。源模型插入或移动列时筛选跟随原字段，删除目标列时清空筛选并恢复全部列。待应用或无效筛选期间，导出按钮不可用，`exportCsv()` 也返回 `false`。CSV 的选区导出支持单元格选择，以所属行去重；过滤结果导出每条记录仅一次，当前页导出包含该页固定记录。使用 `QSaveFile` 提交，写入/提交失败返回 `false`，避免留下半个目标文件。
 
 平面表格用 `AdvancedTable::setSourceModel()` 接入数据。树表使用 `TreeTable`，其中 `setModel()` 借用源模型、`sourceModel()` 返回该模型，`model()` 返回展示代理。通过 `QAbstractProxyModel::mapToSource()` / `mapFromSource()` 转换索引；汇总行没有源索引，不参与选中、编辑或业务记录操作。`clearColumnAggregations()` 或 `setGroupSummaryEnabled(false)` 隐藏汇总，源数据与角色保持原样；数据库服务端排序/分页、千万级虚拟数据、Excel 公式引擎不由这个 UI 类隐式实现，应用仍应提供适合业务的数据模型。
 
 表格接入示例位于 `examples/widgets_demo/pages/PagedTablePage.cpp`。
 
 ### 分页交互
+
+跳页和单元格激活会消费已处理的 Return 或小键盘 Enter，不触发外层对话框的默认按钮。
 
 底栏由公开的 Pagination 控件提供（见下节）：摘要靠左，每页条数、首页、上一页、页码、下一页、尾页、跳转作为一组靠右，导出按钮与最后一行对齐。当前页使用主色实心按钮并保持选中语义，普通页码为静默按钮，悬停、按下、禁用和键盘焦点沿用 NativeStyle；只有一页或没有数据时不显示页码与跳页。跳转框内容居中，在 Enter 或失焦时提交，编辑多个数字不会逐位翻页；翻页后保留可用的键盘焦点。摘要使用次要文字色，悬停显示当前页条数和固定记录说明；宽度不足 560 逻辑像素时摘要自动缩短为“N 条”，完整信息仍保留在悬停说明中。
 
@@ -165,6 +167,16 @@ connect(pager, &basewidgets::Pagination::pageSizeChanged, receiver, [](int size)
 - 运行时切换语言会刷新分页自带的标签、按钮提示与辅助名称，业务摘要由调用方翻译。切换语言、字号或更新摘要时，跳页框保留正在输入的页码，按 Enter 或移开焦点后才跳页。
 - 摘要与字段标签使用主题次要文字色；主题切换时自动更新调色板，页码和当前页保持主对比度。
 - 页码按钮支持鼠标和键盘；焦点优先保留对应页码按钮，原页码不可见时回到当前页。控件在用户切换页码时立即发信号，不启动动画或定时器。
+
+### 导出筛选结果
+
+`exportFilteredCsv()` 与内置导出按钮共用路径选择和写入流程。选择文件时先补齐 `.csv`，再确认最终覆盖路径。用户取消不发信号。若选择期间源模型被替换或重置、原有结果变为空、列结构或生效筛选改变，控件保留原文件并发出一次 `exportFailed(path, error)`。成功时 `exportCompleted(path, rows)` 给出最终路径和筛选后的总行数。直接调用 `exportCsv()` 或 `exportCsvToFile()` 使用传入路径，不追加后缀。没有源模型或有效列时返回 `false`，有列且零行时仍可导出表头。
+
+```cpp
+// 工具栏保留一个入口，导出所有筛选结果，与高亮、勾选及分页无关。
+table->setExportButtonVisible(false);
+QObject::connect(exportAction, &QAction::triggered, table, &basewidgets::AdvancedTable::exportFilteredCsv);
+```
 
 Demo 高级表格将次要操作收进“更多”，通过既有公开接口接线。固定操作使用 `selectedSourceRows()`，跨页批量操作使用 `checkedSourceRows()`，两者独立。界面布局调整不改变代理映射、CSV 默认筛选范围、页码或固定记录上限。
 

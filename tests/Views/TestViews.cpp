@@ -13,6 +13,172 @@ class ViewsTests : public QObject {
     Q_OBJECT
     QTemporaryDir output;
 private slots:
+    void movedFilterColumnFollowsFieldInBothDirections()
+    {
+        class Source final : public QAbstractTableModel {
+        public:
+            QStringList fields{"ID","Name","Type"};
+            int rowCount(const QModelIndex& parent={}) const override { return parent.isValid()?0:3; }
+            int columnCount(const QModelIndex& parent={}) const override { return parent.isValid()?0:fields.size(); }
+            QVariant data(const QModelIndex& index,int role) const override {
+                if (!index.isValid() || role!=Qt::DisplayRole) return {};
+                return fields.at(index.column())+QString::number(index.row());
+            }
+            QVariant headerData(int section,Qt::Orientation o,int role) const override {
+                return o==Qt::Horizontal && role==Qt::DisplayRole ? fields.value(section) : QVariant();
+            }
+            void moveField(int from,int to) {
+                if (!beginMoveColumns({},from,from,{},to)) return;
+                fields.move(from,to>from ? to-1 : to); endMoveColumns();
+            }
+        } source;
+        AdvancedTable table; table.setSourceModel(&source); table.setFilterColumn(1); table.setFilterText("Name1");
+        table.setPinnedRows({1}); table.setRowChecked(source.index(1,0),true);
+        auto* combo=table.findChild<QComboBox*>(); QVERIFY(combo);
+        for (auto move:{qMakePair(1,0),qMakePair(0,3),qMakePair(0,3),qMakePair(2,0)}) {
+            source.moveField(move.first,move.second);
+            QCOMPARE(combo->currentText(),QString("Name")); QCOMPARE(table.pager()->totalRows(),1);
+            QCOMPARE(table.sortFilterProxy()->filterKeyColumn(),source.fields.indexOf("Name"));
+            QCOMPARE(table.pager()->pinnedRowCount(),1); QVERIFY(table.isRowChecked(source.index(1,0)));
+            const auto path=output.filePath("columns.csv"); QVERIFY(table.exportCsvToFile(path,false));
+            QFile csv(path); QVERIFY(csv.open(QIODevice::ReadOnly)); QCOMPARE(csv.readAll().trimmed().split(',').at(source.fields.indexOf("Name")),QByteArray("Name1"));
+            QTest::keyClick(table.findChild<QLineEdit*>("AdvancedTableFilter"),Qt::Key_Return);
+            QCOMPARE(table.pager()->totalRows(),1);
+        }
+    }
+    void pendingFilterDoesNotMoveHeader()
+    {
+        AdvancedTable table; QStandardItemModel model(90,2);
+        for (int r=0;r<90;++r) model.setData(model.index(r,0),QString("Task%1").arg(r));
+        table.setSourceModel(&model); table.resize(1200,800); table.show(); QTest::qWait(20);
+        auto* input=table.findChild<QLineEdit*>("AdvancedTableFilter");
+        const auto y=table.header()->mapTo(&table,QPoint()).y();
+        QSignalSpy changes(&table,&AdvancedTable::filterChanged); QTest::keyClicks(input,"Task");
+        for (int i=0;i<16;++i) { QTest::qWait(22); QCOMPARE(table.header()->mapTo(&table,QPoint()).y(),y); }
+        QCOMPARE(changes.count(),1); QCOMPARE(table.pager()->totalRows(),90);
+    }
+    void contextSelectionHonorsMode()
+    {
+        AdvancedTable table; QStandardItemModel source(50,2); table.setSourceModel(&source);
+        table.setRowChecked(source.index(32,0),true); table.resize(900,600); table.show(); QTest::qWait(15);
+        QPointer<QMenu> popup; connect(&table,&AdvancedTable::prepareContextMenu,this,[&](QMenu* menu){ popup=menu; });
+        for (auto mode:{QAbstractItemView::NoSelection,QAbstractItemView::SingleSelection,QAbstractItemView::ExtendedSelection}) {
+            table.setSelectionMode(mode); table.view()->clearSelection();
+            table.view()->customContextMenuRequested(table.view()->visualRect(table.pager()->index(0,0)).center());
+            QVERIFY(popup); auto* all=popup->findChild<QAction*>("selectPage"); QVERIFY(all);
+            QCOMPARE(all->isEnabled(),mode==QAbstractItemView::ExtendedSelection);
+            if (all->isEnabled()) all->trigger();
+            QCOMPARE(table.selectedSourceRows().size(),mode==QAbstractItemView::NoSelection ? 0 : mode==QAbstractItemView::SingleSelection ? 1 : 20);
+            QCOMPARE(table.checkedSourceRows(),QModelIndexList{source.index(32,0)}); popup->close();
+        }
+    }
+    void sameBodyDifferentMessageResetsReadingPosition()
+    {
+        NotificationModel model; NotificationPanel panel; panel.setModel(&model);
+        NotificationMessage item; item.id="a"; item.title="Title"; item.body=QString("line\n").repeated(150);
+        model.addMessage(item); item.id="b"; model.addMessage(item);
+        panel.resize(450,420); panel.show(); panel.openMessage("a"); QTest::qWait(10);
+        auto* body=panel.findChild<QPlainTextEdit*>("NotificationBody"); QVERIFY(body);
+        body->selectAll(); auto* bar=body->verticalScrollBar(); bar->setValue(bar->maximum()); QVERIFY(bar->value()>0);
+        item.id="a"; item.title="Updated"; model.addMessage(item); QVERIFY(bar->value()>0); QVERIFY(body->textCursor().hasSelection());
+        panel.openMessage("b"); QCOMPARE(bar->value(),0); QVERIFY(!body->textCursor().hasSelection());
+    }
+    void tableReturnStaysInsideDialog()
+    {
+        QDialog dialog; QVBoxLayout layout(&dialog); AdvancedTable table; QStandardItemModel model(90,2);
+        table.setSourceModel(&model); layout.addWidget(&table); QPushButton submit("Submit"); layout.addWidget(&submit);
+        submit.setDefault(true); dialog.resize(1000,640); dialog.show(); dialog.activateWindow(); QTest::qWait(10);
+        auto* jump=table.findChild<QSpinBox*>("PageJump"); QVERIFY(jump);
+        QSignalSpy clicks(&submit,&QPushButton::clicked),activation(&table,&AdvancedTable::sourceActivated);
+        for (auto key:{Qt::Key_Return,Qt::Key_Enter}) {
+            table.pager()->setCurrentPage(0); jump->setFocus(); jump->selectAll(); QTest::keyClicks(jump,"3");
+            QTest::keyClick(jump,key); QCOMPARE(table.pager()->currentPage(),2); QCOMPARE(clicks.count(),0);
+            auto* view=table.view(); view->setFocus(); view->setCurrentIndex(table.pager()->index(0,0));
+            QTest::keyClick(view,key); QCOMPARE(activation.count(),1); activation.clear(); QCOMPARE(clicks.count(),0);
+            view->edit(view->currentIndex()); auto* editor=qobject_cast<QLineEdit*>(QApplication::focusWidget()); QVERIFY(editor);
+            editor->setText("value"); QTest::keyClick(editor,key); QApplication::processEvents();
+            QCOMPARE(clicks.count(),0); QCOMPARE(activation.count(),0);
+        }
+        submit.setFocus(); QTest::keyClick(&submit,Qt::Key_Return); QCOMPARE(clicks.count(),1);
+    }
+    void columnsTrackFilterPinsAndChecks()
+    {
+        AdvancedTable table; QStandardItemModel source(90,2); source.setHorizontalHeaderLabels({"ID","Name"});
+        for (int r=0;r<90;++r) source.setData(source.index(r,1),QString("Thing%1").arg(r));
+        table.setSourceModel(&source); table.setFilterColumn(1); table.setFilterText("Thing5");
+        auto* combo=table.findChild<QComboBox*>(); QVERIFY(combo);
+        QVERIFY(table.setPinnedRows({5})); QVERIFY(table.setRowChecked(source.index(5,0),true));
+        QSignalSpy pins(&table,&AdvancedTable::pinnedRowsChanged),checks(&table,&AdvancedTable::checkedRowsChanged);
+        QVERIFY(source.insertColumn(0)); QCOMPARE(combo->currentText(),QString("Name"));
+        QCOMPARE(table.sortFilterProxy()->filterKeyColumn(),2); QCOMPARE(table.pager()->totalRows(),11);
+        const QString path=output.filePath("moved.csv"); QVERIFY(table.exportCsvToFile(path));
+        QFile csv(path); QVERIFY(csv.open(QIODevice::ReadOnly)); QCOMPARE(csv.readAll().count('\n'),12);
+        QTest::keyClick(table.findChild<QLineEdit*>("AdvancedTableFilter"),Qt::Key_Return);
+        QCOMPARE(table.pager()->totalRows(),11); QCOMPARE(pins.count(),0); QCOMPARE(checks.count(),0);
+        table.unpinRows({source.index(5,0)}); QCOMPARE(pins.count(),1); QCOMPARE(table.pager()->pinnedRowCount(),0);
+        QVERIFY(table.setPinnedRows({5})); QVERIFY(source.removeColumn(0));
+        QCOMPARE(table.pager()->pinnedRowCount(),1); QVERIFY(table.isRowChecked(source.index(5,0)));
+        QVERIFY(source.removeColumn(1)); QCOMPARE(combo->currentIndex(),0); QCOMPARE(table.pager()->totalRows(),90);
+        QCOMPARE(table.findChild<QLineEdit*>("AdvancedTableFilter")->text(),QString());
+        QVERIFY(source.insertRow(0)); QCOMPARE(table.checkedSourceRows().first().row(),6);
+        QVERIFY(source.removeRow(6)); QCOMPARE(pins.count(),3); QCOMPARE(checks.count(),1);
+        table.clearPinnedRows(); QCOMPARE(pins.count(),3);
+    }
+    void csvRequiresValidSourceAndColumns()
+    {
+        QTemporaryDir dir; QVERIFY(dir.isValid());
+        QFile file(dir.filePath("original")); QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("original"); file.close();
+        AdvancedTable table; AdvancedTable::CsvExportOptions options; options.filePath=file.fileName();
+        QString error;
+        QVERIFY(!table.exportCsv(options,&error)); QVERIFY(!error.isEmpty());
+        QStandardItemModel source(0,1); source.setHorizontalHeaderLabels({"Name"}); table.setSourceModel(&source);
+        options.columns={999}; QVERIFY(!table.exportCsv(options));
+        QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(file.readAll(),QByteArray("original")); file.close();
+        options.columns.clear(); QVERIFY(table.exportCsv(options));
+        QVERIFY(file.open(QIODevice::ReadOnly|QIODevice::Text)); QCOMPARE(file.readAll(),QByteArray("Name\n"));
+    }
+    void csvRevalidatesAfterOverwrite()
+    {
+        QTemporaryDir dir; QVERIFY(dir.isValid());
+        QFile file(dir.filePath("example.csv")); QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("original"); file.close();
+        QStandardItemModel source(90,2),replacement(90,2);
+        AdvancedTable table; table.show();
+        auto* button=table.findChild<QPushButton*>("ExportCsvBtn"); QVERIFY(button);
+        QSignalSpy failed(&table,&AdvancedTable::exportFailed),done(&table,&AdvancedTable::exportCompleted);
+        for (int i=0;i<9;++i) {
+            table.setSourceModel(&source); table.setFilterText({});
+            bool confirmed=false;
+            QTimer::singleShot(20,&table,[&] {
+                auto* dialog=qobject_cast<QDialog*>(QApplication::activeModalWidget()); if (!dialog) return;
+                if (i==8) { dialog->reject(); return; }
+                dialog->findChild<QLineEdit*>("FilePickerName")->setText(file.fileName());
+                QTimer::singleShot(20,dialog,[&] {
+                    auto* confirm=qobject_cast<QDialog*>(QApplication::activeModalWidget()); if (!confirm) return;
+                    confirmed=confirm->findChild<QScrollArea*>("DialogMessageScroll")!=nullptr;
+                    if (i==0) table.setSourceModel(nullptr);
+                    if (i==1) table.setSourceModel(&replacement);
+                    if (i==2) { source.removeColumn(1); source.insertColumn(1); }
+                    if (i==3) table.setFilterRegularExpression(QRegularExpression("["));
+                    if (i==4) table.setFilterText("other");
+                    if (i==5) { source.clear(); source.setColumnCount(2); source.setRowCount(90); }
+                    if (i==6) table.findChild<QLineEdit*>("AdvancedTableFilter")->setText("pending");
+                    if (i==7) source.removeRows(0,source.rowCount());
+                    confirm->accept();
+                });
+                dialog->findChild<QDialogButtonBox*>()->button(QDialogButtonBox::Ok)->click();
+            });
+            button->click(); QCOMPARE(confirmed,i!=8);
+            QVERIFY(file.open(QIODevice::ReadOnly)); QCOMPARE(file.readAll(),QByteArray("original")); file.close();
+            QCOMPARE(done.count(),0); QCOMPARE(failed.count(),qMin(8,i+1));
+        }
+        QPointer<AdvancedTable> transient=new AdvancedTable;
+        transient->setSourceModel(&source);
+        QTimer::singleShot(20,transient,&QObject::deleteLater);
+        transient->exportFilteredCsv();
+        QVERIFY(!transient);
+    }
     void notificationSummaryIsSharedAndDoesNotInventTime()
     {
         NotificationModel model;
@@ -701,11 +867,11 @@ private slots:
         auto* exportButton=table.findChild<QPushButton*>("ExportCsvBtn");
         QVERIFY(input&&status&&exportButton);
         input->setFocus(); input->selectAll(); QTest::keyClicks(input,"[");
-        QVERIFY(status->isVisible()); QVERIFY(!exportButton->isEnabled());
+        QVERIFY(!input->accessibleDescription().isEmpty()); QVERIFY(!exportButton->isEnabled());
         const auto file=output.filePath("filter-pending.csv");
         QVERIFY(!table.exportCsvToFile(file,false)); QVERIFY(!QFile::exists(file));
         QSignalSpy rejected(&table,&AdvancedTable::filterRejected);
-        QTest::keyClick(input,Qt::Key_Return); QCOMPARE(rejected.count(),1);
+        QTest::keyClick(input,Qt::Key_Return); QCOMPARE(rejected.count(),1); QVERIFY(status->isVisible());
         QCOMPARE(table.pager()->rowCount(),1); QVERIFY(!input->accessibleDescription().isEmpty());
         QVERIFY(!table.exportCsvToFile(file,false));
         QTest::qWait(280); QCOMPARE(rejected.count(),1);

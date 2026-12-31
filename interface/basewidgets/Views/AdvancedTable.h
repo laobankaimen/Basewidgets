@@ -130,6 +130,8 @@ public:
     bool exportCsvToFile(const QString& filePath, bool includeHeader = true) const;
     /** 导出失败返回 false，可选 error 接收原因；待应用/非法筛选时拒绝导出，字段按 CSV 规则转义。 */
     bool exportCsv(const CsvExportOptions& options, QString* error = nullptr) const;
+    /** 选择 CSV 文件并导出全部筛选结果。取消不发信号，完成或失败各通知一次。 */
+    void exportFilteredCsv();
     void setExportDelimiter(const QString& delim);
     QString exportDelimiter() const;
 
@@ -229,6 +231,7 @@ private:
     QPersistentModelIndex m_savedCurrent;
     PresentationMode m_mode = PresentationMode::Paged;
     bool m_defaultContextMenu = true;
+    int m_previousFilterColumn=-1;
     bool m_columnRefreshPending = false;
     bool m_filterPending = false;
     QString m_filterError;

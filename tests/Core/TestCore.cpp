@@ -1,4 +1,6 @@
 #include <QSettings>
+#include <QToolTip>
+#include <QHelpEvent>
 #include <basewidgets/Core/MultiScreenWorkspace.h>
 #include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Core/UiLayout.h>
@@ -11,6 +13,73 @@ class CoreTests : public QObject {
     Q_OBJECT
     QTemporaryDir output;
 private slots:
+    void titlePopupUsesEditorLimitsAndRealHoverTarget()
+    {
+        QWidget window; QVBoxLayout layout(&window); CustomTitleBar bar(&window); layout.addWidget(&bar);
+        bar.attachToWindow(&window); bar.setTitleAlignment(CustomTitleBar::TitleAlignment::Center);
+        bar.setTitle(QString(300,'W')); bar.setSearchVisible(true); window.resize(1200,200);
+        window.show(); window.activateWindow(); QTest::qWait(20);
+        auto* label=bar.findChild<QLabel*>("TitleLabel"); QVERIFY(label);
+        const auto point=label->geometry().center(); QVERIFY(bar.isDraggableAt(point));
+        QHelpEvent help(QEvent::ToolTip,point,bar.mapToGlobal(point)); QApplication::sendEvent(&bar,&help);
+        QVERIFY(QToolTip::text().contains(bar.title())); QToolTip::hideText();
+        bar.searchEdit()->setMaxLength(3); QSignalSpy submit(&bar,&CustomTitleBar::searchSubmitted);
+        QTest::keyClick(window.windowHandle(),Qt::Key_K,Qt::ControlModifier);
+        auto* popup=bar.findChild<QLineEdit*>("TitleBarPopupSearchEdit"); QVERIFY(popup); QTRY_VERIFY(popup->isVisible());
+        QTest::keyClicks(popup,"abcdef"); QCOMPARE(popup->text(),QString("abc")); QCOMPARE(bar.searchText(),popup->text());
+        QTest::keyClick(popup,Qt::Key_Return); QCOMPARE(submit.count(),1); QCOMPARE(submit.first().first().toString(),QString("abc"));
+        bar.focusSearch(); QVERIFY(popup->isVisible()); bar.searchEdit()->setEnabled(false);
+        QVERIFY(!popup->isVisible()); bar.focusSearch(); QVERIFY(!popup->isVisible()); QCOMPARE(submit.count(),1);
+        bar.searchEdit()->setEnabled(true); bar.focusSearch(); QVERIFY(popup->isVisible());
+    }
+    void popupClosesOnlyWhenAnchorFullyClipped()
+    {
+        class Multi : public MultiSelectComboBox { public: using MultiSelectComboBox::showPopup; };
+        QScrollArea scroll; scroll.resize(610,220); auto* content=new QWidget; content->resize(580,1100); scroll.setWidget(content);
+        NotificationBell bell(content); bell.setGeometry(30,80,46,40); NotificationPopup popup(&scroll);
+        Multi box; box.setParent(content); box.setGeometry(120,80,230,40); box.setOptions({"A","B"});
+        CustomTitleBar title(content); title.setSearchVisible(true); title.setGeometry(0,140,560,48);
+        scroll.show(); QTest::qWait(10);
+        auto* y=scroll.verticalScrollBar(); popup.popup(&bell); QVERIFY(bell.isDown());
+        y->setValue(95); QVERIFY(popup.isVisible()); y->setValue(130); QVERIFY(!popup.isVisible()); QVERIFY(!bell.isDown());
+        popup.popup(&bell); QVERIFY(!popup.isVisible()); QVERIFY(!bell.isDown());
+        y->setValue(0); box.showPopup(); QVERIFY(box.view()->isVisible()); y->setValue(130); QVERIFY(!box.view()->isVisible());
+        y->setValue(0); title.focusSearch(); auto* edit=title.findChild<QLineEdit*>("TitleBarPopupSearchEdit");
+        QVERIFY(edit && edit->isVisible()); y->setValue(240); QVERIFY(!edit->isVisible());
+    }
+    void interruptedResizeAndScopedHover()
+    {
+        FramelessWidgetWindow main; FramelessDialog dlg; dlg.setResizeable(true);
+        main.setContentWidget(new QLineEdit); dlg.setContentWidget(new QLineEdit);
+        main.show(); dlg.show(); QApplication::processEvents();
+        QWidget other; other.ensurePolished(); QVERIFY(!other.testAttribute(Qt::WA_Hover));
+#ifdef Q_OS_LINUX
+        for (auto* w:QList<QWidget*>{&main,&dlg}) {
+            w->resize(600,400);
+            for (auto reason:{QEvent::UngrabMouse,QEvent::WindowDeactivate,QEvent::None,QEvent::Hide}) {
+                const auto before=w->geometry(); const QPoint edge(w->width()-1,w->height()/2);
+                QTest::mousePress(w,Qt::LeftButton,{},edge);
+                if (reason==QEvent::Hide) { w->hide(); w->show(); }
+                else if (reason!=QEvent::None) { QEvent event(reason); QApplication::sendEvent(w,&event); }
+                const auto point=edge-QPoint(100,0);
+                QMouseEvent move(QEvent::MouseMove,point,w->mapToGlobal(point),Qt::NoButton,Qt::NoButton,Qt::NoModifier);
+                QApplication::sendEvent(w,&move); QCOMPARE(w->geometry(),before); QVERIFY(QWidget::mouseGrabber()!=w);
+                QTest::mouseRelease(w,Qt::LeftButton,{},point);
+            }
+            const QPoint edge(w->width()-1,w->height()/2); QTest::mousePress(w,Qt::LeftButton,{},edge);
+            QMouseEvent move(QEvent::MouseMove,edge,w->mapToGlobal(edge)+QPoint(15,0),Qt::NoButton,Qt::LeftButton,Qt::NoModifier);
+            QApplication::sendEvent(w,&move); QTest::mouseRelease(w,Qt::LeftButton); QCOMPARE(w->width(),615);
+        }
+#endif
+    }
+    void primaryActivationKeepsMaximized()
+    {
+        ScreenWindow primary; MultiScreenWorkspace workspace(&primary); primary.show();
+        primary.setWindowState(Qt::WindowMaximized|Qt::WindowMinimized); workspace.activatePrimary();
+        QVERIFY(primary.isMaximized()); QVERIFY(!primary.isMinimized());
+        primary.setWindowState(Qt::WindowMinimized); workspace.activatePrimary();
+        QVERIFY(!primary.isMaximized()); QVERIFY(!primary.isMinimized());
+    }
     void initTestCase()
     {
         // Access tokens before lazy manager initialization: must not recurse.

@@ -4,6 +4,7 @@
 #include <QAction>
 #include <QTimer>
 #include <QKeyEvent>
+#include <QInputMethodEvent>
 #include <QPointer>
 namespace basewidgets {
 SearchEdit::SearchEdit(QWidget* parent) : LineEdit(parent)
@@ -12,7 +13,7 @@ SearchEdit::SearchEdit(QWidget* parent) : LineEdit(parent)
     setProperty("_bwSearchPlaceholder",placeholderText());
     m_searchAction=addAction(QIcon(),QLineEdit::LeadingPosition); m_searchAction->setText(tr("搜索")); m_searchAction->setToolTip(tr("立即搜索"));
     m_timer=new QTimer(this); m_timer->setSingleShot(true); m_timer->setInterval(300);
-    connect(this,&QLineEdit::textChanged,this,[this] { m_timer->stop(); if(isEnabled()&&hasAcceptableInput())m_timer->start(); });
+    connect(this,&QLineEdit::textChanged,this,[this] { m_timer->stop(); if(!m_composing&&isEnabled()&&hasAcceptableInput())m_timer->start(); });
     connect(m_timer,&QTimer::timeout,this,&SearchEdit::requestSearch);
     connect(this,&QLineEdit::returnPressed,this,&SearchEdit::requestSearch);
     connect(m_searchAction,&QAction::triggered,this,&SearchEdit::requestSearch);
@@ -25,10 +26,23 @@ bool SearchEdit::setDebounceInterval(int milliseconds)
     m_timer->setInterval(milliseconds); return true;
 }
 int SearchEdit::debounceInterval() const { return m_timer->interval(); }
-void SearchEdit::cancelPendingSearch() { m_timer->stop(); }
+void SearchEdit::cancelPendingSearch() { m_timer->stop(); m_resumeSearch=false; }
+void SearchEdit::inputMethodEvent(QInputMethodEvent* event)
+{
+    // QLineEdit 在预编辑替换选区时也会发 textChanged，不能把中间的空文本当作清空操作。
+    if (!m_composing) m_resumeSearch=m_timer->isActive() && !hasSelectedText();
+    m_timer->stop();
+    m_composing=true;
+    const QPointer<SearchEdit> guard(this);
+    LineEdit::inputMethodEvent(event);
+    if (!guard) return;
+    if (!event->commitString().isEmpty() || event->replacementLength()!=0) m_resumeSearch=true;
+    m_composing=!event->preeditString().isEmpty();
+    if (!m_composing && m_resumeSearch && isEnabled() && hasAcceptableInput()) m_timer->start();
+}
 void SearchEdit::requestSearch()
 {
-    m_timer->stop(); if(!isEnabled()||!hasAcceptableInput())return;
+    m_timer->stop(); if(m_composing||!isEnabled()||!hasAcceptableInput())return;
     const QString query=text(); emit searchRequested(query);
 }
 void SearchEdit::keyPressEvent(QKeyEvent* event)
@@ -47,7 +61,7 @@ void SearchEdit::keyPressEvent(QKeyEvent* event)
 void SearchEdit::changeEvent(QEvent* event)
 {
     LineEdit::changeEvent(event);
-    if(event->type()==QEvent::EnabledChange && m_timer && !isEnabled())m_timer->stop();
+    if(event->type()==QEvent::EnabledChange && m_timer && !isEnabled())cancelPendingSearch();
     if (event->type()==QEvent::LanguageChange && m_searchAction) {
         if (placeholderText()==property("_bwSearchPlaceholder").toString()) setPlaceholderText(tr("搜索…"));
         setProperty("_bwSearchPlaceholder",tr("搜索…"));

@@ -208,11 +208,26 @@ void FramelessWidgetWindow::updateResizeCursor(ResizeRegion region)
     }
 }
 
+void FramelessWidgetWindow::finishResize()
+{
+    const bool grabbed=m_resizing && QWidget::mouseGrabber()==this;
+    m_resizing=false;
+    if (grabbed) releaseMouse();
+    updateResizeCursor(NoneR);
+}
+
 bool FramelessWidgetWindow::eventFilter(QObject* watched, QEvent* event)
 {
     auto* widget = qobject_cast<QWidget*>(watched);
-    if (!widget || widget->window() != this) return QMainWindow::eventFilter(watched, event);
-    if (event->type() == QEvent::Polish) widget->setAttribute(Qt::WA_Hover);
+    if (!widget || widget->window()!=this) return QMainWindow::eventFilter(watched,event);
+    const auto type=event->type();
+    if (m_resizing && ((widget==this && (type==QEvent::UngrabMouse || type==QEvent::Hide
+        || type==QEvent::WindowDeactivate || type==QEvent::WindowStateChange))
+        || (type==QEvent::MouseMove && !(static_cast<QMouseEvent*>(event)->buttons() & Qt::LeftButton)))) {
+        finishResize();
+        return false;
+    }
+    if (type==QEvent::Polish) widget->setAttribute(Qt::WA_Hover);
     if (!m_bResizeable || isMaximized() || isFullScreen()) return QMainWindow::eventFilter(watched, event);
     if (event->type() == QEvent::HoverMove && !m_resizing) {
         const auto* hover = static_cast<QHoverEvent*>(event);
@@ -257,9 +272,7 @@ bool FramelessWidgetWindow::eventFilter(QObject* watched, QEvent* event)
     } else if (event->type() == QEvent::MouseButtonRelease) {
         auto* mouse = static_cast<QMouseEvent*>(event);
         if (mouse->button() == Qt::LeftButton && m_resizing) {
-            m_resizing = false;
-            releaseMouse();
-            updateResizeCursor(NoneR);
+            finishResize();
             return true;
         }
     }
@@ -404,9 +417,7 @@ void FramelessWidgetWindow::setResizableEdgesEnabled(bool enabled)
         qApp->installEventFilter(this);
     } else {
         qApp->removeEventFilter(this);
-        if (m_resizing) releaseMouse();
-        m_resizing = false;
-        updateResizeCursor(NoneR);
+        finishResize();
     }
 #endif
     setVisible(visible);
@@ -471,9 +482,7 @@ void FramelessWidgetWindow::changeEvent(QEvent* e)
     if (e->type() == QEvent::WindowStateChange) {
         if (m_titleBar) m_titleBar->setVisible(!isFullScreen());
 #ifdef Q_OS_LINUX
-        if (m_resizing) releaseMouse();
-        m_resizing = false;
-        updateResizeCursor(NoneR);
+        finishResize();
 #endif
         // 由于m_titleBar是QWidget*类型，我们需要转换为CustomTitleBar*
         auto* customTitleBar = qobject_cast<CustomTitleBar*>(m_titleBar);

@@ -140,6 +140,56 @@ void AdvancedTable::initUi()
     outer->addWidget(m_bottomBar);
 }
 
+void AdvancedTable::exportFilteredCsv()
+{
+    if (!m_source || m_source->columnCount()==0 || m_filterPending || !m_filterError.isEmpty()) {
+        emit exportFailed({},tr("请先加载数据并应用有效筛选"));
+        return;
+    }
+    const QPointer<AdvancedTable> self(this);
+    const QPointer<QAbstractItemModel> source=m_source;
+    const bool hadRows=m_sortFilter->rowCount()>0;
+    const auto headers=currentHeaderLabels();
+    const int column=m_sortFilter->filterKeyColumn();
+    const int role=m_sortFilter->filterRole();
+#if QT_VERSION >= QT_VERSION_CHECK(5, 12, 0)
+    const auto expression=m_sortFilter->filterRegularExpression();
+#else
+    const auto expression=m_filterRe;
+#endif
+    const auto legacy=m_sortFilter->filterRegExp();
+    // 同列数的替换、重置或移动也可能使原字段失效。监听仅覆盖选取路径的嵌套事件循环。
+    bool changed=false;
+    QObject scope;
+    auto invalidate=[&changed] { changed=true; };
+    connect(m_sortFilter,&QAbstractItemModel::modelReset,&scope,invalidate);
+    connect(source,&QAbstractItemModel::modelReset,&scope,invalidate);
+    connect(source,&QAbstractItemModel::columnsInserted,&scope,invalidate);
+    connect(source,&QAbstractItemModel::columnsRemoved,&scope,invalidate);
+    connect(source,&QAbstractItemModel::columnsMoved,&scope,invalidate);
+    const QString path=DialogUtils::saveFileWithSuffix(this,tr("导出筛选结果"),{},"CSV (*.csv)","csv");
+    if (!self || path.isEmpty()) return;
+#if QT_VERSION >= QT_VERSION_CHECK(5, 12, 0)
+    changed=changed || expression!=m_sortFilter->filterRegularExpression();
+#else
+    changed=changed || expression!=m_filterRe;
+#endif
+    if (changed || !source || source!=m_source || headers!=currentHeaderLabels()
+        || (hadRows && !m_sortFilter->rowCount())
+        || column!=m_sortFilter->filterKeyColumn() || role!=m_sortFilter->filterRole() || legacy!=m_sortFilter->filterRegExp()
+        || m_filterPending || !m_filterError.isEmpty()) {
+        emit exportFailed(path,tr("数据或筛选已变化，请重新导出"));
+        return;
+    }
+    updateFilterStatus();
+    CsvExportOptions options;
+    options.filePath=path;
+    options.delimiter=m_exportDelimiter;
+    QString error;
+    if (exportCsv(options,&error)) emit exportCompleted(path,m_sortFilter->rowCount());
+    else emit exportFailed(path,error);
+}
+
 void AdvancedTable::bindSignals()
 {
     // 过滤输入防抖
@@ -199,14 +249,14 @@ void AdvancedTable::bindSignals()
         emit sourceActivated(mapToSource(index));
     });
 
-    // 导出CSV（当前过滤结果）
-    QObject::connect(m_exportBtn, &PushButton::clicked, [this](){
-        const QString fileName = DialogUtils::saveFile(this, tr("导出为CSV"), QString(), "CSV (*.csv)");
-        if (fileName.isEmpty()) return;
-        const bool ok = exportCsvToFile(fileName, true);
-        if (ok) emit exportCompleted(fileName, m_sortFilter ? m_sortFilter->rowCount() : 0);
-        else emit exportFailed(fileName, tr("写入失败或文件不可用"));
+    connect(this,&AdvancedTable::exportFailed,this,[this](const QString&,const QString& error) {
+        if (m_filterError.isEmpty() && !m_filterPending) {
+            m_filterStatus->setText(error);
+            m_filterStatus->show();
+        }
     });
+    // 导出CSV（当前过滤结果）
+    connect(m_exportBtn,&PushButton::clicked,this,&AdvancedTable::exportFilteredCsv);
 
     connect(m_paged,&QAbstractItemModel::modelReset,this,&AdvancedTable::refreshCheckedRows);
     connect(m_sortFilter,&QAbstractItemModel::rowsInserted,this,&AdvancedTable::updateFilterStatus);

@@ -69,6 +69,11 @@ int main(int argc, char* argv[])
         if (multiple.selectedOptions()!=QStringList{QStringLiteral("Station B")}) return 7;
         QStandardItemModel records;
         basewidgets::AdvancedTable table;
+        // 空模型应直接通知失败，不进入模态选择。
+        int failures=0;
+        QObject::connect(&table,&basewidgets::AdvancedTable::exportFailed,[&failures] { ++failures; });
+        table.exportFilteredCsv();
+        if (failures!=1) return 23;
         records.setColumnCount(1);
         table.setSourceModel(&records);
         if (!table.setStretchColumn(0) || table.stretchColumn()!=0) return 22;

@@ -87,6 +87,7 @@ private:
     void updateSurfacePalette();
     void installResizeFilter(bool active);
     ResizeEdge resizeEdgeAt(const QPoint& position) const;
+    void finishResize();
     void updateResizeCursor(ResizeEdge edge);
     bool handleResizePress(const QPoint& globalPos);
 signals:

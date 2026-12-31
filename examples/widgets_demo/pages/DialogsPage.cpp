@@ -1,3 +1,4 @@
+#include <QPointer>
 // 对话框示例：DialogUtils 管理弹窗生命周期；每次调用均以当前页面作为父窗口。
 // 取消结果通过空值/ok 标志区分；颜色预览通过 QPalette 更新。
 #include <basewidgets/Core/UiLayout.h>
@@ -132,24 +133,34 @@ DialogsPage::DialogsPage(QWidget* parent)
     dialogsLayout->addWidget(inputResult, 11, 0, 1, 2);
 
     QObject::connect(openFileBtn, &PushButton::clicked, [this, fileResult]() {
+        const QPointer<QWidget> host(this);
         const auto path = DialogUtils::openFile(this, "选择文件");
+        if (!host) return;
         fileResult->setText("文件结果: " + (path.isEmpty() ? QString("<空>") : path));
     });
     QObject::connect(openFilesBtn, &PushButton::clicked, [this, fileResult]() {
+        const QPointer<QWidget> host(this);
         const auto paths = DialogUtils::openFiles(this, "选择多个文件");
+        if (!host) return;
         fileResult->setText("文件结果: " + (paths.isEmpty() ? QString("<空>") : paths.join("; ")));
     });
     QObject::connect(saveFileBtn, &PushButton::clicked, [this, fileResult]() {
+        const QPointer<QWidget> host(this);
         const auto path = DialogUtils::saveFile(this, "保存文件");
+        if (!host) return;
         fileResult->setText("文件结果: " + (path.isEmpty() ? QString("<空>") : path));
     });
     QObject::connect(openDirBtn, &PushButton::clicked, [this, dirResult]() {
+        const QPointer<QWidget> host(this);
         const auto path = DialogUtils::openDirectory(this, "选择目录");
+        if (!host) return;
         dirResult->setText("目录结果: " + (path.isEmpty() ? QString("<空>") : path));
     });
 
     QObject::connect(pickColorBtn, &PushButton::clicked, [this, colorResult]() {
+        const QPointer<QWidget> host(this);
         const auto c = DialogUtils::pickColor(this, QColor(), "选择颜色");
+        if (!host) return;
         if (!c.isValid()) return;
         colorResult->setText(QString("颜色结果: %1").arg(c.name()));
         QPalette palette = colorResult->palette();
@@ -161,7 +172,9 @@ DialogsPage::DialogsPage(QWidget* parent)
     });
     QObject::connect(pickFontBtn, &PushButton::clicked, [this, fontResult]() {
         bool ok = false;
+        const QPointer<QWidget> host(this);
         const auto f = DialogUtils::pickFont(this, fontResult->font(), &ok, "选择字体");
+        if (!host) return;
         if (ok) {
             fontResult->setText(QString("字体结果: %1, %2pt").arg(f.family()).arg(f.pointSize()));
             fontResult->setFont(f);
@@ -181,20 +194,28 @@ DialogsPage::DialogsPage(QWidget* parent)
         DialogUtils::messageSuccess(this, "成功", "这是一个成功提示");
     });
     QObject::connect(askQuestionBtn, &PushButton::clicked, [this, inputResult]() {
+        const QPointer<QWidget> host(this);
         const bool yes = DialogUtils::askQuestion(this, "询问", "是否继续操作？");
+        if (!host) return;
         inputResult->setText(QString("输入结果: 询问 = %1").arg(yes ? "是" : "否"));
     });
 
     QObject::connect(inputTextBtn, &PushButton::clicked, [this, inputResult]() {
+        const QPointer<QWidget> host(this);
         const auto t = DialogUtils::inputText(this, "输入文本", "请输入内容:");
+        if (!host) return;
         inputResult->setText("输入结果: 文本 = " + t);
     });
     QObject::connect(inputIntBtn, &PushButton::clicked, [this, inputResult]() {
+        const QPointer<QWidget> host(this);
         const int v = DialogUtils::inputInt(this, "输入整数", "请输入整数:", 5, 0, 100, 1);
+        if (!host) return;
         inputResult->setText(QString("输入结果: 整数 = %1").arg(v));
     });
     QObject::connect(inputDoubleBtn, &PushButton::clicked, [this, inputResult]() {
+        const QPointer<QWidget> host(this);
         const double v = DialogUtils::inputDouble(this, "输入小数", "请输入小数:", 1.2, 0.0, 10.0, 2);
+        if (!host) return;
         inputResult->setText(QString("输入结果: 小数 = %1").arg(v));
     });
 
@@ -202,8 +223,8 @@ DialogsPage::DialogsPage(QWidget* parent)
     auto* dragDemo=new PushButton("拖动与悬停验证",content);
     layout->addWidget(dragDemo);
     connect(dragDemo,&QPushButton::clicked,this,[this] {
-        FramelessDialog dialog(true,this);
-        dialog.setTitle("对话框交互验证");
+        QPointer<FramelessDialog> dialog=new FramelessDialog(true,this);
+        dialog->setTitle("对话框交互验证");
         auto* body=new QWidget;
         auto* bodyLayout=new QVBoxLayout(body);
         auto* hint=new Label("拖动标题栏并松开鼠标，再移动到按钮上：底色应变化，点击应更新计数；Tab 可移动焦点。",body);
@@ -212,10 +233,11 @@ DialogsPage::DialogsPage(QWidget* parent)
         auto* count=new Label("点击次数：0",body);
         bodyLayout->addWidget(hint); bodyLayout->addWidget(probe); bodyLayout->addWidget(count);
         connect(probe,&QPushButton::clicked,count,[count,n=0]() mutable { count->setText(QString("点击次数：%1").arg(++n)); });
-        dialog.setContentWidget(body);
-        connect(&dialog,&FramelessDialog::okButtonClicked,&dialog,&QDialog::accept);
-        connect(&dialog,&FramelessDialog::cancelButtonClicked,&dialog,&QDialog::reject);
-        dialog.exec();
+        dialog->setContentWidget(body);
+        connect(dialog,&FramelessDialog::okButtonClicked,dialog,&QDialog::accept);
+        connect(dialog,&FramelessDialog::cancelButtonClicked,dialog,&QDialog::reject);
+        dialog->exec();
+        delete dialog.data();
     });
     layout->addWidget(dialogsGroup);
 

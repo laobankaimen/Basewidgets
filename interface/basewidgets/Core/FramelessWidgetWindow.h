@@ -86,6 +86,7 @@ private:
     Qt::Edges resizeRegionToEdges() const;
     enum ResizeRegion { NoneR, Left, Right, Top, Bottom, TopLeft, TopRight, BottomLeft, BottomRight };
     ResizeRegion resizeRegionAt(const QPoint& position) const;
+    void finishResize();
     void updateResizeCursor(ResizeRegion region);
     ResizeRegion m_resizeRegion = NoneR;
     bool m_resizing = false;

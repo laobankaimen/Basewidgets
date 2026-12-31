@@ -292,12 +292,12 @@ void FramelessDialog::installResizeFilter(bool active)
     if (active) {
         // 子控件需要 WA_Hover 才能收到 HoverMove；新建控件在 Polish 时补上。
         setMouseTracking(true);
-        for (auto* child : findChildren<QWidget*>()) child->setAttribute(Qt::WA_Hover);
+        for (auto* child : findChildren<QWidget*>())
+            if (child->window()==this) child->setAttribute(Qt::WA_Hover);
         if (qApp) qApp->installEventFilter(this);
     } else {
         if (qApp) qApp->removeEventFilter(this);
-        if (m_resizing && QWidget::mouseGrabber() == this) releaseMouse();
-        m_resizing = false;
+        finishResize();
     }
 #endif
 }
@@ -350,13 +350,28 @@ bool FramelessDialog::handleResizePress(const QPoint& globalPos)
     return true;
 }
 
+void FramelessDialog::finishResize()
+{
+    const bool grabbed=m_resizing && QWidget::mouseGrabber()==this;
+    m_resizing=false;
+    m_resizeEdge=EdgeNone;
+    if (grabbed) releaseMouse();
+    updateResizeCursor(EdgeNone);
+}
+
 bool FramelessDialog::eventFilter(QObject* watched, QEvent* event)
 {
     auto* widget = qobject_cast<QWidget*>(watched);
-    if (widget && event->type() == QEvent::Polish) widget->setAttribute(Qt::WA_Hover);
-    if (!widget || widget->window() != this || !m_resizeable || isMaximized() || isFullScreen())
-        return QDialog::eventFilter(watched, event);
-
+    if (!widget || widget->window()!=this) return QDialog::eventFilter(watched,event);
+    const auto type=event->type();
+    if (m_resizing && ((widget==this && (type==QEvent::UngrabMouse || type==QEvent::Hide
+        || type==QEvent::WindowDeactivate || type==QEvent::WindowStateChange))
+        || (type==QEvent::MouseMove && !(static_cast<QMouseEvent*>(event)->buttons() & Qt::LeftButton)))) {
+        finishResize();
+        return false;
+    }
+    if (type==QEvent::Polish) widget->setAttribute(Qt::WA_Hover);
+    if (!m_resizeable || isMaximized() || isFullScreen()) return QDialog::eventFilter(watched,event);
     switch (event->type()) {
     case QEvent::HoverMove: {
         if (m_resizing) break;
@@ -397,10 +412,8 @@ bool FramelessDialog::eventFilter(QObject* watched, QEvent* event)
         break;
     }
     case QEvent::MouseButtonRelease:
-        if (m_resizing) {
-            m_resizing = false;
-            m_resizeEdge = EdgeNone;
-            if (QWidget::mouseGrabber() == this) releaseMouse();
+        if (m_resizing && static_cast<QMouseEvent*>(event)->button()==Qt::LeftButton) {
+            finishResize();
             return true;
         }
         break;
