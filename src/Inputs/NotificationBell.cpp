@@ -1,3 +1,4 @@
+#include "../Core/DashboardColors_p.h"
 #include <basewidgets/Core/UiScaleManager.h>
 #include <basewidgets/Inputs/NotificationBell.h>
 #include <basewidgets/Views/NotificationModel.h>
@@ -55,7 +56,9 @@ void NotificationBell::paintEvent(QPaintEvent* event)
     const int h=UiMetrics::dp(this,m_dotOnly?8:14),w=m_dotOnly?h:qMax(h,p.fontMetrics().horizontalAdvance(text)+6);
     QRectF area(width()-w-2,2,w,h); if(layoutDirection()==Qt::RightToLeft)area.moveLeft(2);
     // Use a readable text/background pair; muted when the entry is disabled.
-    p.setBrush(isEnabled()?t->danger():t->textDisabled()); p.setPen(Qt::NoPen); p.drawRoundedRect(area,h/2.,h/2.);
-    if(!m_dotOnly) { const QColor bg=isEnabled()?t->danger():t->textDisabled(); const int ink=colorUtils::inkTarget(bg); p.setPen(QColor(ink,ink,ink)); p.drawText(area,Qt::AlignCenter,text); }
+    const QColor alert=property("dashboardBell").toBool()?dashboardColor("dashboardNotification",t->danger()):t->danger();
+    const QColor bg=isEnabled()?alert:t->textDisabled();
+    p.setBrush(bg); p.setPen(Qt::NoPen); p.drawRoundedRect(area,h/2.,h/2.);
+    if(!m_dotOnly) { const int ink=colorUtils::inkTarget(bg); p.setPen(QColor(ink,ink,ink)); p.drawText(area,Qt::AlignCenter,text); }
 }
 }

@@ -104,6 +104,8 @@ bar->setDecoration(basewidgets::CustomTitleBar::Decoration::Plain);
 
 装饰由 QPainter 绘制标题下沿折线和短线，不改变内容布局或拖动命中。默认 `Plain`；仅 MainWindow profile 绘制，子屏和弹窗保持简洁。宽度小于 700 逻辑像素时自动简化为强调线。`sg-blue` 的水平渐变由 `titleBarBackgroundColor` / `titleBarGradientEndColor` 配置，折线颜色来自 `titleBarAccentColor`；其他主题缺项时使用原有纯色背景及主题强调色。
 
+`sg-blue` 使用可选颜色项 `dashboardGlow`、`dashboardNotification`、`dashboardNav`、`dashboardSelected`、`dashboardStatus` 和 `dashboardRunning` 控制标题光效、消息角标、导航背景和状态栏。详细分页使用 `dashboardPage` 和 `dashboardCurrentPage`。未提供这些颜色的主题沿用基础控件配色。
+
 `--dashboard` 默认选择 sg-blue 并打开数据管理首页，启动工作区时指定 `--theme sg-blue` 也使用该布局。运行中切换配色保留布局。首页启用分组导航、图标/标题整体居中和科技装饰。右侧设置菜单也可随时开关“科技风标题装饰”。
 
 ### 搜索、用户与设置

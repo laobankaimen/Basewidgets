@@ -33,7 +33,10 @@ StatusBar::~StatusBar() = default;
 
 StatusBadge* StatusBar::addIndicator(const QString& text,FeedbackTone tone)
 {
-    auto* badge=new StatusBadge(text,this); badge->setTone(tone); addPermanentWidget(badge); return badge;
+    auto* badge=new StatusBadge(text,this); badge->setTone(tone);
+    if(m_leadingVersion) badge->setProperty("dashboardIndicator",true);
+    addPermanentWidget(badge);
+    return badge;
 }
 void StatusBar::setVersionText(const QString& version)
 {

@@ -20,6 +20,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QLinearGradient>
+#include "DashboardColors_p.h"
 #include <QStylePainter>
 #include <QStyleOptionToolButton>
 #include <QTimer>
@@ -67,7 +68,11 @@ protected:
                     <<QPoint(width()-1,cut)<<QPoint(width()-1,height()-1)<<QPoint(1,height()-1));
                 painter.drawLine(4,3,width()-cut,3);
                 painter.setPen(t->textPrimary());
-                painter.drawText(rect(),Qt::AlignCenter,fontMetrics().elidedText(text(),Qt::ElideRight,width()-cut));
+                auto label=font();
+                label.setPixelSize(UiMetrics::sp(this,14));
+                label.setWeight(QFont::Medium);
+                painter.setFont(label);
+                painter.drawText(rect(),Qt::AlignCenter,painter.fontMetrics().elidedText(text(),Qt::ElideRight,width()-cut));
                 if(hasFocus()) {
                     painter.setBrush(Qt::NoBrush);
                     painter.setPen(QPen(t->primary(),1,Qt::DashLine));
@@ -79,7 +84,7 @@ protected:
                 if(highlight) painter.fillRect(rect(),t->bgHover());
                 painter.setPen(t->border());
                 painter.drawLine(0,6,0,height()-6);
-                painter.translate(side*.55+12,height()/2.);
+                painter.translate(side*.55+18,height()/2.);
                 QPainterPath hex;
                 for(int i=0;i<6;++i) {
                     const double angle=i*3.14159265/3;
@@ -96,12 +101,13 @@ protected:
                 painter.restore();
                 painter.resetTransform();
                 QFont small=font();
+                small.setWeight(QFont::Normal);
                 small.setPixelSize(UiMetrics::sp(this,12));
                 painter.setFont(small);
                 painter.setPen(t->textPrimary());
-                const int left=side+18;
-                painter.drawText(QRect(left,0,width()-left,height()/2),Qt::AlignLeft|Qt::AlignBottom,tr("欢迎您"));
-                painter.drawText(QRect(left,height()/2,width()-left,height()/2),Qt::AlignLeft|Qt::AlignTop,
+                const int left=side+24;
+                painter.drawText(QRect(left,3,width()-left,height()/2),Qt::AlignLeft|Qt::AlignBottom,tr("欢迎您"));
+                painter.drawText(QRect(left,height()/2-3,width()-left,height()/2),Qt::AlignLeft|Qt::AlignTop,
                     painter.fontMetrics().elidedText(text(),Qt::ElideRight,width()-left));
                 return;
             }
@@ -115,6 +121,25 @@ protected:
 };
 // Paint the QIcon directly into logical bounds. QIcon::pixmap(size) may already
 // return a high-DPI image; multiplying size and then relabeling its DPR can crop it.
+class TitleTextLabel : public ElidedLabel {
+public:
+    using ElidedLabel::ElidedLabel;
+    void paintEvent(QPaintEvent* event) override {
+        const auto* title=static_cast<CustomTitleBar*>(parentWidget());
+        if(!title->prominentTitle() || !dashboardColor("dashboardGlow").isValid())
+            return ElidedLabel::paintEvent(event);
+        QPainter p(this);
+        const auto visible=fontMetrics().elidedText(text(),Qt::ElideRight,width());
+        const int flags=alignment()|Qt::TextSingleLine;
+        p.setPen(ThemeTokens::instance()->bg0());
+        p.drawText(rect().translated(0,2),flags,visible);
+        QLinearGradient ink(0,height()*.25,0,height()*.8);
+        ink.setColorAt(0,ThemeTokens::instance()->palette().color(QPalette::BrightText));
+        ink.setColorAt(1,ThemeTokens::instance()->titleBarAccent());
+        p.setPen(QPen(ink,1));
+        p.drawText(rect(),flags,visible);
+    }
+};
 class TitleIconLabel : public QLabel {
 public:
     explicit TitleIconLabel(QWidget* parent) : QLabel(parent) {}
@@ -220,6 +245,7 @@ void CustomTitleBar::setProminentTitle(bool enabled)
 {
     if(m_prominent==enabled) return;
     m_prominent=enabled;
+    updateIcons();
     updateHeight();
     layoutChildren();
     update();
@@ -245,7 +271,7 @@ void CustomTitleBar::updateHeight()
     if(m_titleLabel) {
         QFont titleFont=font();
         if(prominent) {
-            titleFont.setPixelSize(UiMetrics::sp(this,22));
+            titleFont.setPixelSize(UiMetrics::sp(this,24));
             titleFont.setBold(true);
         }
         m_titleLabel->setFont(titleFont);
@@ -288,7 +314,11 @@ void CustomTitleBar::updateIcons()
     QPalette colors=ThemeTokens::instance()->palette();
     colors.setColor(QPalette::Window,ThemeTokens::instance()->titleBarBackground());
     setPalette(colors);
-    m_settings->setIcon(titleIcon("settings")); m_searchButton->setIcon(titleIcon("search")); m_more->setIcon(titleIcon("more"));
+    const bool metal=m_prominent && dashboardColor("dashboardGlow").isValid();
+    m_settings->setIcon(titleIcon(metal?"dashboard-settings":"settings"));
+    m_notifications->setIcon(titleIcon(metal?"dashboard-bell":"bell"));
+    m_notifications->setProperty("dashboardBell",metal);
+    m_searchButton->setIcon(titleIcon("search")); m_more->setIcon(titleIcon("more"));
     m_user->setIcon(avatarIcon(m_userName,m_avatar,font()));
     syncIdentity(); updateForWindowState(); update();
 }
@@ -302,7 +332,7 @@ void CustomTitleBar::updateForWindowState()
 void CustomTitleBar::initUI()
 {
     m_iconLabel=new TitleIconLabel(this); m_iconLabel->setObjectName("TitleIcon"); m_iconLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
-    m_titleLabel=new ElidedLabel(this); m_titleLabel->setObjectName("TitleLabel"); m_titleLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
+    m_titleLabel=new TitleTextLabel(this); m_titleLabel->setObjectName("TitleLabel"); m_titleLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
     m_titleLabel->setProperty("title",true);
     auto button=[this](const QString& name,const QString& tooltip) {
         auto* result=new TitleToolButton(this); result->setObjectName(name); result->setToolTip(tooltip); result->setAccessibleName(tooltip);
@@ -434,7 +464,11 @@ void CustomTitleBar::layoutChildren()
     m_user->setText(m_userName); m_user->setToolButtonStyle(compactUser?Qt::ToolButtonIconOnly:Qt::ToolButtonTextBesideIcon);
     const int userWidth=technical && !compactUser?dp(140):compactUser?dp(36):qMin(dp(180),qMax(dp(36),m_user->sizeHint().width()));
     placeRight(m_user,userWidth,user&&!overflowUser);
+    const int toolSize=dp(technical?23:20);
+    m_settings->setIconSize(QSize(toolSize,toolSize));
+    m_notifications->setIconSize(QSize(toolSize,toolSize));
     placeRight(m_settings,dp(36),settings&&!overflowSettings);
+    if(technical && settings && !overflowSettings) right-=dp(8);
     placeRight(m_notifications,dp(36),notifications&&!overflowNotifications);
     // Reserve identity/drag space and an overflow entry before allocating actions.
     // Left actions remain visible with a centered title whenever they fit; right
@@ -515,8 +549,9 @@ void CustomTitleBar::layoutChildren()
         const int textWidth=hasText?qMin(qMax(0,available-iconWidth),m_titleLabel->fontMetrics().horizontalAdvance(title())+2):0;
         const int groupWidth=qMin(available,iconWidth+textWidth);
         const int x=centered?left+(available-groupWidth)/2:left;
-        m_iconLabel->setGeometry(x,(h-iconSize)/2,iconSize,iconSize);
-        m_titleLabel->setGeometry(x+qMin(iconWidth,groupWidth),0,textWidth,h);
+        const int lift=technical?dp(4):0;
+        m_iconLabel->setGeometry(x,(h-iconSize)/2-lift,iconSize,iconSize);
+        m_titleLabel->setGeometry(x+qMin(iconWidth,groupWidth),0,textWidth,h-2*lift);
         m_titleLabel->setAlignment(Qt::AlignLeft|Qt::AlignVCenter);
     } else {
         m_iconLabel->setGeometry(dp(14),(h-dp(20))/2,dp(20),dp(20));
@@ -558,14 +593,28 @@ void CustomTitleBar::paintEvent(QPaintEvent*)
         painter.fillRect(rect(),t->bg0());
         QLinearGradient band(0,0,0,baseline);
         band.setColorAt(0,t->titleBarBackground());
-        band.setColorAt(.65,t->titleBarBackground());
+        band.setColorAt(dashboardColor("dashboardGlow").isValid()?.46:.65,t->titleBarBackground());
         band.setColorAt(1,t->titleBarGradientEnd());
         painter.fillRect(0,0,width(),baseline,band);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.translate(width()/2.,0);
+        const QColor light=dashboardColor("dashboardGlow");
         for(int side:{-1,1}) {
             painter.save();
             painter.scale(side,1);
+            if(light.isValid()) {
+                painter.save();
+                painter.translate(width()*.31,baseline);
+                painter.scale(width()*.22,dp(17));
+                QRadialGradient flare(0,0,1);
+                flare.setColorAt(0,light);
+                flare.setColorAt(.32,QColor(light.red(),light.green(),light.blue(),95));
+                flare.setColorAt(1,Qt::transparent);
+                painter.fillRect(QRectF(-1,-1,2,1),flare);
+                painter.restore();
+                painter.setPen(t->border());
+                painter.drawLine(dp(165),baseline-dp(6),width()/2,baseline-dp(6));
+            }
             QLinearGradient glow(0,baseline,0,height());
             glow.setColorAt(0,t->titleBarGradientEnd());
             glow.setColorAt(1,t->border());
@@ -573,6 +622,17 @@ void CustomTitleBar::paintEvent(QPaintEvent*)
             painter.setPen(Qt::NoPen);
             painter.drawPolygon(QPolygon()<<QPoint(0,baseline-1)<<QPoint(dp(148),baseline-1)
                 <<QPoint(dp(125),height())<<QPoint(0,height()));
+            if(light.isValid()) {
+                QLinearGradient beam(0,baseline-dp(9),0,height());
+                beam.setColorAt(0,t->bg0());
+                beam.setColorAt(.78,t->border());
+                beam.setColorAt(1,t->titleBarAccent());
+                painter.setBrush(beam);
+                painter.drawPolygon(QPolygon()<<QPoint(0,baseline-dp(9))
+                    <<QPoint(dp(110),height())<<QPoint(0,height()));
+                painter.fillRect(0,height()-dp(2),dp(119),dp(2),t->titleBarAccent());
+                painter.fillRect(dp(185),baseline-dp(7),dp(35),dp(2),t->titleBarAccent());
+            }
             painter.setPen(t->titleBarAccent());
             painter.drawPolyline(QPolygon()<<QPoint(0,height()-1)<<QPoint(dp(125),height()-1)
                 <<QPoint(dp(147),baseline)<<QPoint(width()/2+1,baseline));
@@ -585,7 +645,7 @@ void CustomTitleBar::paintEvent(QPaintEvent*)
                     QColor stripe=t->seriesColor(0);
                     stripe.setAlpha(225-i*34);
                     painter.setPen(QPen(stripe,dp(5),Qt::SolidLine,Qt::FlatCap));
-                    painter.drawLine(dp(124+i*11),dp(35),dp(132+i*11),dp(22));
+                    painter.drawLine(dp(122+i*11),dp(35),dp(130+i*11),dp(22));
                 }
                 for(int i=0;i<7;++i) {
                     QColor tick=t->seriesColor(0);

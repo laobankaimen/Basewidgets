@@ -1,3 +1,5 @@
+#include "../Core/DashboardColors_p.h"
+#include <QPainter>
 #include <basewidgets/Views/Pagination.h>
 #include <basewidgets/Core/ThemeTokens.h>
 #include <basewidgets/Core/UiScaleManager.h>
@@ -19,6 +21,33 @@
 
 namespace basewidgets {
 namespace {
+class PageButton final : public PushButton {
+public:
+    using PushButton::PushButton;
+    void paintEvent(QPaintEvent* event) override
+    {
+        if(!property("detailed").toBool()) return PushButton::paintEvent(event);
+        QColor fill=dashboardColor("dashboardPage");
+        if(!fill.isValid()) return PushButton::paintEvent(event);
+        const auto* tokens=ThemeTokens::instance();
+        const bool active=property("active").toBool();
+        if(active) fill=dashboardColor("dashboardCurrentPage",tokens->primaryButton());
+        if(isEnabled() && (underMouse() || isDown())) fill=fill.lighter(isDown()?110:135);
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setBrush(fill);
+        p.setPen(hasFocus()?tokens->primary():active?tokens->seriesColor(0):tokens->borderLight());
+        p.drawRoundedRect(QRectF(rect()).adjusted(.5,.5,-.5,-.5),2,2);
+        p.setPen(isEnabled()?tokens->textPrimary():tokens->textDisabled());
+        if(text()=="‹" || text()=="›") {
+            p.translate(width()/2.,height()/2.);
+            const int dx=UiMetrics::dp(this,3)*(text()=="‹"?1:-1);
+            const int dy=UiMetrics::dp(this,6);
+            p.setPen(QPen(p.pen().color(),1.5));
+            p.drawPolyline(QPolygon()<<QPoint(dx,-dy)<<QPoint(-dx,0)<<QPoint(dx,dy));
+        } else p.drawText(rect(),Qt::AlignCenter,text());
+    }
+};
 class PageJumpBox final : public SpinBox {
 public:
     using SpinBox::SpinBox;
@@ -79,10 +108,10 @@ void Pagination::init()
         m_pageSizeCombo->setCurrentText(QString::number(m_pageSize));
     }
 
-    m_first = new PushButton(QString::fromUtf8("«"), this);
-    m_prev = new PushButton(QString::fromUtf8("‹"), this);
-    m_next = new PushButton(QString::fromUtf8("›"), this);
-    m_last = new PushButton(QString::fromUtf8("»"), this);
+    m_first = new PageButton(QString::fromUtf8("«"), this);
+    m_prev = new PageButton(QString::fromUtf8("‹"), this);
+    m_next = new PageButton(QString::fromUtf8("›"), this);
+    m_last = new PageButton(QString::fromUtf8("»"), this);
     m_first->setObjectName("FirstPageBtn");
     m_prev->setObjectName("PrevPageBtn");
     m_next->setObjectName("NextPageBtn");
@@ -109,7 +138,7 @@ void Pagination::init()
 
     m_sizeSuffix=new Label(tr("条数据"),this);
     m_jumpSuffix=new Label(tr("页"),this);
-    m_go=new PushButton(tr("GO"),this);
+    m_go=new PageButton(tr("GO"),this);
     m_go->setObjectName("PaginationGo");
     m_go->setAccessibleName(tr("跳转到指定页"));
     m_go->setAppearance(ButtonAppearance::Outline);
@@ -164,10 +193,11 @@ void Pagination::reflow()
     updatePageMetrics();
     const bool detailed=m_config.detailed;
     const auto dp=[this](int n){ return UiMetrics::dp(this,n); };
-    const int spacing=detailed?dp(14):6;
-    for(auto* row:m_rows) row->setSpacing(spacing);
-    m_pageLayout->setSpacing(detailed?dp(14):3);
+    const int spacing=detailed?dp(16):6;
+    for(auto* row:m_rows) row->setSpacing(detailed?dp(12):spacing);
+    m_pageLayout->setSpacing(detailed?dp(16):3);
     const int arrowWidth=dp(detailed?36:32);
+    for(auto* b:{m_prev,m_next,m_go}) b->setProperty("detailed",detailed);
     if(detailed) {
         m_go->setFixedWidth(arrowWidth);
         m_pageSizeCombo->setMinimumWidth(dp(52));
@@ -212,11 +242,15 @@ void Pagination::reflow()
         for (auto* widget:widgets) if (!widget->isHidden()) m_rows[row]->addWidget(widget,stretch?1:0,Qt::AlignVCenter);
         used+=groupSpace+(used?spacing:0);
     };
+    const bool wide=detailed && singleWidth+dp(38)<=available;
     if(detailed) addGroup(sizes,sizeWidth);
     addGroup({m_summary},summaryWidth,true);
     if(!detailed) addGroup(sizes,sizeWidth);
     if (oneRow) {
-        addGroup(nav,groupWidth(nav)); addGroup(jump,jumpWidth);
+        if(wide && !m_summary->isHidden()) m_rows[row]->addSpacing(dp(22));
+        addGroup(nav,groupWidth(nav));
+        if(wide && jumpWidth) m_rows[row]->addSpacing(dp(16));
+        addGroup(jump,jumpWidth);
     } else {
         addGroup(jump,jumpWidth);
         if (!m_pageNumbers->isHidden() && used && row+1<m_rows.size()) { ++row; used=0; }
@@ -501,6 +535,7 @@ void Pagination::rebuild()
 
     auto addButton = [this, current](int page, bool active) {
         auto* button = takePageButton();
+        button->setProperty("detailed",m_config.detailed);
         button->setText(QString::number(page));
         // 固定宽度按三位数预留：5 页变 50 页时按钮和相邻控件都不再位移。
         button->setFixedWidth(m_pageButtonWidth);
@@ -620,7 +655,7 @@ PushButton* Pagination::takePageButton()
         if (button->parentWidget() != m_pageNumbers) button->setParent(m_pageNumbers);
     }
     if (!button) {
-        button = new PushButton(QString(), m_pageNumbers);
+        button = new PageButton(QString(), m_pageNumbers);
         button->setProperty("page", true);
         button->setProperty("pageNumber", 0);
         button->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);

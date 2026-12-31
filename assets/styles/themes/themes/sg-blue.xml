@@ -25,6 +25,14 @@
     <color name="titleBarBackgroundColor">#102E50</color>
     <color name="titleBarGradientEndColor">#143C63</color>
     <color name="titleBarAccentColor">#65D5EB</color>
+    <color name="dashboardNotification">#D62A27</color>
+    <color name="dashboardGlow">#60BCFF</color>
+    <color name="dashboardNav">#113258</color>
+    <color name="dashboardSelected">#234C79</color>
+    <color name="dashboardStatus">#123B63</color>
+    <color name="dashboardRunning">#32CA50</color>
+    <color name="dashboardPage">#0B315A</color>
+    <color name="dashboardCurrentPage">#2D88CF</color>
     <color name="basicBlackColor">#000000</color>
     <color name="basicWhiteColor">#FFFFFF</color>
     <color name="danger">#F28B95</color>

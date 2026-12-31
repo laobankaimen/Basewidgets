@@ -177,7 +177,13 @@ QWidget* accountActions(QStandardItemModel* model,QPersistentModelIndex record)
     auto action=[row,icon](QString text,QString glyph) {
         auto* button=new TextActionButton(text);
         button->setIcon(icon(glyph));
-        UiScaleManager::instance()->bind(button,[button] { button->setIconSize(UiMetrics::size(button,17,17)); });
+        UiScaleManager::instance()->bind(button,[button] {
+            auto font=button->font();
+            font.setPixelSize(UiMetrics::sp(button,14));
+            font.setWeight(QFont::Normal);
+            button->setFont(font);
+            button->setIconSize(UiMetrics::size(button,19,19));
+        });
         row->addWidget(button);
         return button;
     };
@@ -297,6 +303,12 @@ QWidget* createUsersPage()
     table->setExportButtonVisible(false);
     table->setPageSizeOptions({"16","32","64"});
     table->setPageSize(16);
+    UiScaleManager::instance()->bind(table,[table] {
+        auto font=table->font();
+        font.setWeight(QFont::Normal);
+        font.setPixelSize(UiMetrics::sp(table,16));
+        table->setFont(font);
+    });
     table->setPaginationConfig({6,2,true});
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     auto* view=table->view();
@@ -318,6 +330,9 @@ QWidget* createUsersPage()
     header->setStretchLastSection(false);
     for(int col:{1,2,3,4}) header->setSectionResizeMode(col,QHeaderView::Stretch);
     UiScaleManager::instance()->bind(view,[view] {
+        auto font=view->font();
+        font.setPixelSize(UiMetrics::sp(view,14));
+        view->setFont(font);
         view->horizontalHeader()->setMinimumSectionSize(UiMetrics::dp(view,60));
         view->verticalHeader()->setDefaultSectionSize(UiMetrics::dp(view,46));
         view->setColumnWidth(0,UiMetrics::dp(view,64));

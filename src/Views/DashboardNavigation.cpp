@@ -1,4 +1,6 @@
+#include "../Core/DashboardColors_p.h"
 #include <QKeyEvent>
+#include <QtMath>
 #include <QPainterPath>
 #include <QAbstractButton>
 #include <basewidgets/Views/DashboardNavigation.h>
@@ -26,8 +28,13 @@ public:
         p.scale(width()/22.,height()/86.);
         p.setPen(underMouse() || hasFocus()?t->primary():t->border());
         p.setBrush(t->bg1());
-        p.drawPolygon(QPolygon()<<QPoint(11,1)<<QPoint(21,13)<<QPoint(21,73)
-                      <<QPoint(11,85)<<QPoint(-2,85)<<QPoint(-2,1));
+        const QPolygon edge=QPolygon()<<QPoint(11,0)<<QPoint(21,12)<<QPoint(21,74)<<QPoint(11,86);
+        QPainterPath tab;
+        tab.addPolygon(edge);
+        tab.lineTo(-2,86);
+        tab.lineTo(-2,0);
+        p.fillPath(tab,t->bg1());
+        p.drawPolyline(edge);
         p.setPen(Qt::NoPen);
         if(isChecked()) { p.translate(22,0); p.scale(-1,1); }
         for(int i:{0,6}) {
@@ -42,9 +49,10 @@ public:
 class SectionDelegate : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
-    QSize sizeHint(const QStyleOptionViewItem& opt,const QModelIndex&) const override
+    QSize sizeHint(const QStyleOptionViewItem& opt,const QModelIndex& index) const override
     {
-        return {0,qMax(UiMetrics::dp(opt.widget,46),opt.fontMetrics.height()+18)};
+        const int inset=index.row()==0?UiMetrics::dp(opt.widget,11):0;
+        return {0,inset+qMax(UiMetrics::dp(opt.widget,46),opt.fontMetrics.height()+18)};
     }
     void paint(QPainter* p,const QStyleOptionViewItem& opt,const QModelIndex& index) const override
     {
@@ -53,11 +61,18 @@ public:
         const bool active=index.data(Active).toBool();
         const bool enabled=opt.state&QStyle::State_Enabled;
         const bool hover=enabled && (opt.state&QStyle::State_MouseOver);
-        const auto box=opt.rect.adjusted(dp(12),dp(7),-dp(24),-dp(7));
+        const auto box=opt.rect.adjusted(dp(12),dp(index.row()==0?18:7),-dp(24),-dp(7));
         p->save();
         QLinearGradient g(box.topLeft(),box.bottomRight());
         g.setColorAt(0,active?t->bgPressed():t->bgHover());
         g.setColorAt(1,active||hover?t->bgHover():t->bg2());
+        const QColor surface=dashboardColor("dashboardNav");
+        if(surface.isValid()) {
+            const auto base=active||hover?dashboardColor("dashboardSelected",t->bgHover()):surface;
+            g.setColorAt(0,index.data(Nested).toBool()?base:base.lighter(138));
+            g.setColorAt(.52,base);
+            g.setColorAt(1,base);
+        }
         p->fillRect(box,g);
         p->setClipRect(box);
         if(!index.data(Nested).toBool()) {
@@ -69,16 +84,24 @@ public:
                 <<box.bottomLeft()+QPoint(dp(66),0)<<box.bottomLeft());
         }
         p->setBrush(Qt::NoBrush);
-        for(int i=1;i<=6;++i) {
+        if(surface.isValid()) {
+            const int depth=dp(active?6:10);
+            for(int i=1;i<=depth;++i) {
+                QColor glow=active?t->primary():t->seriesColor(0);
+                glow.setAlphaF((active?.43:.09)*qPow(1.-double(i-1)/depth,2));
+                p->setPen(glow);
+                p->drawRect(box.adjusted(i,i,-i,-i));
+            }
+        } else for(int i=1;i<=6;++i) {
             QColor glow=active?t->primary():t->seriesColor(0);
             glow.setAlpha((active?95:28)/i);
             p->setPen(glow);
-            p->drawRect(box.adjusted(i,i,-i-1,-i-1));
+            p->drawRect(box.adjusted(i,i,-i,-i));
         }
         p->setBrush(Qt::NoBrush);
         p->setPen(QPen(active?t->primary():t->border(),1,
                        opt.state&QStyle::State_HasFocus?Qt::DashLine:Qt::SolidLine));
-        p->drawRect(box.adjusted(0,0,-1,-1));
+        p->drawRect(box);
         const int cy=box.center().y();
         p->setPen(enabled?t->textPrimary():t->textDisabled());
         if(index.data(Header).toBool()) {
@@ -96,11 +119,15 @@ public:
         p->drawRoundedRect(QRect(x,cy-dp(8),dp(16),dp(16)),2,2);
         p->setPen(enabled?t->textPrimary():t->textDisabled());
         const auto icon=qvariant_cast<QIcon>(index.data(Qt::DecorationRole));
-        icon.paint(p,QRect(x+dp(2),cy-dp(6),dp(12),dp(12)),Qt::AlignCenter,enabled?QIcon::Normal:QIcon::Disabled);
+        icon.paint(p,QRect(x+dp(3),cy-dp(5),dp(10),dp(10)),Qt::AlignCenter,enabled?QIcon::Normal:QIcon::Disabled);
         x+=dp(24);
         const int span=box.right()-x-dp(3);
+        auto font=opt.font;
+        font.setPixelSize(UiMetrics::sp(opt.widget,14));
+        font.setWeight(QFont::Normal);
+        p->setFont(font);
         p->drawText(QRect(x,box.top(),span,box.height()),Qt::AlignVCenter|Qt::AlignLeft,
-                    opt.fontMetrics.elidedText(index.data().toString(),Qt::ElideRight,span));
+                    p->fontMetrics().elidedText(index.data().toString(),Qt::ElideRight,span));
         p->restore();
     }
 };
@@ -148,11 +175,10 @@ void DashboardNavigation::layoutSidebar()
 {
     if(!m_sidebarWidth) return;
     setFixedWidth(UiMetrics::dp(this,m_collapsed?24:m_sidebarWidth));
-    const int top=UiMetrics::dp(this,10);
-    if(viewportMargins().top()!=top) setViewportMargins(0,top,0,0);
+
     const QSize size=UiMetrics::size(this,22,86);
     m_handle->resize(size);
-    m_handle->move(width()-size.width(),(height()-size.height())/2);
+    m_handle->move(width()-size.width(),qBound(0,(height()-size.height())/2+UiMetrics::dp(this,16),qMax(0,height()-size.height())));
     m_handle->show();
     m_handle->raise();
 }
@@ -163,6 +189,11 @@ void DashboardNavigation::resizeEvent(QResizeEvent* event)
 }
 void DashboardNavigation::paintEvent(QPaintEvent* event)
 {
+    const QColor light=dashboardColor("dashboardGlow");
+    if(light.isValid() && m_sidebarWidth) {
+        QPainter background(viewport());
+        background.fillRect(viewport()->rect(),ThemeTokens::instance()->bg1());
+    }
     if(!m_collapsed) NavigationList::paintEvent(event);
     if(!m_sidebarWidth) return;
     auto* t=ThemeTokens::instance();
@@ -172,7 +203,10 @@ void DashboardNavigation::paintEvent(QPaintEvent* event)
     else p.fillRect(QRect(frame.right()+1,0,width(),height()),t->bg0());
     for(int i=0;i<7;++i) {
         auto color=t->seriesColor(0);
-        color.setAlpha(i?70/i:145);
+        if(light.isValid()) {
+            color=light;
+            color.setAlpha(i?int(72*qPow(1.-i/7.,2)):150);
+        } else color.setAlpha(i?70/i:145);
         p.setPen(color);
         p.drawRect(frame.adjusted(i,i,-i,-i));
     }

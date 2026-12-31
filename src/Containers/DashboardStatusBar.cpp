@@ -1,3 +1,4 @@
+#include "../Core/DashboardColors_p.h"
 #include <basewidgets/Containers/DashboardStatusBar.h>
 #include <basewidgets/Core/ThemeTokens.h>
 #include <basewidgets/Core/UiScaleManager.h>
@@ -11,7 +12,7 @@ namespace basewidgets {
 DashboardStatusBar::DashboardStatusBar(QWidget* parent) : StatusBar(parent)
 {
     m_leadingVersion=true;
-    m_clockFormat=QStringLiteral("  ◷  yyyy-MM-dd   HH:mm:ss");
+    m_clockFormat=QStringLiteral("       ◷  yyyy-MM-dd   HH:mm:ss");
     setSizeGripEnabled(false);
     m_metric=new QWidget(this);
     auto* layout=new QHBoxLayout(m_metric);
@@ -33,6 +34,7 @@ DashboardStatusBar::DashboardStatusBar(QWidget* parent) : StatusBar(parent)
         const int margin=UiMetrics::dp(this,19);
         setContentsMargins(margin,0,margin,0);
         auto f=font();
+        f.setWeight(QFont::Normal);
         f.setPixelSize(UiMetrics::sp(this,12));
         setFont(f);
         setFixedHeight(qMax(UiMetrics::dp(this,28),fontMetrics().height()+8));
@@ -62,7 +64,8 @@ void DashboardStatusBar::paintEvent(QPaintEvent* event)
     auto* t=ThemeTokens::instance();
     {
         QPainter p(this);
-        p.fillRect(rect(),t->bg2());
+        const QColor light=dashboardColor("dashboardGlow");
+        p.fillRect(rect(),dashboardColor("dashboardStatus",t->bg2()));
         p.setPen(t->seriesColor(0));
         p.drawLine(0,0,width(),0);
         const auto dp=[this](int v){return UiMetrics::dp(this,v);};
@@ -75,17 +78,25 @@ void DashboardStatusBar::paintEvent(QPaintEvent* event)
                 for(int offset:{0,20}) {
                     QLinearGradient glow(dp(42+offset),0,dp(70+offset),0);
                     glow.setColorAt(0,Qt::transparent);
-                    glow.setColorAt(1,t->border());
+                    QColor end=t->border();
+                    if(light.isValid()) {
+                        end=light;
+                        end.setAlpha(offset?62:90);
+                    }
+                    glow.setColorAt(1,end);
                     p.setPen(Qt::NoPen);
                     p.setBrush(glow);
-                    p.drawRoundedRect(QRectF(0,0,dp(70+offset),height()),height()/2.,height()/2.);
+                    p.drawRoundedRect(QRectF(0,-dp(3),dp(70+offset),height()+dp(6)),height()*.65,height()*.65);
                 }
                 QLinearGradient line(dp(108),0,width()*.25,0);
-                line.setColorAt(0,t->seriesColor(0));
+                line.setColorAt(0,light.isValid()?light:t->seriesColor(0));
                 line.setColorAt(1,Qt::transparent);
                 p.setPen(QPen(line,1));
                 p.drawLine(dp(108),dp(7),width()/4,dp(7));
                 p.drawPolyline(QPolygon()<<QPoint(dp(112),dp(3))<<QPoint(dp(108),dp(7))<<QPoint(dp(112),dp(11)));
+                p.setBrush(line);
+                p.setPen(Qt::NoPen);
+                p.drawEllipse(QPointF(dp(114),dp(7)),1.5,1.5);
                 p.restore();
             }
         }
